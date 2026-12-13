@@ -14,6 +14,7 @@ Godot 4.8, GDScript, Mobile renderer. Portrait 1080x1920 base size, stretch mode
 | `scenes/` | Scenes (empty so far) |
 | `scripts/` | GDScript code; shared services are in `scripts/core/` |
 | `tests/` | GUT tests, mirroring the layout of `scripts/` |
+| `addons/gut/` | GUT 9.7.1 test framework, an unmodified copy of the release |
 | `assets/placeholder/` | Placeholder art (empty so far) |
 | `docs/changelog/` | One entry per PR |
 
