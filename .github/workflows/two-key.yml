@@ -1,0 +1,85 @@
+name: two-key
+
+# Posts a "two-key" status on every PR. It passes only when a model family
+# other than the PR's author family has approved the latest commit.
+# Make "two-key" a required check on main (setup.ps1 does this when it can).
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  issue_comment:
+    types: [created, edited, deleted]
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+  statuses: write
+
+jobs:
+  two-key:
+    if: github.event_name == 'pull_request' || github.event.issue.pull_request
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const FAMILIES = ['claude', 'codex', 'gemini'];
+            const { owner, repo } = context.repo;
+            const number = context.payload.pull_request
+              ? context.payload.pull_request.number
+              : context.payload.issue.number;
+
+            const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: number });
+            const sha = pr.head.sha;
+
+            async function setStatus(state, description) {
+              await github.rest.repos.createCommitStatus({
+                owner, repo, sha, state, context: 'two-key',
+                description: description.slice(0, 140),
+              });
+              core.info(`${state}: ${description}`);
+            }
+
+            const labels = pr.labels.map(l => l.name);
+            const authorFamilies = labels
+              .filter(l => l.startsWith('agent:'))
+              .map(l => l.slice('agent:'.length))
+              .filter(f => FAMILIES.includes(f));
+            const isHuman = labels.includes('human');
+
+            if (isHuman && authorFamilies.length === 0) {
+              return setStatus('success', 'Human-authored PR: owner is the second key.');
+            }
+            if (authorFamilies.length !== 1) {
+              return setStatus('failure', 'PR needs exactly one agent:<family> label (or the human label).');
+            }
+            const author = authorFamilies[0];
+
+            // Time of the latest commit on the PR.
+            const commits = await github.paginate(github.rest.pulls.listCommits, { owner, repo, pull_number: number });
+            const last = commits[commits.length - 1];
+            const headTime = new Date(last.commit.committer.date);
+
+            // Latest verdict per family, counting only comments after the latest commit.
+            const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number: number });
+            const verdicts = {};
+            const re = /^REVIEW:\s*(APPROVE|CHANGES)\s+by\s+(claude|codex|gemini)\s*$/im;
+            for (const c of comments) {
+              if (new Date(c.created_at) <= headTime) continue;
+              const m = (c.body || '').match(re);
+              if (!m) continue;
+              verdicts[m[2].toLowerCase()] = m[1].toUpperCase();
+            }
+
+            const blockers = Object.entries(verdicts).filter(([, v]) => v === 'CHANGES').map(([f]) => f);
+            if (blockers.length) {
+              return setStatus('failure', `Changes requested by: ${blockers.join(', ')}`);
+            }
+            const approvers = Object.entries(verdicts)
+              .filter(([f, v]) => v === 'APPROVE' && f !== author)
+              .map(([f]) => f);
+            if (approvers.length === 0) {
+              return setStatus('pending', `Waiting for approval from a family other than ${author}.`);
+            }
+            return setStatus('success', `Approved by ${approvers.join(', ')} (author: ${author}).`);
