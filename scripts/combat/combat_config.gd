@@ -37,6 +37,24 @@ const BASIC_DEMON_HP: int = 4
 const BASIC_DEMON_BASE_COUNT: int = 2
 const BASIC_DEMON_FLOORS_PER_EXTRA: int = 2
 
+# --- Swarm unit ---
+
+## Swarm unit HP target (1 melee hit or 1 ranged shot).
+const SWARM_UNIT_HP: int = 1
+
+## Swarm unit attack damage, in half-heart units.
+const SWARM_UNIT_DAMAGE_HALF_HEARTS: int = 1
+
+## Number of swarm units spawned together in one group.
+const SWARM_GROUP_SIZE: int = 3
+
+## First floor that spawns swarm groups (floor 1 introduces the basic demon alone).
+const SWARM_FIRST_FLOOR: int = 2
+
+## Swarm group count ramp from floor 2: 1 + (floor_index - 2) / 3 -> 1..3 across floors 2..10.
+const SWARM_BASE_GROUP_COUNT: int = 1
+const SWARM_FLOORS_PER_EXTRA_GROUP: int = 3
+
 # --- Player health ---
 
 ## Player health is stored in half-heart units (1 heart = 2 half-hearts).
@@ -65,3 +83,11 @@ const SANCTIFY_HEAL_RATIO: float = 0.5
 @warning_ignore("integer_division")
 static func basic_demon_count_for_floor(floor_index: int) -> int:
 	return BASIC_DEMON_BASE_COUNT + maxi(floor_index - 1, 0) / BASIC_DEMON_FLOORS_PER_EXTRA
+
+
+## Number of swarm groups to spawn on a floor (floor 1 -> 0; floors 2..10 -> 1, 1, 1, 2, 2, 2, 3, 3, 3).
+@warning_ignore("integer_division")
+static func swarm_group_count_for_floor(floor_index: int) -> int:
+	if floor_index < SWARM_FIRST_FLOOR:
+		return 0
+	return SWARM_BASE_GROUP_COUNT + (floor_index - SWARM_FIRST_FLOOR) / SWARM_FLOORS_PER_EXTRA_GROUP

@@ -44,8 +44,8 @@ func test_descent_keeps_run_state_and_matches_seed_through_floor_ten() -> void:
 		assert_eq(main.turns.get_turn(), floor_number - 1)
 		assert_eq(main.health.half_hearts, 5)
 		assert_eq(main.turns.get_actors(), main.enemies)
-		for demon: BasicDemon in main.enemies:
-			assert_false(demon.awake)
+		for enemy in main.enemies:
+			assert_false(enemy.awake)
 		_step_onto_elevator()
 
 	assert_eq(main.floor_index, 10)
