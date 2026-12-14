@@ -23,7 +23,7 @@ Godot 4.8, GDScript, Mobile renderer. Portrait 1080x1920 base size, stretch mode
 | Folder | Contents |
 |---|---|
 | `scenes/` | Scenes; `main.tscn` is the main scene |
-| `scripts/` | GDScript code: game logic and shared services in `core/`, combat in `combat/`, enemies in `enemies/`, generation in `gen/`, input in `input/`, UI in `ui/`, the main scene and drawing the dungeon in `world/` |
+| `scripts/` | GDScript code: game logic and shared services in `core/`, combat in `combat/`, enemies in `enemies/`, generation in `gen/`, input in `input/`, UI in `ui/`, command-line developer tools in `tools/`, the main scene and drawing the dungeon in `world/` |
 | `tests/` | GUT tests, mirroring the layout of `scripts/` |
 | `addons/gut/` | GUT 9.7.1 test framework, an unmodified copy of the release |
 | `assets/placeholder/` | Placeholder art |
@@ -268,7 +268,8 @@ Main
    |- CurrencyCounter
    |- DebugOverlay
    |- UpgradeScreen
-   `- GameOver
+   |- GameOver
+   `- TunablesPanel
 ```
 
 - Views only draw. `FloorView` fills a `TileMapLayer` from a `GridMapData`, `KnightView` shows the
@@ -336,6 +337,19 @@ Main
 - **Restart:** `Main.restart()` takes a new seed from the system clock and begins a fresh run on floor 1.
   This is the only place a seed comes from outside the run.
 - `run_seed` and `floor_index` are exported on Main and set up the first run of each launch.
+
+## Balance tools
+
+For tuning by feel. Both only read the numbers, which stay in their config classes.
+
+- `Tunables.entries()` (`scripts/combat/tunables.gd`) lists every number in `CombatConfig`,
+  `RewardConfig` and `UpgradeConfig` with its value and the file and constant to edit. A test fails
+  if a config constant isn't listed. `TunablesPanel` shows the list in debug builds with the
+  `toggle_tunables` action (F4).
+- `scripts/tools/balance_sim.gd` is a headless command that plays many seeds with a simple bot and
+  reports each floor's enemies, turns, hearts lost, deaths and currency. Its header has the usage.
+  `SimulatedFloor` plays one floor with the real spawners, enemies and `TurnManager` but no scene.
+  It repeats the spawn order of `Main._spawn_enemies`; a test compares the two on one floor.
 
 ## Not built yet
 
