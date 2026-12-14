@@ -7,6 +7,8 @@
 [ext_resource type="Script" path="res://scripts/input/touch_gestures.gd" id="5_touch"]
 [ext_resource type="Script" path="res://scripts/ui/action_buttons.gd" id="6_buttons"]
 [ext_resource type="Script" path="res://scripts/ui/debug_overlay.gd" id="7_debug"]
+[ext_resource type="Script" path="res://scripts/ui/hearts_hud.gd" id="8_hearts"]
+[ext_resource type="Script" path="res://scripts/ui/game_over_screen.gd" id="9_game_over"]
 
 [node name="Main" type="Node2D"]
 script = ExtResource("1_main")
@@ -35,5 +37,11 @@ script = ExtResource("5_touch")
 [node name="ActionButtons" type="MarginContainer" parent="Hud"]
 script = ExtResource("6_buttons")
 
+[node name="Hearts" type="MarginContainer" parent="Hud"]
+script = ExtResource("8_hearts")
+
 [node name="DebugOverlay" type="MarginContainer" parent="Hud"]
 script = ExtResource("7_debug")
+
+[node name="GameOver" type="ColorRect" parent="Hud"]
+script = ExtResource("9_game_over")
