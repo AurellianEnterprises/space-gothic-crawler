@@ -161,6 +161,7 @@ connects `PlayerInput` and `TouchGestures`.
 Main
 |- World (scaled by WorldConfig.PIXEL_SCALE, nearest-neighbor filtering)
 |  |- FloorView
+|  |- Elevator
 |  |- Enemies (DemonView children for live demons)
 |  `- Knight
 |     `- Camera
@@ -169,6 +170,7 @@ Main
 `- Hud (CanvasLayer)
    |- ActionButtons
    |- Hearts
+   |- FloorCounter
    |- DebugOverlay
    `- GameOver
 ```
@@ -184,6 +186,11 @@ Main
 - `Main.apply_hit_to_player(amount_half_hearts, from_cell)` is the one entry point for enemies hurting
   the knight. `BasicDemon.attacked_player` is connected to it. A hit that costs health flashes the
   knight red, and `HeartsHud` redraws on `health_changed`.
+- **Elevator travel:** On floors 1–9 a move onto the elevator unregisters the old demons during
+  `player_acted`. At `turn_ended`, Main advances the floor number and calls `_enter_floor()`.
+  This rebuilds the grid, player position and facing, movement bindings and enemies, moves the
+  elevator sprite and updates the HUD number. The seed, health and turn manager last the whole run.
+  On floor 10 the elevator behaves like ordinary floor.
 - **Death:** Main unregisters every demon, which also stops those that haven't acted yet this turn,
   turns off `PlayerInput`'s input handling, and shows `GameOverScreen`, which catches all touches.
 - **Restart:** `Main.restart()` takes a new seed from the system clock and begins a fresh run on floor 1.
