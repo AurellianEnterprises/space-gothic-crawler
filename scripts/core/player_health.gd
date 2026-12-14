@@ -14,6 +14,14 @@ var half_hearts: int = max_half_hearts
 var directional_defense: bool = false
 
 
+func increase_max(amount_half_hearts: int) -> void:
+	if amount_half_hearts <= 0 or amount_half_hearts % 2 != 0 or not is_alive():
+		return
+	max_half_hearts += amount_half_hearts
+	half_hearts += amount_half_hearts
+	health_changed.emit(half_hearts, max_half_hearts)
+
+
 func is_alive() -> bool:
 	return half_hearts > 0
 
