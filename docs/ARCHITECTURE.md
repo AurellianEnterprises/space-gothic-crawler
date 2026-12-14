@@ -143,7 +143,14 @@ Pure logic in `scripts/combat/`, all plain `RefCounted` classes.
   `total_changed(total)`. `watch(entity, tier)` holds a weak reference and connects one-shot to
   `DamageableEntity.died`, so each live enemy awards currency at most once and only on death;
   enemies removed or unwatched without `died` (such as sanctification or leaving a floor) award
-  nothing. `reset()` disconnects live entities and resets `total` to 0.
+  nothing. `spend` rejects negative or unaffordable amounts and signals the new balance on success.
+  `reset()` disconnects live entities and resets `total` to 0.
+- `UpgradeConfig` defines the upgrades and price step. Main creates `RunUpgrades` alongside
+  `PlayerHealth` each run and passes it to each floor's `PlayerAttacks`. Attacks read damage
+  at resolution. Extra hearts raise current and maximum health together.
+- `UpgradeTable` holds one floor's pending choices. Unlocking allows edits. Only a confirmed,
+  affordable, nonempty basket spends currency, applies levels and consumes the table.
+  World interaction and unlocking on Warden death are pending #56.
 - `DamageableEntity` is a minimal damageable target (used as a training dummy in v0) holding a grid
   `cell`, `max_hp`, `hp`, `is_alive()`, `take_damage(amount)`, and `damaged` / `died` signals.
 - `PlayerUtility` equips one `UtilityAbility` and counts down on subsequent `turn_ended` signals.

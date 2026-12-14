@@ -5,7 +5,7 @@ extends RefCounted
 ## - MELEE hits front-left, front and front-right (never flanks or rear), is
 ##   silent, and consumes one turn.
 ## - RANGED fires straight along facing until the first live entity, a blocking
-##   cell (wall or closed door), or the grid edge, deals 25% of melee damage,
+##   cell (wall or closed door), or the grid edge, deals ranged damage,
 ##   emits a noise event, and consumes one turn.
 ##
 ## Damage and combat signals resolve before the action is submitted to
@@ -41,6 +41,7 @@ signal ranged_resolved(
 	damage: int
 )
 
+var _upgrades: RunUpgrades
 var _grid: GridMapData
 var _player: PlayerState
 var _turns: TurnManager
@@ -58,6 +59,10 @@ func _init(
 	_turns = turns
 	for target in targets:
 		add_target(target)
+
+
+func set_upgrades(upgrades: RunUpgrades) -> void:
+	_upgrades = upgrades
 
 
 func add_target(target: DamageableEntity) -> bool:
@@ -98,20 +103,21 @@ func get_melee_cells() -> Array[Vector2i]:
 func try_melee() -> bool:
 	if not _turns.is_waiting_for_player():
 		return false
+	var damage := _upgrades.melee_damage() if _upgrades != null else CombatConfig.MELEE_DAMAGE
 	var cells := get_melee_cells()
 	var hit_targets: Array[DamageableEntity] = []
 	for cell in cells:
 		for target in _targets.duplicate():
 			if target.is_alive() and target.cell == cell and not hit_targets.has(target):
-				target.take_damage(CombatConfig.MELEE_DAMAGE)
+				target.take_damage(damage)
 				hit_targets.append(target)
-	melee_resolved.emit(cells, hit_targets, CombatConfig.MELEE_DAMAGE)
+	melee_resolved.emit(cells, hit_targets, damage)
 	return _turns.submit_action(
 		TurnAction.melee(
 			{
 				CELLS: cells,
 				TARGETS: hit_targets,
-				DAMAGE: CombatConfig.MELEE_DAMAGE,
+				DAMAGE: damage,
 			}
 		)
 	)
@@ -123,6 +129,7 @@ func try_melee() -> bool:
 func try_ranged() -> bool:
 	if not _turns.is_waiting_for_player():
 		return false
+	var damage := _upgrades.ranged_damage() if _upgrades != null else CombatConfig.RANGED_DAMAGE
 	var step := Facing.offset(_player.facing)
 	var path: Array[Vector2i] = []
 	var stop_cell := _player.cell
@@ -145,11 +152,11 @@ func try_ranged() -> bool:
 
 	var hit_targets: Array[DamageableEntity] = []
 	if hit_target != null:
-		hit_target.take_damage(CombatConfig.RANGED_DAMAGE)
+		hit_target.take_damage(damage)
 		hit_targets.append(hit_target)
 
 	noise_emitted.emit(_player.cell, CombatConfig.RANGED_NOISE_LOUDNESS)
-	ranged_resolved.emit(path, stop_cell, stop_reason, hit_target, CombatConfig.RANGED_DAMAGE)
+	ranged_resolved.emit(path, stop_cell, stop_reason, hit_target, damage)
 	return _turns.submit_action(
 		TurnAction.ranged(
 			{
@@ -157,7 +164,7 @@ func try_ranged() -> bool:
 				STOP_CELL: stop_cell,
 				STOP_REASON: stop_reason,
 				TARGETS: hit_targets,
-				DAMAGE: CombatConfig.RANGED_DAMAGE,
+				DAMAGE: damage,
 			}
 		)
 	)
