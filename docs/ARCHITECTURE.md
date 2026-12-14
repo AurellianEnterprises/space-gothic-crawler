@@ -47,7 +47,23 @@ form the deterministic, event-driven turn loop core.
   registration order (FIFO), and emits `turn_ended(turn)`. For free actions it emits only
   `player_acted(action)` without advancing the turn or running actors.
 
+## Grid and Movement
+
+Pure logic in `scripts/core/`, all plain `RefCounted` classes.
+
+- `GridMapData` holds one floor's cells: `WALL`, `FLOOR`, `DOOR_CLOSED`, `DOOR_OPEN`. Floor and open
+  doors are walkable. Anything outside the grid counts as `WALL`. Neighbors are always returned in
+  N, E, S, W order so that code iterating over them stays deterministic.
+- `Facing` defines the four cardinal directions and the cells around a facing (front, front-left,
+  front-right, left, right, behind). Coordinates match Godot 2D: y grows to the south.
+- `PlayerState` is the player's cell and facing.
+- `PlayerMovement` applies the rules and is the way to move or turn the player; `TurnManager` itself
+  doesn't check whether a move is legal. Moving also faces the player in the direction moved. Moves
+  and turns cost one turn. A blocked move, or a turn to the current facing, changes nothing and is free.
+- `PlayerState` changes before the action is submitted, so every turn signal and actor sees the
+  player's new cell and facing.
+
 ## Not built yet
 
-Grid and movement rules, dungeon generation, saves, challenge-mode isolation, skill tree, enemy AI,
+Door interaction, dungeon generation, saves, challenge-mode isolation, skill tree, enemy AI,
 UI state, input abstraction and monetization extension points.

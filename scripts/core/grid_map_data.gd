@@ -1,0 +1,70 @@
+class_name GridMapData
+extends RefCounted
+## Plain data for one floor: a fixed-size 2D grid of cell types.
+##
+## Everything outside the grid counts as WALL, so callers need no bounds checks.
+
+enum Cell {
+	WALL,
+	FLOOR,
+	DOOR_CLOSED,
+	DOOR_OPEN,
+}
+
+## Grid dimensions in cells (read-only; set on construction).
+var size: Vector2i:
+	get:
+		return _size
+
+var _size: Vector2i
+var _cells: PackedByteArray
+
+
+## Creates a grid with every cell set to fill. Negative dimensions become 0.
+func _init(grid_size: Vector2i, fill: Cell = Cell.WALL) -> void:
+	_size = grid_size.max(Vector2i.ZERO)
+	_cells.resize(_size.x * _size.y)
+	_cells.fill(fill)
+
+
+func is_in_bounds(cell: Vector2i) -> bool:
+	return cell.x >= 0 and cell.y >= 0 and cell.x < _size.x and cell.y < _size.y
+
+
+func get_cell(cell: Vector2i) -> Cell:
+	if not is_in_bounds(cell):
+		return Cell.WALL
+	return _cells[_index(cell)] as Cell
+
+
+## Returns false (and changes nothing) if the cell is outside the grid.
+func set_cell(cell: Vector2i, type: Cell) -> bool:
+	if not is_in_bounds(cell):
+		return false
+	_cells[_index(cell)] = type
+	return true
+
+
+## Floor and open doors can be walked on; walls and closed doors can't.
+func is_walkable(cell: Vector2i) -> bool:
+	var type := get_cell(cell)
+	return type == Cell.FLOOR or type == Cell.DOOR_OPEN
+
+
+## In-bounds cardinal neighbors, always in N, E, S, W order.
+func get_neighbors(cell: Vector2i) -> Array[Vector2i]:
+	var result: Array[Vector2i] = []
+	for dir: Facing.Dir in Facing.Dir.values():
+		var neighbor := cell + Facing.offset(dir)
+		if is_in_bounds(neighbor):
+			result.append(neighbor)
+	return result
+
+
+## Walkable cardinal neighbors, always in N, E, S, W order.
+func get_walkable_neighbors(cell: Vector2i) -> Array[Vector2i]:
+	return get_neighbors(cell).filter(is_walkable)
+
+
+func _index(cell: Vector2i) -> int:
+	return cell.y * _size.x + cell.x
