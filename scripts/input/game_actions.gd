@@ -26,6 +26,9 @@ const PAUSE := &"pause"
 ## Shows or hides the developer overlay. Never a turn.
 const TOGGLE_DEBUG := &"toggle_debug"
 
+## Shows or hides the developer table of balance numbers. Never a turn.
+const TOGGLE_TUNABLES := &"toggle_tunables"
+
 const MOVES: Dictionary[StringName, Facing.Dir] = {
 	MOVE_UP: Facing.Dir.NORTH,
 	MOVE_DOWN: Facing.Dir.SOUTH,

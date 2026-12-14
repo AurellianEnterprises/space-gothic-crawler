@@ -1,0 +1,126 @@
+class_name Tunables
+extends RefCounted
+## Read-only list of every balance number and where to edit it.
+##
+## Values are read from the config classes each time, never copied here. When a config class
+## gets a new balance constant, list its name below (a test fails until it is).
+
+const LAST_FLOOR := 10
+
+const PLAYER := "Player"
+const ENEMIES := "Enemies"
+const MINIBOSS := "Miniboss and boss"
+const REWARDS := "Rewards"
+const UPGRADES := "Upgrades"
+const UTILITY := "Utility"
+
+## Group -> constant names in CombatConfig.
+const _COMBAT: Dictionary[String, Array] = {
+	PLAYER: [
+		&"PLAYER_STARTING_MAX_HEARTS",
+		&"PLAYER_STARTING_MAX_HALF_HEARTS",
+		&"HALF_HEARTS_PER_HEART",
+		&"SANCTIFY_HEAL_RATIO",
+		&"DIRECTIONAL_DEFENSE_FRONTAL_DAMAGE_HALF_HEARTS",
+		&"MELEE_DAMAGE",
+		&"RANGED_DAMAGE_DIVISOR",
+		&"RANGED_DAMAGE",
+		&"RANGED_NOISE_LOUDNESS",
+	],
+	ENEMIES: [
+		&"DEFAULT_WARNING_TURNS",
+		&"BASIC_DEMON_HP",
+		&"NORMAL_DEMON_DAMAGE_HALF_HEARTS",
+		&"BASIC_DEMON_BASE_COUNT",
+		&"BASIC_DEMON_FLOORS_PER_EXTRA",
+		&"SWARM_UNIT_HP",
+		&"SWARM_UNIT_DAMAGE_HALF_HEARTS",
+		&"SWARM_GROUP_SIZE",
+		&"SWARM_FIRST_FLOOR",
+		&"SWARM_BASE_GROUP_COUNT",
+		&"SWARM_FLOORS_PER_EXTRA_GROUP",
+		&"RANGED_UNIT_HP",
+		&"RANGED_UNIT_DAMAGE_HALF_HEARTS",
+		&"RANGED_UNIT_RANGE",
+		&"RANGED_UNIT_MIN_DISTANCE",
+		&"RANGED_FIRST_FLOOR",
+		&"RANGED_FLOORS_PER_EXTRA",
+	],
+	MINIBOSS: [
+		&"MINIBOSS_HP",
+		&"ELITE_OR_MINIBOSS_DAMAGE_HALF_HEARTS",
+		&"MINIBOSS_MOVE_EVERY_N_TURNS",
+		&"MINIBOSS_FIRST_FLOOR",
+	],
+	UTILITY: [
+		&"SHOVE_DISTANCE",
+		&"SHOVE_COOLDOWN_TURNS",
+		&"SHOVE_CANCELS_WARNING",
+		&"DASH_DISTANCE",
+		&"DASH_COOLDOWN_TURNS",
+	],
+}
+
+const _REWARDS: Array[StringName] = [
+	&"NORMAL_KILL_CURRENCY",
+	&"ELITE_KILL_CURRENCY",
+	&"MINIBOSS_KILL_CURRENCY",
+	&"BOSS_KILL_CURRENCY",
+]
+
+
+## Rows of {group, name, value, source}, with each group's rows together. `value` is a number,
+## a bool, or an array holding one number per floor or per upgrade level.
+static func entries() -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	_add_constants(rows, PLAYER, CombatConfig, _COMBAT[PLAYER])
+	_add_constants(rows, ENEMIES, CombatConfig, _COMBAT[ENEMIES])
+	_add_counts(rows, "Basic demons", CombatConfig.basic_demon_count_for_floor)
+	_add_counts(rows, "Swarm groups", CombatConfig.swarm_group_count_for_floor)
+	_add_counts(rows, "Ranged units", CombatConfig.ranged_count_for_floor)
+	_add_constants(rows, MINIBOSS, CombatConfig, _COMBAT[MINIBOSS])
+	_add_constants(rows, REWARDS, RewardConfig, _REWARDS)
+	_add_constants(rows, UPGRADES, UpgradeConfig, [&"COST_STEP_PER_PURCHASE"])
+	_add_picks(rows)
+	_add_constants(rows, UTILITY, CombatConfig, _COMBAT[UTILITY])
+	return rows
+
+
+static func _add_constants(
+	rows: Array[Dictionary], group: String, config: Script, names: Array
+) -> void:
+	var constants := config.get_script_constant_map()
+	for constant: StringName in names:
+		_add(
+			rows, group, String(constant).capitalize(), constants[constant],
+			"%s: %s" % [config.resource_path.get_file(), constant]
+		)
+
+
+static func _add_counts(rows: Array[Dictionary], title: String, count_for_floor: Callable) -> void:
+	var counts: Array[int] = []
+	for floor_index in range(1, LAST_FLOOR + 1):
+		counts.append(count_for_floor.call(floor_index))
+	_add(
+		rows, ENEMIES, "%s, floors 1-%d" % [title, LAST_FLOOR], counts,
+		"combat_config.gd: %s()" % count_for_floor.get_method()
+	)
+
+
+static func _add_picks(rows: Array[Dictionary]) -> void:
+	# An empty run gives the real price of each level.
+	var fresh := RunUpgrades.new(PlayerHealth.new())
+	for def: UpgradeDef in UpgradeConfig.definitions.values():
+		var prices: Array[int] = []
+		for pending in def.max_level:
+			prices.append(fresh.cost_of_next(def.id, pending))
+		var source := "upgrade_config.gd: definitions[%s]." % def.id
+		_add(rows, UPGRADES, "%s, price per level" % def.name, prices, source + "base_cost")
+		_add(rows, UPGRADES, "%s, amount per level" % def.name, def.amount, source + "amount")
+		_add(rows, UPGRADES, "%s, levels" % def.name, def.max_level, source + "max_level")
+
+
+static func _add(
+	rows: Array[Dictionary], group: String, title: String, value: Variant, source: String
+) -> void:
+	rows.append({"group": group, "name": title, "value": value, "source": source})
