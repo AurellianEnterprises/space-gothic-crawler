@@ -12,6 +12,7 @@ var _player: PlayerState
 var _movement: PlayerMovement
 var _turns: TurnManager
 var _attacks: PlayerAttacks
+var _interaction_handler: Callable
 
 
 ## Connects to the current floor. Until this is called, only pause works.
@@ -25,6 +26,12 @@ func setup(
 	_movement = movement
 	_turns = turns
 	_attacks = attacks
+
+
+## Sets what wait/interact tries before waiting. The handler takes no arguments and
+## returns whether it used the press; if it didn't, the knight waits.
+func set_interaction_handler(handler: Callable) -> void:
+	_interaction_handler = handler
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -62,8 +69,8 @@ func _submit(event: InputEvent) -> bool:
 	elif event.is_action_pressed(GameActions.UTILITY):
 		_turns.submit_action(TurnAction.utility())
 	elif event.is_action_pressed(GameActions.WAIT_INTERACT):
-		# Nothing can be interacted with yet, so this is always a wait.
-		_turns.submit_action(TurnAction.wait())
+		if not (_interaction_handler.is_valid() and _interaction_handler.call()):
+			_turns.submit_action(TurnAction.wait())
 	else:
 		return false
 	return true

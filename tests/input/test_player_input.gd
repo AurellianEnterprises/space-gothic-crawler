@@ -119,6 +119,26 @@ func test_attack_and_wait_keys_submit_their_action() -> void:
 	_assert_state(Vector2i(2, 2), N, 4)
 
 
+func test_wait_key_only_waits_when_the_interaction_handler_declines() -> void:
+	# An array, because lambdas can't change captured local variables.
+	var calls: Array[bool] = []
+	input.set_interaction_handler(func() -> bool:
+		calls.append(true)
+		return false)
+	_key(KEY_SPACE)
+	assert_eq(calls.size(), 1)
+	assert_eq(actions.size(), 1)
+	assert_eq(actions[0].type, TurnAction.Type.WAIT)
+
+	input.set_interaction_handler(func() -> bool:
+		calls.append(true)
+		return true)
+	_key(KEY_SPACE)
+	assert_eq(calls.size(), 2)
+	assert_eq(actions.size(), 1, "the handler used the press, so there is no wait")
+	_assert_state(Vector2i(2, 2), N, 1)
+
+
 func test_attack_keys_use_player_attacks_when_configured() -> void:
 	var grid := GridMapData.new(Vector2i(5, 5), GridMapData.Cell.FLOOR)
 	var target := DamageableEntity.new(Vector2i(2, 1), CombatConfig.DUMMY_HP)

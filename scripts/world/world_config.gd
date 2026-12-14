@@ -12,6 +12,9 @@ const PIXEL_SCALE := 5
 ## One row of tiles, in the order of GridMapData.Cell.
 const TILES_TEXTURE := "res://assets/placeholder/tiles_placeholder.svg"
 const ELEVATOR_TEXTURE := "res://assets/placeholder/elevator_placeholder.svg"
+const ALTAR_TEXTURE := "res://assets/placeholder/altar_placeholder.svg"
+const ALTAR_SANCTIFIED_TEXTURE := "res://assets/placeholder/altar_sanctified_placeholder.svg"
+const DUST_TEXTURE := "res://assets/placeholder/fx_dust_placeholder.svg"
 const DANGER_TEXTURE := "res://assets/placeholder/telegraph_danger_placeholder.svg"
 
 ## Drawn facing north.

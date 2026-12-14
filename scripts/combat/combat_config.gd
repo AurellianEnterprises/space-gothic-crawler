@@ -86,13 +86,13 @@ const NORMAL_DEMON_DAMAGE_HALF_HEARTS: int = 1
 ## Directional defense upgrade reduces frontal hits to 1 half-heart.
 const DIRECTIONAL_DEFENSE_FRONTAL_DAMAGE_HALF_HEARTS: int = 1
 
+## Sanctify heals 50% of max hearts, rounded up to whole hearts (3 max -> 2).
+const SANCTIFY_HEAL_RATIO: float = 0.5
+
 # --- For later issues (recorded now, not implemented yet) ---
 
 ## Damage the player takes from elites and minibosses, in half-heart units.
 const ELITE_OR_MINIBOSS_DAMAGE_HALF_HEARTS: int = 2
-
-## Sanctify heals 50% of max hearts, rounded up to whole hearts (3 max -> 2).
-const SANCTIFY_HEAL_RATIO: float = 0.5
 
 
 ## Number of basic demons to spawn on a floor (floors 1..10 -> 2, 2, 3, 3, 4, 4, 5, 5, 6, 6).

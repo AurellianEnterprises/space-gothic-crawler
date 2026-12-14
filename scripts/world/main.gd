@@ -15,6 +15,7 @@ var health: PlayerHealth
 var turns: TurnManager
 var attacks: PlayerAttacks
 var currency := RunCurrency.new()
+var sanctification: Sanctification
 var telegraph_board := TelegraphBoard.new()
 var enemies: Array[DamageableEntity] = []
 var _descending := false
@@ -23,6 +24,7 @@ var _enemy_views: Dictionary[DamageableEntity, Sprite2D] = {}
 @onready var _world: Node2D = $World
 @onready var _floor_view: FloorView = $World/FloorView
 @onready var _elevator: Sprite2D = $World/Elevator
+@onready var _altar: AltarView = $World/Altar
 @onready var _floor_number: Label = $Hud/FloorCounter/Number
 @onready var _enemies_node: Node2D = $World/Enemies
 @onready var _knight: KnightView = $World/Knight
@@ -41,6 +43,7 @@ func _ready() -> void:
 	_world.scale = Vector2.ONE * WorldConfig.PIXEL_SCALE
 	_gestures.player_node = _knight
 	currency.total_changed.connect(_currency_counter.show_total)
+	_player_input.set_interaction_handler(_try_plant_cross)
 	_game_over.restart_requested.connect(restart)
 	_start_run()
 
@@ -63,6 +66,7 @@ func _start_run() -> void:
 	turns = TurnManager.new()
 	health = PlayerHealth.new()
 	currency.reset()
+	sanctification = Sanctification.new()
 
 	_player_input.set_process_unhandled_input(true)
 	_game_over.hide()
@@ -81,6 +85,7 @@ func _enter_floor() -> void:
 	player = PlayerState.new(floor_data.start_cell)
 	_floor_view.show_grid(floor_data.grid)
 	_elevator.position = WorldConfig.cell_center(floor_data.elevator_cell)
+	_altar.show_altar(_altar_cell(), sanctification.is_sanctified(floor_index))
 	_floor_number.text = str(floor_index)
 	_attack_effects.clear()
 	attacks = PlayerAttacks.new(floor_data.grid, player, turns)
@@ -136,6 +141,33 @@ func register_enemy(
 		enemy.attack.hit_player.connect(apply_hit_to_player)
 	else:
 		enemy.connect(&"attacked_player", _on_enemy_attacked_player)
+
+
+func _altar_cell() -> Vector2i:
+	return floor_data.altar_room.get_center()
+
+
+## Handles wait/interact. Returns false when the cross can't be planted, so the knight waits.
+func _try_plant_cross() -> bool:
+	if (not turns.is_waiting_for_player()
+			or not sanctification.can_plant(player.cell, player.facing, _altar_cell(), floor_index)):
+		return false
+	sanctification.plant(floor_index)
+	health.heal(Sanctification.heal_amount_half_hearts(health.max_half_hearts))
+	_dust_enemies()
+	_altar.show_altar(_altar_cell(), true)
+	return turns.submit_action(TurnAction.interact())
+
+
+## Removes every enemy without killing it, so `died` never fires and no currency is paid.
+func _dust_enemies() -> void:
+	_unregister_enemies()
+	for enemy: DamageableEntity in enemies.duplicate():
+		currency.unwatch(enemy)
+		if enemy is RangedUnit:
+			enemy.attack.cancel()
+		_attack_effects.add_child(DustEffect.new(enemy.cell))
+		_remove_enemy(enemy)
 
 
 func _on_player_acted(action: TurnAction) -> void:
@@ -209,16 +241,19 @@ func _flash_hit_target(target: DamageableEntity) -> void:
 
 
 func _remove_dead_enemies() -> void:
-	for i in range(enemies.size() - 1, -1, -1):
-		var enemy := enemies[i]
+	for enemy: DamageableEntity in enemies.duplicate():
 		if not enemy.is_alive():
-			enemies.remove_at(i)
-			if attacks != null:
-				attacks.remove_target(enemy)
-			var view: Sprite2D = _enemy_views.get(enemy)
-			if view != null:
-				_enemy_views.erase(enemy)
-				view.free()
+			_remove_enemy(enemy)
+
+
+## Drops an enemy from the floor's list, the knight's targets and the screen.
+func _remove_enemy(enemy: DamageableEntity) -> void:
+	enemies.erase(enemy)
+	attacks.remove_target(enemy)
+	var view: Sprite2D = _enemy_views.get(enemy)
+	if view != null:
+		_enemy_views.erase(enemy)
+		view.free()
 
 
 func _refresh() -> void:

@@ -78,7 +78,11 @@ Pure logic in `scripts/core/`, all plain `RefCounted` classes.
 - `PlayerHealth` is the player's health in half-hearts; the numbers are in `CombatConfig`.
   `take_hit(amount, from_cell, player)` never goes below 0 and emits `health_changed`, then `died`
   once. With `directional_defense` on, hits from the front, front-left or front-right cell are capped
-  at 1 half-heart. It is off until the skill tree can turn it on.
+  at 1 half-heart. It is off until the skill tree can turn it on. `heal(amount)` never goes above the
+  maximum, can't revive a dead knight, and emits `health_changed` when it restores anything.
+- `Sanctification` lasts one run. It records which floors are sanctified (`is_sanctified(floor)`,
+  `sanctified_count()`), decides when the cross can be planted, and works out the heal: 50% of max
+  health, rounded up to a whole heart.
 
 ## Input
 
@@ -102,6 +106,8 @@ ActionButtons --------------------------+
 - `PlayerInput.setup(player, movement, turns, attacks)` connects it to the current floor (`attacks`
   is optional; when provided, melee and ranged delegate to `PlayerAttacks.try_melee()` and
   `try_ranged()`). `pause` isn't a turn; it emits `pause_requested`.
+- `PlayerInput.set_interaction_handler(handler)` sets what `wait_interact` tries first. If the handler
+  returns false, or none is set, the press is a wait.
 
 ## Floor generation
 
@@ -126,8 +132,8 @@ Pure logic in `scripts/combat/`, all plain `RefCounted` classes.
 
 - `CombatConfig` is the single config place for starting v0 balance numbers: `MELEE_DAMAGE = 4`,
   `RANGED_DAMAGE = 1` (25% of melee), `RANGED_NOISE_LOUDNESS = 8`, `DUMMY_HP = 8`, plus player
-  health, enemy damage and basic demon numbers, and owner-approved constants for upcoming elite
-  damage and sanctify healing.
+  health, sanctify healing, enemy damage and basic demon numbers, and an owner-approved constant for
+  upcoming elite damage.
 - `RewardConfig` (`scripts/combat/reward_config.gd`) is the single config place for kill-currency
   values by `Tier` (`NORMAL = 1`, plus placeholder values for `ELITE = 3`, `MINIBOSS = 5`,
   `BOSS = 10`) read via `RewardConfig.value_for(tier)`.
@@ -218,6 +224,7 @@ Main
 |- World (scaled by WorldConfig.PIXEL_SCALE, nearest-neighbor filtering)
 |  |- FloorView
 |  |- Elevator
+|  |- Altar
 |  |- Enemies (DemonView, SwarmView and RangedView children for live enemies)
 |  |- Knight
 |  |  `- Camera
@@ -253,6 +260,13 @@ Main
   melee; shot line along the path for ranged, including misses into walls) and `DemonView.flash_hit()`
   on surviving hit enemies. On `died`, dead demons are removed from `enemies`, `PlayerAttacks`,
   `TurnManager` and `World/Enemies` before enemy turns run.
+- **Sanctifying:** The altar is the walkable center cell of `FloorData.altar_room`, drawn by
+  `AltarView`. Main's interaction handler plants the cross when `Sanctification.can_plant()` allows it
+  (knight on the altar, or facing it from the next cell). It marks the floor, heals the knight and
+  removes every enemy in `enemies` without `died`: each is unregistered, unwatched by `RunCurrency`,
+  has its warning cancelled and leaves a `DustEffect` under `AttackEffects`. Only then does it submit
+  the free `INTERACT` action, so no enemy acts. `Sanctification` survives the elevator and is
+  replaced on restart.
 - **Elevator travel:** On floors 1–9 a move onto the elevator unregisters the old demons during
   `player_acted`. At `turn_ended`, Main advances the floor number and calls `_enter_floor()`.
   This rebuilds the grid, player position and facing, movement and combat bindings, and enemies,
@@ -267,6 +281,6 @@ Main
 
 ## Not built yet
 
-Door interaction, healing, saves, challenge-mode
+Door interaction, saves, challenge-mode
 isolation, skill tree, enemy hearing/additional archetypes, UI state and monetization
 extension points.

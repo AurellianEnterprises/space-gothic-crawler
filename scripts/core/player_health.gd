@@ -34,6 +34,18 @@ func take_hit(amount_half_hearts: int, from_cell: Vector2i, player: PlayerState)
 	return lost
 
 
+## Restores up to amount_half_hearts and returns the half-hearts actually gained.
+## Never goes above the maximum, and can't revive a dead knight.
+func heal(amount_half_hearts: int) -> int:
+	if amount_half_hearts <= 0 or not is_alive():
+		return 0
+	var gained := mini(amount_half_hearts, max_half_hearts - half_hearts)
+	if gained > 0:
+		half_hearts += gained
+		health_changed.emit(half_hearts, max_half_hearts)
+	return gained
+
+
 ## A hit is frontal when it comes from the front, front-left or front-right cell.
 static func is_frontal(from_cell: Vector2i, player: PlayerState) -> bool:
 	return from_cell in [
