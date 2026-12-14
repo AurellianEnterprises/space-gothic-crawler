@@ -37,6 +37,22 @@ const BASIC_DEMON_HP: int = 4
 const BASIC_DEMON_BASE_COUNT: int = 2
 const BASIC_DEMON_FLOORS_PER_EXTRA: int = 2
 
+# --- Ranged unit ---
+const RANGED_UNIT_HP := 2
+const RANGED_UNIT_DAMAGE_HALF_HEARTS := 1
+const RANGED_UNIT_RANGE := 5
+const RANGED_UNIT_MIN_DISTANCE := 3
+const RANGED_FIRST_FLOOR := 3
+const RANGED_FLOORS_PER_EXTRA := 3
+
+
+@warning_ignore("integer_division")
+static func ranged_count_for_floor(floor_index: int) -> int:
+	if floor_index < RANGED_FIRST_FLOOR:
+		return 0
+	return 1 + (floor_index - RANGED_FIRST_FLOOR) / RANGED_FLOORS_PER_EXTRA
+
+
 # --- Swarm unit ---
 
 ## Swarm unit HP target (1 melee hit or 1 ranged shot).

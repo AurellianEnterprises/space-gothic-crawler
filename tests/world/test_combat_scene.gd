@@ -40,6 +40,48 @@ func _click_root_button(scene: Node2D, action: StringName) -> void:
 	Input.flush_buffered_events()
 
 
+func test_ranged_enemy_warns_hits_and_dies_through_keys() -> void:
+	main.free()
+	main = load(MAIN_SCENE).instantiate()
+	main.floor_index = 3
+	viewport.add_child(main)
+	await wait_process_frames(2)
+	var unit: RangedUnit = main.enemies.back()
+	var view: RangedView = main.get_node("World/Enemies").get_child(-1)
+	assert_eq(view.texture.get_size(), Vector2(24, 24))
+	assert_true(main.turns.get_actors().has(unit))
+	assert_true(main.attacks.get_targets().has(unit))
+	var origin: Vector2i = main.player.cell
+	unit.cell = origin + Vector2i.UP
+	var hp: int = main.health.half_hearts
+	_key(KEY_SPACE)
+	assert_true(main.telegraph_board.active_cells().has(origin))
+	assert_eq(view.rotation_degrees, 180.0)
+	assert_eq(main.health.half_hearts, hp)
+	_key(KEY_DOWN)
+	assert_eq(main.player.cell, origin + Vector2i.DOWN)
+	assert_eq(main.health.half_hearts, hp - 1)
+	assert_true(main.telegraph_board.active_cells().is_empty())
+	_key(KEY_UP) # Face north again. A new warning begins.
+	_key(KEY_RIGHT)
+	assert_true(main.telegraph_board.active_cells().is_empty())
+	assert_eq(main.health.half_hearts, hp - 1)
+	_key(KEY_LEFT)
+	_key(KEY_E) # Turn from west to north as the next warning resolves.
+	assert_eq(main.player.facing, Facing.Dir.NORTH)
+	assert_eq(main.health.half_hearts, hp - 2)
+	_key(KEY_K)
+	assert_eq(unit.hp, 1)
+	assert_true(unit.attack.is_active())
+	_key(KEY_K)
+	assert_false(unit.is_alive())
+	assert_true(main.telegraph_board.active_cells().is_empty())
+	assert_eq(main.health.half_hearts, hp - 2)
+	assert_false(main.enemies.has(unit))
+	assert_false(main.attacks.get_targets().has(unit))
+	assert_false(is_instance_valid(view))
+
+
 func test_melee_key_kills_front_arc_demons_without_letting_them_act() -> void:
 	# Floor 3 spawns 3 basic demons so we can test front-left, front and a non-arc flank together.
 	main.free()
@@ -57,8 +99,9 @@ func test_melee_key_kills_front_arc_demons_without_letting_them_act() -> void:
 	var demon_fl: BasicDemon = main.enemies[0]
 	var demon_f: BasicDemon = main.enemies[1]
 	var demon_w: BasicDemon = main.enemies[2]
-	var swarm_units: Array[DamageableEntity] = main.enemies.slice(3)
-	assert_eq(swarm_units.size(), CombatConfig.SWARM_GROUP_SIZE)
+	var other_enemies: Array[DamageableEntity] = main.enemies.slice(3)
+	assert_eq(other_enemies.size(), CombatConfig.SWARM_GROUP_SIZE + 1)
+	assert_true(other_enemies.back() is RangedUnit)
 	demon_fl.cell = front_left
 	demon_f.cell = front
 	demon_w.cell = flank_west
@@ -69,7 +112,7 @@ func test_melee_key_kills_front_arc_demons_without_letting_them_act() -> void:
 	_key(KEY_J)
 
 	var expected_remaining: Array[DamageableEntity] = [demon_w]
-	expected_remaining.append_array(swarm_units)
+	expected_remaining.append_array(other_enemies)
 	assert_eq(main.turns.get_turn(), 1)
 	assert_false(demon_fl.is_alive())
 	assert_false(demon_f.is_alive())
@@ -102,8 +145,8 @@ func test_melee_key_kills_front_arc_demons_without_letting_them_act() -> void:
 	demon_w.cell = Facing.cell_front_right(main.player.cell, main.player.facing)
 	_key(KEY_J)
 	assert_false(demon_w.is_alive())
-	assert_eq(main.enemies, swarm_units)
-	assert_eq(main.attacks.get_targets(), swarm_units)
+	assert_eq(main.enemies, other_enemies)
+	assert_eq(main.attacks.get_targets(), other_enemies)
 
 
 func test_ranged_key_hits_first_demon_flashes_and_kills_in_four_shots() -> void:
