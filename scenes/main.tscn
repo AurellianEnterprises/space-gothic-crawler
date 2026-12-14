@@ -12,6 +12,7 @@
 [ext_resource type="Script" path="res://scripts/world/attack_effects.gd" id="10_effects"]
 [ext_resource type="Script" path="res://scripts/world/telegraph_view.gd" id="11_warning"]
 [ext_resource type="Script" path="res://scripts/ui/currency_counter.gd" id="12_currency"]
+[ext_resource type="Script" path="res://scripts/world/altar_view.gd" id="13_altar"]
 
 [node name="Main" type="Node2D"]
 script = ExtResource("1_main")
@@ -23,6 +24,9 @@ texture_filter = 1
 script = ExtResource("2_floor")
 
 [node name="Elevator" type="Sprite2D" parent="World"]
+
+[node name="Altar" type="Sprite2D" parent="World"]
+script = ExtResource("13_altar")
 
 [node name="TelegraphView" type="Node2D" parent="World"]
 script = ExtResource("11_warning")

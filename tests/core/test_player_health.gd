@@ -46,6 +46,45 @@ func test_non_positive_amounts_do_nothing() -> void:
 	assert_signal_not_emitted(health, "health_changed")
 
 
+func test_heal_stops_at_max_and_reports_what_was_gained() -> void:
+	health.take_hit(5, CELL + Vector2i.UP, player)
+	watch_signals(health)
+	assert_eq(health.heal(4), 4)
+	assert_eq(health.half_hearts, 5)
+	assert_signal_emitted_with_parameters(health, "health_changed", [5, 6])
+	assert_eq(health.heal(4), 1)
+	assert_eq(health.half_hearts, 6)
+	assert_signal_emit_count(health, "health_changed", 2)
+
+
+func test_heal_that_changes_nothing_is_silent() -> void:
+	watch_signals(health)
+	assert_eq(health.heal(4), 0, "already full")
+	health.half_hearts = 3
+	assert_eq(health.heal(0), 0)
+	assert_eq(health.heal(-2), 0)
+	assert_eq(health.half_hearts, 3)
+	assert_signal_not_emitted(health, "health_changed")
+
+
+func test_sanctify_heal_for_one_three_and_five_max_hearts() -> void:
+	var expected := {2: 2, 6: 5, 10: 7}
+	for max_half_hearts: int in expected:
+		health = PlayerHealth.new()
+		health.max_half_hearts = max_half_hearts
+		health.half_hearts = 1
+		health.heal(Sanctification.heal_amount_half_hearts(max_half_hearts))
+		assert_eq(health.half_hearts, expected[max_half_hearts], "max %d" % max_half_hearts)
+
+
+func test_heal_cannot_revive_the_dead() -> void:
+	health.take_hit(6, CELL + Vector2i.UP, player)
+	watch_signals(health)
+	assert_eq(health.heal(4), 0)
+	assert_false(health.is_alive())
+	assert_signal_not_emitted(health, "health_changed")
+
+
 func test_directional_defense_only_weakens_frontal_hits_for_every_facing() -> void:
 	for facing: Facing.Dir in Facing.Dir.values():
 		player.facing = facing

@@ -1,6 +1,7 @@
 class_name AttackEffects
 extends Node2D
 ## Draws brief visual feedback for player melee and ranged attacks. Holds no game state.
+## Main also adds DustEffects here, so clear() removes them too.
 
 const _MELEE_COLOR := Color(1.0, 0.9, 0.6, 0.7)
 const _MELEE_INSET := 2.0

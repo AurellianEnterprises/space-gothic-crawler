@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <!-- The same altar with the cross planted and lit in holy gold. -->
+  <path fill="#14151c" d="M3 1h18v2h2v18h-2v2H3v-2H1V3h2z"/>
+  <path fill="#ffcf5a" d="M4 2h16v2h2v16h-2v2H4v-2H2V4h2z"/>
+  <path fill="#3a3d4b" d="M4 4h16v16H4z"/>
+  <path fill="#14151c" d="M9 2h6v5h4v6h-4v9H9v-9H5V7h4z"/>
+  <path fill="#ffcf5a" d="M10 3h4v5h4v4h-4v9h-4v-9H6V8h4z"/>
+  <path fill="#c9ccd6" d="M11 4h2v5h4v2h-4v9h-2v-9H7V9h4z"/>
+</svg>
