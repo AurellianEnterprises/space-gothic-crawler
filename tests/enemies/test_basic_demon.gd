@@ -223,6 +223,50 @@ func test_demon_never_enters_wall_closed_door_player_or_other_demon() -> void:
 	assert_eq(rear.cell, Vector2i(3, 1))
 
 
+func _setup_blocked_ring() -> void:
+	grid = GridMapData.new(Vector2i(9, 7), GridMapData.Cell.WALL)
+	for x in range(1, 8):
+		for y in range(1, 6):
+			if x in [1, 7] or y in [1, 5]:
+				grid.set_cell(Vector2i(x, y), GridMapData.Cell.FLOOR)
+	player = PlayerState.new(Vector2i(1, 1))
+	_make_demon(Vector2i(2, 1), true)
+
+
+func test_rear_demon_closes_gap_before_waiting_on_ring() -> void:
+	_setup_blocked_ring()
+	var rear := _make_demon(Vector2i(5, 1), true)
+	for x in [4, 3, 3]:
+		turns.submit_action(TurnAction.wait())
+		assert_eq(rear.cell, Vector2i(x, 1))
+
+
+func test_rear_demon_waits_instead_of_circling_the_ring() -> void:
+	_setup_blocked_ring()
+	var rear := _make_demon(Vector2i(3, 1), true)
+	watch_signals(rear)
+	for _turn in 6:
+		turns.submit_action(TurnAction.wait())
+		assert_eq(rear.cell, Vector2i(3, 1))
+	assert_signal_not_emitted(rear, "moved")
+
+
+func test_room_detour_allows_two_extra_cells_but_rejects_four() -> void:
+	_make_demon(Vector2i(5, 4), true)
+	var rear := _make_demon(Vector2i(6, 4), true)
+	for y in [3, 5]:
+		grid.set_cell(Vector2i(5, y), GridMapData.Cell.WALL)
+	# Six steps around the blocker versus two through it.
+	turns.submit_action(TurnAction.wait())
+	assert_eq(rear.cell, Vector2i(6, 4))
+
+	# Opening the north route reduces the path to four steps.
+	grid.set_cell(Vector2i(5, 3), GridMapData.Cell.FLOOR)
+	for _turn in 3:
+		turns.submit_action(TurnAction.wait())
+	assert_eq(rear.cell, Vector2i(4, 3))
+
+
 func test_knight_cannot_walk_onto_live_demon_but_can_after_it_dies() -> void:
 	var demon := _make_demon(Vector2i(5, 4), false)
 	watch_signals(turns)
@@ -242,28 +286,45 @@ func test_knight_cannot_walk_onto_live_demon_but_can_after_it_dies() -> void:
 	assert_eq(turns.get_turn(), 1)
 
 
-func _simulate_floor(run_seed: int, floor_index: int, moves: Array[Facing.Dir]) -> Array:
+func _simulate_floor(run_seed: int, floor_index: int, moves: Array[Facing.Dir]) -> Dictionary:
 	var floor_data := FloorGenerator.generate(run_seed, floor_index)
 	var sim_player := PlayerState.new(floor_data.start_cell)
 	var sim_turns := TurnManager.new()
 	var sim_move := PlayerMovement.new(floor_data.grid, sim_player, sim_turns)
 	var demons := EnemySpawner.spawn_basic_demons(floor_data, run_seed, floor_index, sim_player, sim_turns)
+	var spawn_cells: Array[Vector2i] = []
 	for demon in demons:
+		spawn_cells.append(demon.cell)
 		demon.register_with(sim_turns)
 
 	var trace: Array = []
+	var any_woke := false
+	var any_moved := false
 	for dir in moves:
 		if not sim_move.try_move(dir):
 			sim_turns.submit_action(TurnAction.wait())
 		var positions: Array[Vector2i] = []
-		for demon in demons:
+		var awake_states: Array[bool] = []
+		for i in demons.size():
+			var demon := demons[i]
 			positions.append(demon.cell)
-		trace.append([sim_player.cell, positions])
-	return trace
+			awake_states.append(demon.awake)
+			if demon.awake:
+				any_woke = true
+			if demon.cell != spawn_cells[i]:
+				any_moved = true
+		trace.append([sim_player.cell, positions, awake_states])
+	return {
+		"trace": trace,
+		"any_woke": any_woke,
+		"any_moved": any_moved,
+	}
 
 
 func test_same_seed_and_actions_produce_identical_demon_positions() -> void:
-	var actions: Array[Facing.Dir] = [E, E, E, E, S, S, S, S, W, W, N, E, S, S, E, E]
+	var actions: Array[Facing.Dir] = [W, S, S, S, S, E, E, E, S, S, W, W, N, E, S, S]
 	var first := _simulate_floor(42, 3, actions)
 	var second := _simulate_floor(42, 3, actions)
 	assert_eq(first, second)
+	assert_true(first["any_woke"], "At least one demon should wake during the scripted run")
+	assert_true(first["any_moved"], "At least one demon should move during the scripted run")

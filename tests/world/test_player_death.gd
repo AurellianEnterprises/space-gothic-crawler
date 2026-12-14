@@ -112,7 +112,7 @@ func test_demons_kill_the_knight_and_the_rest_of_the_turn_is_skipped() -> void:
 	# Holds cells, not demons: a demon's signal keeps this array alive, so holding
 	# the demon here would leak both.
 	var attacks: Array[Vector2i] = []
-	for demon: BasicDemon in main.enemies:
+	for demon: BasicDemon in main.enemies.slice(0, -1): # The Warden is last.
 		demon.attacked_player.connect(
 			func(_demon: BasicDemon, _amount: int, cell: Vector2i, _dir: Facing.Dir) -> void:
 				attacks.append(cell)
@@ -176,10 +176,10 @@ func test_restart_button_begins_a_new_run() -> void:
 	var full := WorldConfig.HEART_FULL_TEXTURE
 	_assert_hearts([full, full, full], "after restart")
 
-	var demon_count := CombatConfig.basic_demon_count_for_floor(1)
-	assert_eq(main.enemies.size(), demon_count)
-	assert_eq(main.turns.get_actors().size(), demon_count)
-	assert_eq(main.get_node("World/Enemies").get_child_count(), demon_count)
+	var enemy_count := CombatConfig.basic_demon_count_for_floor(1) + 1 # Plus the Warden.
+	assert_eq(main.enemies.size(), enemy_count)
+	assert_eq(main.turns.get_actors().size(), enemy_count)
+	assert_eq(main.get_node("World/Enemies").get_child_count(), enemy_count)
 
 	_key(KEY_RIGHT)
 	assert_eq(main.player.cell, main.floor_data.start_cell + Vector2i.RIGHT)

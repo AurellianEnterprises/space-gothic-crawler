@@ -3,6 +3,9 @@ extends Node2D
 ## input to the rules, and redraws after each player action. The rules themselves
 ## live in scripts/core/.
 
+## Emitted once when the Warden guarding this floor's upgrade table dies.
+signal miniboss_defeated
+
 const LAST_FLOOR := 10
 
 ## The first run of every launch uses this seed. Restarting picks a new one.
@@ -14,12 +17,16 @@ var player: PlayerState
 var health: PlayerHealth
 var turns: TurnManager
 var attacks: PlayerAttacks
+var utility: PlayerUtility
 var currency := RunCurrency.new()
 var sanctification: Sanctification
 var demonstration: DemonstrationDemon
 var telegraph_board := TelegraphBoard.new()
 var enemies: Array[DamageableEntity] = []
+## True once this floor's Warden is dead, or if the floor has none.
+var is_miniboss_defeated := false
 var _descending := false
+var _enemy_tiers: Dictionary[DamageableEntity, RewardConfig.Tier] = {}
 var _enemy_views: Dictionary[DamageableEntity, Sprite2D] = {}
 
 @onready var _world: Node2D = $World
@@ -97,6 +104,12 @@ func _enter_floor() -> void:
 	_spawn_enemies()
 	demonstration = DemonstrationDemon.place(floor_data, run_seed, floor_index, enemies)
 	_demo_view.refresh(demonstration)
+	utility = PlayerUtility.new(floor_data.grid, player, turns, attacks)
+	var shove := ShoveAbility.new()
+	shove.shoved.connect(_attack_effects.show_shove)
+	utility.equip(shove)
+	_player_input.set_utility(utility)
+	$Hud/ActionButtons.set_utility(utility)
 	_player_input.setup(
 		player, PlayerMovement.new(floor_data.grid, player, turns), turns, attacks
 	)
@@ -115,6 +128,7 @@ func _spawn_enemies() -> void:
 	for view: Sprite2D in _enemy_views.values():
 		view.free()
 	_enemy_views.clear()
+	_enemy_tiers.clear()
 	enemies.clear()
 	var occupied: Array[Vector2i] = []
 	for demon in EnemySpawner.spawn_basic_demons(floor_data, run_seed, floor_index, player, turns):
@@ -125,7 +139,16 @@ func _spawn_enemies() -> void:
 		register_enemy(unit, SwarmView.new())
 	for cell in RangedUnitSpawner.choose_spawn_cells(floor_data, run_seed, floor_index, occupied):
 		var ranged := RangedUnit.new(cell, floor_data.grid, player, telegraph_board)
+		occupied.append(cell)
 		register_enemy(ranged, RangedView.new())
+	var warden_cell := MinibossSpawner.choose_spawn_cell(floor_data, run_seed, floor_index, occupied)
+	is_miniboss_defeated = warden_cell == MinibossSpawner.NO_CELL
+	if not is_miniboss_defeated:
+		var warden := Miniboss.new(
+			warden_cell, floor_data.grid, player, telegraph_board, floor_data.upgrade_table_room
+		)
+		register_enemy(warden, MinibossView.new(), RewardConfig.Tier.MINIBOSS)
+		warden.died.connect(_on_miniboss_died)
 
 
 ## Single registration entry point for floor enemies: turn order, player attack
@@ -136,6 +159,7 @@ func register_enemy(
 	tier: RewardConfig.Tier = RewardConfig.Tier.NORMAL
 ) -> void:
 	enemies.append(enemy)
+	_enemy_tiers[enemy] = tier
 	_update_fear()
 	enemy.call(&"register_with", turns)
 	attacks.add_target(enemy)
@@ -143,7 +167,7 @@ func register_enemy(
 	_enemies_node.add_child(view)
 	_enemy_views[enemy] = view
 	enemy.died.connect(_remove_dead_enemies)
-	if enemy is RangedUnit:
+	if enemy is RangedUnit or enemy is Miniboss:
 		enemy.attack.hit_player.connect(apply_hit_to_player)
 	else:
 		enemy.connect(&"attacked_player", _on_enemy_attacked_player)
@@ -151,8 +175,12 @@ func register_enemy(
 
 func _update_fear() -> void:
 	if demonstration != null and not sanctification.is_sanctified(floor_index):
-		demonstration.update_fear(enemies.is_empty())
+		demonstration.update_fear(not enemies.any(_is_normal))
 		_demo_view.refresh(demonstration)
+
+
+func _is_normal(enemy: DamageableEntity) -> bool:
+	return _enemy_tiers[enemy] == RewardConfig.Tier.NORMAL
 
 
 func _altar_cell() -> Vector2i:
@@ -166,7 +194,7 @@ func _try_plant_cross() -> bool:
 		return false
 	sanctification.plant(floor_index)
 	health.heal(Sanctification.heal_amount_half_hearts(health.max_half_hearts))
-	_dust_enemies()
+	_dust_normal_enemies()
 	if demonstration != null:
 		demonstration.sanctify(floor_data.grid)
 		_demo_view.refresh(demonstration)
@@ -175,10 +203,11 @@ func _try_plant_cross() -> bool:
 	return turns.submit_action(TurnAction.interact())
 
 
-## Removes every enemy without killing it, so `died` never fires and no currency is paid.
-func _dust_enemies() -> void:
-	_unregister_enemies()
-	for enemy: DamageableEntity in enemies.duplicate():
+## Removes normal enemies without killing them, so `died` never fires and no currency is
+## paid. Higher tiers stay: the upgrade table needs its miniboss defeated.
+func _dust_normal_enemies() -> void:
+	for enemy: DamageableEntity in enemies.filter(_is_normal):
+		turns.unregister_actor(enemy)
 		currency.unwatch(enemy)
 		if enemy is RangedUnit:
 			enemy.attack.cancel()
@@ -262,9 +291,15 @@ func _remove_dead_enemies() -> void:
 			_remove_enemy(enemy)
 
 
+func _on_miniboss_died() -> void:
+	is_miniboss_defeated = true
+	miniboss_defeated.emit()
+
+
 ## Drops an enemy from the floor's list, the knight's targets and the screen.
 func _remove_enemy(enemy: DamageableEntity) -> void:
 	enemies.erase(enemy)
+	_enemy_tiers.erase(enemy)
 	_update_fear()
 	attacks.remove_target(enemy)
 	var view: Sprite2D = _enemy_views.get(enemy)
@@ -283,4 +318,6 @@ func _refresh() -> void:
 			view.show_unit(enemy as RangedUnit)
 		elif view is SwarmView:
 			(view as SwarmView).show_unit(enemy as SwarmUnit)
+		elif view is MinibossView:
+			(view as MinibossView).show_miniboss(enemy as Miniboss)
 	_debug_overlay.show_state(run_seed, turns.get_turn(), player.facing)

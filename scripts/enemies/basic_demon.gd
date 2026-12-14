@@ -5,7 +5,7 @@ extends DamageableEntity
 ## Starts asleep on its spawned cell and wakes when it has a clear Bresenham
 ## line of sight to the player (no WALL or DOOR_CLOSED in between). Once awake,
 ## on each turn it attacks if cardinally adjacent to the player, or otherwise
-## steps one cell along a shortest BFS path (N, E, S, W neighbor order).
+## follows a shortest BFS path (N, E, S, W order), queueing on excessive detours.
 
 ## Emitted once when the demon first spots the player and wakes up.
 signal woke_up(demon: BasicDemon)
@@ -23,7 +23,10 @@ signal attacked_player(
 	from_direction: Facing.Dir
 )
 
+const MAX_DETOUR_CELLS := 2
+
 var facing: Facing.Dir = Facing.Dir.SOUTH
+var _interrupted := false
 var awake: bool = false
 
 var _grid: GridMapData
@@ -62,8 +65,15 @@ func blocks_cell(target_cell: Vector2i) -> bool:
 	return is_alive() and cell == target_cell
 
 
+func on_shoved() -> void:
+	_interrupted = not awake
+
+
 ## Runs this demon's turn after the player's action.
 func take_turn(_turn: int) -> void:
+	if _interrupted:
+		_interrupted = false
+		return
 	if not is_alive() or _grid == null or _player == null:
 		return
 	if not awake:
@@ -137,41 +147,47 @@ static func _dir_from_offset(delta: Vector2i) -> Facing.Dir:
 
 
 func _find_next_step() -> Vector2i:
-	var step := _bfs_next_step(true)
-	if step == cell:
-		# If another demon blocks the only corridor, still queue up behind it if
-		# the first step along the walkable shortest path is free.
-		step = _bfs_next_step(false)
-	if step == cell or step == _player.cell:
+	var direct := _bfs_path(false)
+	if direct.is_empty():
 		return cell
-	if not _grid.is_walkable(step) or _is_occupied_by_other_demon(step):
-		return cell
-	return step
+	for tile in direct:
+		if not _is_occupied_by_other_demon(tile):
+			continue
+		var detour := _bfs_path(true)
+		if detour.is_empty() or detour.size() > direct.size() + MAX_DETOUR_CELLS:
+			# Close the gap on the direct route, then wait behind the blocker.
+			return cell if tile == direct[0] else direct[0]
+		return detour[0]
+	return direct[0]
 
 
-func _bfs_next_step(avoid_demons: bool) -> Vector2i:
+## Walkable steps in order, excluding the starting cell and the knight.
+func _bfs_path(avoid_demons: bool) -> Array[Vector2i]:
 	var goal := _player.cell
 	if cell == goal:
-		return cell
+		return []
 	var queue: Array[Vector2i] = [cell]
 	var head := 0
-	var first_step: Dictionary[Vector2i, Vector2i] = {}
-	var visited: Dictionary[Vector2i, bool] = {cell: true}
+	var parent: Dictionary[Vector2i, Vector2i] = {cell: cell}
 
 	while head < queue.size():
 		var current := queue[head]
 		head += 1
 		for neighbor in _grid.get_neighbors(current):
 			if neighbor == goal:
-				return first_step[current] if current != cell else cell
-			if visited.has(neighbor) or not _grid.is_walkable(neighbor):
+				var path: Array[Vector2i] = []
+				while current != cell:
+					path.append(current)
+					current = parent[current]
+				path.reverse()
+				return path
+			if parent.has(neighbor) or not _grid.is_walkable(neighbor):
 				continue
 			if avoid_demons and _is_occupied_by_other_demon(neighbor):
 				continue
-			visited[neighbor] = true
-			first_step[neighbor] = neighbor if current == cell else first_step[current]
+			parent[neighbor] = current
 			queue.append(neighbor)
-	return cell
+	return []
 
 
 func _is_occupied_by_other_demon(target_cell: Vector2i) -> bool:

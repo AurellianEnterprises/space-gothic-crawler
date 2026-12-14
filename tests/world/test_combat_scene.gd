@@ -46,8 +46,8 @@ func test_ranged_enemy_warns_hits_and_dies_through_keys() -> void:
 	main.floor_index = 3
 	viewport.add_child(main)
 	await wait_process_frames(2)
-	var unit: RangedUnit = main.enemies.back()
-	var view: RangedView = main.get_node("World/Enemies").get_child(-1)
+	var unit: RangedUnit = main.enemies[-2] # The Warden is last.
+	var view: RangedView = main.get_node("World/Enemies").get_child(-2)
 	assert_eq(view.texture.get_size(), Vector2(24, 24))
 	assert_true(main.turns.get_actors().has(unit))
 	assert_true(main.attacks.get_targets().has(unit))
@@ -100,8 +100,9 @@ func test_melee_key_kills_front_arc_demons_without_letting_them_act() -> void:
 	var demon_f: BasicDemon = main.enemies[1]
 	var demon_w: BasicDemon = main.enemies[2]
 	var other_enemies: Array[DamageableEntity] = main.enemies.slice(3)
-	assert_eq(other_enemies.size(), CombatConfig.SWARM_GROUP_SIZE + 1)
-	assert_true(other_enemies.back() is RangedUnit)
+	assert_eq(other_enemies.size(), CombatConfig.SWARM_GROUP_SIZE + 2)
+	assert_true(other_enemies[-2] is RangedUnit)
+	assert_true(other_enemies.back() is Miniboss)
 	demon_fl.cell = front_left
 	demon_f.cell = front
 	demon_w.cell = flank_west
@@ -156,6 +157,7 @@ func test_ranged_key_hits_first_demon_flashes_and_kills_in_four_shots() -> void:
 
 	var front_demon: BasicDemon = main.enemies[0]
 	var back_demon: BasicDemon = main.enemies[1]
+	var warden: Miniboss = main.enemies[2]
 	# Keep both demons far enough away that they advance without reaching melee range mid-test.
 	front_demon.cell = main.player.cell + Vector2i(6, 0)
 	back_demon.cell = main.player.cell + Vector2i(8, 0)
@@ -195,9 +197,9 @@ func test_ranged_key_hits_first_demon_flashes_and_kills_in_four_shots() -> void:
 	assert_eq(main.turns.get_turn(), 5)
 	assert_false(front_demon.is_alive())
 	assert_eq(main.health.half_hearts, health_before, "killed demon does not attack")
-	assert_eq(main.enemies, [back_demon])
-	assert_eq(main.attacks.get_targets(), [back_demon])
-	assert_eq(main.get_node("World/Enemies").get_child_count(), 1)
+	assert_eq(main.enemies, [back_demon, warden])
+	assert_eq(main.attacks.get_targets(), [back_demon, warden])
+	assert_eq(main.get_node("World/Enemies").get_child_count(), 2)
 
 
 func test_on_screen_melee_and_ranged_buttons_damage_and_kill_demons() -> void:
@@ -224,7 +226,8 @@ func test_on_screen_melee_and_ranged_buttons_damage_and_kill_demons() -> void:
 		assert_eq(root_main.turns.get_turn(), 1 + shot)
 		assert_eq(ranged_target.hp, CombatConfig.BASIC_DEMON_HP - shot)
 	assert_false(ranged_target.is_alive(), "ranged button kills basic demon in four shots")
-	assert_eq(root_main.enemies.size(), 0)
+	assert_eq(root_main.enemies.size(), 1)
+	assert_true(root_main.enemies[0] is Miniboss, "only the Warden is left")
 
 
 func test_ranged_stops_at_wall_and_closed_door() -> void:
@@ -292,11 +295,11 @@ func test_misses_cost_a_turn_show_feedback_and_let_enemies_act() -> void:
 	assert_not_null(line)
 	assert_gt(line.points[0].distance_to(line.points[1]), 0.0)
 
-	# Utility still costs 1 turn without producing attack effects.
+	# A shove into empty space is free and produces no effects.
 	effects.clear()
 	_key(KEY_L)
-	assert_eq(main.turns.get_turn(), turn + 3)
-	assert_eq(main.health.half_hearts, hp - 3)
+	assert_eq(main.turns.get_turn(), turn + 2)
+	assert_eq(main.health.half_hearts, hp - 2)
 	assert_eq(effects.get_child_count(), 0)
 
 
@@ -337,8 +340,8 @@ func _run_sequence(keys: Array[Key]) -> Array:
 			event.pressed = pressed
 			run_viewport.push_input(event)
 	var enemy_snapshot: Array = []
-	for demon: BasicDemon in scene.enemies:
-		enemy_snapshot.append([demon.cell, demon.hp, demon.awake])
+	for enemy: DamageableEntity in scene.enemies:
+		enemy_snapshot.append([enemy.cell, enemy.hp, enemy.awake])
 	var result := [
 		scene.floor_data.to_ascii(),
 		scene.player.cell,
@@ -349,3 +352,52 @@ func _run_sequence(keys: Array[Key]) -> Array:
 	]
 	run_viewport.free()
 	return result
+
+
+func _prepare_shove(scene: Node2D) -> BasicDemon:
+	var demon: BasicDemon = scene.enemies[0]
+	scene.player.facing = Facing.Dir.NORTH
+	demon.cell = scene.player.cell + Vector2i.UP
+	demon.awake = false
+	scene.floor_data.grid.set_cell(demon.cell + Vector2i.UP, GridMapData.Cell.FLOOR)
+	return demon
+
+
+func test_shove_key_replays_with_same_seed() -> void:
+	var results := []
+	for run in 2:
+		if run == 1:
+			main.free()
+			main = load(MAIN_SCENE).instantiate()
+			viewport.add_child(main)
+			await wait_process_frames(2)
+		var demon := _prepare_shove(main)
+		var origin := demon.cell
+		_key(KEY_L)
+		assert_false(demon.awake)
+		assert_eq(demon.cell, origin + Vector2i.UP)
+		var flash := main.get_node("World/AttackEffects").get_child(0)
+		assert_eq(flash.get_child_count(), 2)
+		assert_eq(flash.get_child(0).position, WorldConfig.cell_center(origin))
+		assert_eq(flash.get_child(1).position, WorldConfig.cell_center(demon.cell))
+		results.append([main.run_seed, main.turns.get_turn(), demon.cell, main.utility.cooldown_remaining])
+	assert_eq(results[0], results[1])
+
+
+func test_shove_button_dims_until_ready() -> void:
+	var scene: Node2D = load(MAIN_SCENE).instantiate()
+	scene.get_node("Hud").layer = 1000
+	add_child_autofree(scene)
+	await wait_process_frames(2)
+	var demon := _prepare_shove(scene)
+	var origin := demon.cell
+	var button: TextureButton = scene.get_node("Hud/ActionButtons").find_child(GameActions.UTILITY, true, false)
+	assert_eq(button.texture_normal.resource_path, scene.utility.ability.icon_path)
+	_click_root_button(scene, GameActions.UTILITY)
+	assert_eq(demon.cell, origin + Vector2i.UP)
+	assert_lt(button.self_modulate.a, 1.0)
+	_click_root_button(scene, GameActions.UTILITY)
+	assert_eq(scene.turns.get_turn(), 1)
+	for i in CombatConfig.SHOVE_COOLDOWN_TURNS:
+		scene.turns.submit_action(TurnAction.wait())
+	assert_eq(button.self_modulate.a, 1.0)

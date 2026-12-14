@@ -14,6 +14,14 @@ const _RANGED_FLASH_SECONDS := 0.2
 
 ## Flashes the cells struck by a melee swing.
 func show_melee(cells: Array[Vector2i]) -> void:
+	_flash_cells(cells, _MELEE_COLOR)
+
+
+func show_shove(origin: Vector2i, destination: Vector2i) -> void:
+	_flash_cells([origin, destination], Color(0.2, 0.55, 1.0, 0.8))
+
+
+func _flash_cells(cells: Array[Vector2i], color: Color) -> void:
 	if cells.is_empty():
 		return
 	var group := Node2D.new()
@@ -27,7 +35,7 @@ func show_melee(cells: Array[Vector2i]) -> void:
 	for cell in cells:
 		var tile := Polygon2D.new()
 		tile.polygon = square
-		tile.color = _MELEE_COLOR
+		tile.color = color
 		tile.position = WorldConfig.cell_center(cell)
 		group.add_child(tile)
 	add_child(group)
