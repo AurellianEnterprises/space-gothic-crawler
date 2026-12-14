@@ -63,6 +63,14 @@ func reset() -> void:
 		total_changed.emit(total)
 
 
+func spend(amount: int) -> bool:
+	if amount < 0 or amount > total:
+		return false
+	total -= amount
+	total_changed.emit(total)
+	return true
+
+
 func _on_entity_died(entity_id: int, amount: int) -> void:
 	if not _watched.has(entity_id):
 		return

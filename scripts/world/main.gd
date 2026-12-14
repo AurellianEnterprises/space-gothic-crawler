@@ -15,6 +15,7 @@ const LAST_FLOOR := 10
 var floor_data: FloorData
 var player: PlayerState
 var health: PlayerHealth
+var upgrades: RunUpgrades
 var turns: TurnManager
 var attacks: PlayerAttacks
 var utility: PlayerUtility
@@ -74,6 +75,7 @@ func _start_run() -> void:
 	RngService.start_run(run_seed)
 	turns = TurnManager.new()
 	health = PlayerHealth.new()
+	upgrades = RunUpgrades.new(health)
 	currency.reset()
 	sanctification = Sanctification.new()
 
@@ -98,6 +100,7 @@ func _enter_floor() -> void:
 	_floor_number.text = str(floor_index)
 	_attack_effects.clear()
 	attacks = PlayerAttacks.new(floor_data.grid, player, turns)
+	attacks.set_upgrades(upgrades)
 	attacks.melee_resolved.connect(_on_melee_resolved)
 	attacks.ranged_resolved.connect(_on_ranged_resolved)
 	demonstration = null
