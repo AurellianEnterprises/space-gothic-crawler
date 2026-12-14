@@ -2,12 +2,11 @@
 
 The [project state](PROJECT_STATE.md) covers shipped systems. Gameplay follows the [development priorities](design/GAME_DESIGN.md#development-priority).
 
-This snapshot covers the documentation refresh in #51 and reflects main at 32072a8.
+This snapshot covers the documentation refresh in #51 and reflects main at b229ac8.
 
 ## Now
 
 - #28 Cap basic demon detours around another demon at two extra cells.
-- #50 Make the demon determinism test prove demons wake and move.
 - #53 Utility slot v0: shove pushes the enemy in front back one tile, with a cooldown.
 - #54 Miniboss: the Warden guards each floor's upgrade table and slams a three-cell arc.
 - #55 Upgrade rules: spend kill currency on a few boosts, with rising prices.
@@ -28,6 +27,7 @@ This snapshot covers the documentation refresh in #51 and reflects main at 32072
 
 ## Later
 
+- Upcoming roadmap phases (tracked above in Now/Next): the upgrade table and minibosses, the small skill tree, then a full ten-floor run with a final boss, one ending and saves.
 - Environmental hazards, door interaction and noise/hearing for enemies.
 - Additional enemy archetypes and combat polish.
 - Streak difficulty, persistent discovery, challenge runs and share cards.
