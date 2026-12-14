@@ -14,6 +14,7 @@ var player: PlayerState
 var health: PlayerHealth
 var turns: TurnManager
 var attacks: PlayerAttacks
+var currency := RunCurrency.new()
 var telegraph_board := TelegraphBoard.new()
 var enemies: Array[DamageableEntity] = []
 var _descending := false
@@ -29,6 +30,7 @@ var _enemy_views: Dictionary[DamageableEntity, Sprite2D] = {}
 @onready var _player_input: PlayerInput = $PlayerInput
 @onready var _gestures: TouchGestures = $TouchGestures
 @onready var _hearts: HeartsHud = $Hud/Hearts
+@onready var _currency_counter: CurrencyCounter = $Hud/CurrencyCounter
 @onready var _debug_overlay: DebugOverlay = $Hud/DebugOverlay
 @onready var _game_over: GameOverScreen = $Hud/GameOver
 
@@ -38,6 +40,7 @@ func _ready() -> void:
 	_elevator.texture = load(WorldConfig.ELEVATOR_TEXTURE)
 	_world.scale = Vector2.ONE * WorldConfig.PIXEL_SCALE
 	_gestures.player_node = _knight
+	currency.total_changed.connect(_currency_counter.show_total)
 	_game_over.restart_requested.connect(restart)
 	_start_run()
 
@@ -59,6 +62,7 @@ func _start_run() -> void:
 	RngService.start_run(run_seed)
 	turns = TurnManager.new()
 	health = PlayerHealth.new()
+	currency.reset()
 
 	_player_input.set_process_unhandled_input(true)
 	_game_over.hide()
@@ -96,6 +100,8 @@ func _new_seed() -> int:
 
 
 func _spawn_enemies() -> void:
+	for enemy in enemies:
+		currency.unwatch(enemy)
 	for view: Sprite2D in _enemy_views.values():
 		view.free()
 	_enemy_views.clear()
@@ -103,19 +109,26 @@ func _spawn_enemies() -> void:
 	var occupied: Array[Vector2i] = []
 	for demon in EnemySpawner.spawn_basic_demons(floor_data, run_seed, floor_index, player, turns):
 		occupied.append(demon.cell)
-		_register_enemy(demon, DemonView.new())
+		register_enemy(demon, DemonView.new())
 	for unit in SwarmSpawner.spawn_swarm_groups(floor_data, run_seed, floor_index, player, turns, occupied):
 		occupied.append(unit.cell)
-		_register_enemy(unit, SwarmView.new())
+		register_enemy(unit, SwarmView.new())
 	for cell in RangedUnitSpawner.choose_spawn_cells(floor_data, run_seed, floor_index, occupied):
 		var ranged := RangedUnit.new(cell, floor_data.grid, player, telegraph_board)
-		_register_enemy(ranged, RangedView.new())
+		register_enemy(ranged, RangedView.new())
 
 
-func _register_enemy(enemy: DamageableEntity, view: Sprite2D) -> void:
+## Single registration entry point for floor enemies: turn order, player attack
+## targeting, run kill currency, view and death cleanup.
+func register_enemy(
+	enemy: DamageableEntity,
+	view: Sprite2D,
+	tier: RewardConfig.Tier = RewardConfig.Tier.NORMAL
+) -> void:
 	enemies.append(enemy)
 	enemy.call(&"register_with", turns)
 	attacks.add_target(enemy)
+	currency.watch(enemy, tier)
 	_enemies_node.add_child(view)
 	_enemy_views[enemy] = view
 	enemy.died.connect(_remove_dead_enemies)

@@ -11,6 +11,7 @@
 [ext_resource type="Script" path="res://scripts/ui/game_over_screen.gd" id="9_game_over"]
 [ext_resource type="Script" path="res://scripts/world/attack_effects.gd" id="10_effects"]
 [ext_resource type="Script" path="res://scripts/world/telegraph_view.gd" id="11_warning"]
+[ext_resource type="Script" path="res://scripts/ui/currency_counter.gd" id="12_currency"]
 
 [node name="Main" type="Node2D"]
 script = ExtResource("1_main")
@@ -65,6 +66,9 @@ size_flags_vertical = 0
 theme_override_colors/font_color = Color(1, 0.84, 0.54, 1)
 theme_override_constants/outline_size = 12
 theme_override_font_sizes/font_size = 56
+
+[node name="CurrencyCounter" type="MarginContainer" parent="Hud"]
+script = ExtResource("12_currency")
 
 [node name="DebugOverlay" type="MarginContainer" parent="Hud"]
 script = ExtResource("7_debug")

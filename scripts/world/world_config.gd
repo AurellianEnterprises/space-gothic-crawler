@@ -25,6 +25,7 @@ const SWARM_UNIT_TEXTURE := "res://assets/placeholder/enemy_swarm_placeholder.sv
 const HEART_FULL_TEXTURE := "res://assets/placeholder/heart_full_placeholder.svg"
 const HEART_HALF_TEXTURE := "res://assets/placeholder/heart_half_placeholder.svg"
 const HEART_EMPTY_TEXTURE := "res://assets/placeholder/heart_empty_placeholder.svg"
+const CURRENCY_ICON_TEXTURE := "res://assets/placeholder/hud_currency_placeholder.svg"
 const GAME_OVER_TEXTURE := "res://assets/placeholder/game_over_placeholder.svg"
 const RESTART_TEXTURE := "res://assets/placeholder/button_restart_placeholder.svg"
 

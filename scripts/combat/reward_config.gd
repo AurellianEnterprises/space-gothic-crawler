@@ -1,0 +1,35 @@
+class_name RewardConfig
+extends RefCounted
+## The one place for kill-currency values by enemy tier (v0, tune later).
+##
+## NORMAL is owner-approved (1). Higher tiers are recorded here as placeholders
+## until elite, miniboss and boss enemies exist.
+
+enum Tier {
+	NORMAL,
+	ELITE,
+	MINIBOSS,
+	BOSS,
+}
+
+## Owner-approved kill currency for normal enemies.
+const NORMAL_KILL_CURRENCY: int = 1
+
+## Placeholder values for higher tiers (not yet spawned).
+const ELITE_KILL_CURRENCY: int = 3
+const MINIBOSS_KILL_CURRENCY: int = 5
+const BOSS_KILL_CURRENCY: int = 10
+
+
+## Returns the kill-currency value awarded when an enemy of `tier` dies.
+static func value_for(tier: Tier) -> int:
+	match tier:
+		Tier.NORMAL:
+			return NORMAL_KILL_CURRENCY
+		Tier.ELITE:
+			return ELITE_KILL_CURRENCY
+		Tier.MINIBOSS:
+			return MINIBOSS_KILL_CURRENCY
+		Tier.BOSS:
+			return BOSS_KILL_CURRENCY
+	return 0
