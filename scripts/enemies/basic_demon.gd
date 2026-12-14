@@ -5,7 +5,7 @@ extends DamageableEntity
 ## Starts asleep on its spawned cell and wakes when it has a clear Bresenham
 ## line of sight to the player (no WALL or DOOR_CLOSED in between). Once awake,
 ## on each turn it attacks if cardinally adjacent to the player, or otherwise
-## follows a shortest BFS path (N, E, S, W order), waiting on excessive detours.
+## follows a shortest BFS path (N, E, S, W order), queueing on excessive detours.
 
 ## Emitted once when the demon first spots the player and wakes up.
 signal woke_up(demon: BasicDemon)
@@ -146,11 +146,9 @@ func _find_next_step() -> Vector2i:
 		if not _is_occupied_by_other_demon(tile):
 			continue
 		var detour := _bfs_path(true)
-		if detour.is_empty():
-			# No alternative in a narrow corridor. Queue behind the blocker.
+		if detour.is_empty() or detour.size() > direct.size() + MAX_DETOUR_CELLS:
+			# Close the gap on the direct route, then wait behind the blocker.
 			return cell if tile == direct[0] else direct[0]
-		if detour.size() > direct.size() + MAX_DETOUR_CELLS:
-			return cell
 		return detour[0]
 	return direct[0]
 

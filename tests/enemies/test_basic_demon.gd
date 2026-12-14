@@ -223,7 +223,7 @@ func test_demon_never_enters_wall_closed_door_player_or_other_demon() -> void:
 	assert_eq(rear.cell, Vector2i(3, 1))
 
 
-func test_rear_demon_waits_instead_of_circling_the_ring() -> void:
+func _setup_blocked_ring() -> void:
 	grid = GridMapData.new(Vector2i(9, 7), GridMapData.Cell.WALL)
 	for x in range(1, 8):
 		for y in range(1, 6):
@@ -231,6 +231,18 @@ func test_rear_demon_waits_instead_of_circling_the_ring() -> void:
 				grid.set_cell(Vector2i(x, y), GridMapData.Cell.FLOOR)
 	player = PlayerState.new(Vector2i(1, 1))
 	_make_demon(Vector2i(2, 1), true)
+
+
+func test_rear_demon_closes_gap_before_waiting_on_ring() -> void:
+	_setup_blocked_ring()
+	var rear := _make_demon(Vector2i(5, 1), true)
+	for x in [4, 3, 3]:
+		turns.submit_action(TurnAction.wait())
+		assert_eq(rear.cell, Vector2i(x, 1))
+
+
+func test_rear_demon_waits_instead_of_circling_the_ring() -> void:
+	_setup_blocked_ring()
 	var rear := _make_demon(Vector2i(3, 1), true)
 	watch_signals(rear)
 	for _turn in 6:
