@@ -128,6 +128,14 @@ Pure logic in `scripts/combat/`, all plain `RefCounted` classes.
   `RANGED_DAMAGE = 1` (25% of melee), `RANGED_NOISE_LOUDNESS = 8`, `DUMMY_HP = 8`, plus player
   health, enemy damage and basic demon numbers, and owner-approved constants for upcoming elite
   damage and sanctify healing.
+- `RewardConfig` (`scripts/combat/reward_config.gd`) is the single config place for kill-currency
+  values by `Tier` (`NORMAL = 1`, plus placeholder values for `ELITE = 3`, `MINIBOSS = 5`,
+  `BOSS = 10`) read via `RewardConfig.value_for(tier)`.
+- `RunCurrency` (`scripts/core/run_currency.gd`) tracks a run's kill currency total and emits
+  `total_changed(total)`. `watch(entity, tier)` holds a weak reference and connects one-shot to
+  `DamageableEntity.died`, so each live enemy awards currency at most once and only on death;
+  enemies removed or unwatched without `died` (such as sanctification or leaving a floor) award
+  nothing. `reset()` disconnects live entities and resets `total` to 0.
 - `DamageableEntity` is a minimal damageable target (used as a training dummy in v0) holding a grid
   `cell`, `max_hp`, `hp`, `is_alive()`, `take_damage(amount)`, and `damaged` / `died` signals.
 - `PlayerAttacks` resolves the player's melee and ranged combat slots against registered
@@ -220,6 +228,7 @@ Main
    |- ActionButtons
    |- Hearts
    |- FloorCounter
+   |- CurrencyCounter
    |- DebugOverlay
    `- GameOver
 ```
@@ -233,9 +242,11 @@ Main
 - `DebugOverlay` shows seed, turn and facing. The `toggle_debug` action (F3) shows or hides it. It
   starts hidden in release builds.
 - `Main.apply_hit_to_player(amount_half_hearts, from_cell)` is the one entry point for enemies hurting
-  the knight. All enemies register through `Main._register_enemy()` for turn order, targeting,
-  views and death cleanup. Both melee attacks and ranged warnings use `apply_hit_to_player`.
-  A hit that costs health flashes the knight red, and `HeartsHud` redraws on `health_changed`.
+  the knight. All enemies register through `Main.register_enemy(enemy, view, tier = RewardConfig.Tier.NORMAL)`
+  for turn order, targeting, `RunCurrency` watching, views and death cleanup. Both melee attacks and
+  ranged warnings use `apply_hit_to_player`. A hit that costs health flashes the knight red, and
+  `HeartsHud` redraws on `health_changed`. `CurrencyCounter` shows the placeholder icon plus the run
+  total and updates only when `RunCurrency.total_changed` fires.
 - **Player combat:** Each floor creates one `PlayerAttacks` bound to the floor's grid, `player`,
   `turns` and spawned enemies, and hands it to `PlayerInput`. `melee_resolved` and
   `ranged_resolved` trigger brief placeholder visuals on `AttackEffects` (three-cell arc flash for
@@ -246,7 +257,8 @@ Main
   `player_acted`. At `turn_ended`, Main advances the floor number and calls `_enter_floor()`.
   This rebuilds the grid, player position and facing, movement and combat bindings, and enemies,
   clears active attack effects, moves the elevator sprite and updates the HUD number. The seed,
-  health and turn manager last the whole run. On floor 10 the elevator behaves like ordinary floor.
+  health, turn manager and `RunCurrency` last the whole run (surviving enemies on the previous floor
+  are unwatched before clearing). On floor 10 the elevator behaves like ordinary floor.
 - **Death:** Main unregisters every demon, which also stops those that haven't acted yet this turn,
   turns off `PlayerInput`'s input handling, and shows `GameOverScreen`, which catches all touches.
 - **Restart:** `Main.restart()` takes a new seed from the system clock and begins a fresh run on floor 1.
