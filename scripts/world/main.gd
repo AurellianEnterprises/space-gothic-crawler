@@ -15,9 +15,9 @@ var health: PlayerHealth
 var turns: TurnManager
 var attacks: PlayerAttacks
 var telegraph_board := TelegraphBoard.new()
-var enemies: Array[BasicDemon] = []
+var enemies: Array[DamageableEntity] = []
 var _descending := false
-var _enemy_views: Dictionary[BasicDemon, DemonView] = {}
+var _enemy_views: Dictionary[DamageableEntity, Sprite2D] = {}
 
 @onready var _world: Node2D = $World
 @onready var _floor_view: FloorView = $World/FloorView
@@ -96,18 +96,26 @@ func _new_seed() -> int:
 
 
 func _spawn_enemies() -> void:
-	for view: DemonView in _enemy_views.values():
+	for view: Sprite2D in _enemy_views.values():
 		view.free()
 	_enemy_views.clear()
-	enemies = EnemySpawner.spawn_basic_demons(floor_data, run_seed, floor_index, player, turns)
-	for demon in enemies:
-		demon.register_with(turns)
-		attacks.add_target(demon)
-		var view := DemonView.new()
-		_enemies_node.add_child(view)
-		_enemy_views[demon] = view
-		demon.died.connect(_remove_dead_demons)
-		demon.attacked_player.connect(_on_demon_attacked_player)
+	enemies.clear()
+	var occupied: Array[Vector2i] = []
+	for demon in EnemySpawner.spawn_basic_demons(floor_data, run_seed, floor_index, player, turns):
+		occupied.append(demon.cell)
+		_register_enemy(demon, DemonView.new())
+	for unit in SwarmSpawner.spawn_swarm_groups(floor_data, run_seed, floor_index, player, turns, occupied):
+		_register_enemy(unit, SwarmView.new())
+
+
+func _register_enemy(enemy: DamageableEntity, view: Sprite2D) -> void:
+	enemies.append(enemy)
+	enemy.call(&"register_with", turns)
+	attacks.add_target(enemy)
+	_enemies_node.add_child(view)
+	_enemy_views[enemy] = view
+	enemy.died.connect(_remove_dead_enemies)
+	enemy.connect(&"attacked_player", _on_enemy_attacked_player)
 
 
 func _on_player_acted(action: TurnAction) -> void:
@@ -129,8 +137,8 @@ func _on_turn_ended(_turn: int) -> void:
 		_refresh()
 
 
-func _on_demon_attacked_player(
-	_demon: BasicDemon,
+func _on_enemy_attacked_player(
+	_enemy: DamageableEntity,
 	damage_half_hearts: int,
 	from_cell: Vector2i,
 	_from_direction: Facing.Dir
@@ -139,7 +147,7 @@ func _on_demon_attacked_player(
 
 
 func _on_player_died() -> void:
-	# The knight usually dies mid-turn. Leaving the turn order also stops the demons
+	# The knight usually dies mid-turn. Leaving the turn order also stops the enemies
 	# that haven't acted yet this turn.
 	_unregister_enemies()
 	_player_input.set_process_unhandled_input(false)
@@ -147,8 +155,8 @@ func _on_player_died() -> void:
 
 
 func _unregister_enemies() -> void:
-	for demon in enemies:
-		turns.unregister_actor(demon)
+	for enemy in enemies:
+		turns.unregister_actor(enemy)
 
 
 func _on_melee_resolved(
@@ -175,26 +183,30 @@ func _on_ranged_resolved(
 func _flash_hit_target(target: DamageableEntity) -> void:
 	if target == null or not target.is_alive():
 		return
-	var view: DemonView = _enemy_views.get(target)
-	if view != null:
-		view.flash_hit()
+	var view: Sprite2D = _enemy_views.get(target)
+	if view != null and view.has_method(&"flash_hit"):
+		view.call(&"flash_hit")
 
 
-func _remove_dead_demons() -> void:
+func _remove_dead_enemies() -> void:
 	for i in range(enemies.size() - 1, -1, -1):
-		var demon := enemies[i]
-		if not demon.is_alive():
+		var enemy := enemies[i]
+		if not enemy.is_alive():
 			enemies.remove_at(i)
 			if attacks != null:
-				attacks.remove_target(demon)
-			var view: DemonView = _enemy_views.get(demon)
+				attacks.remove_target(enemy)
+			var view: Sprite2D = _enemy_views.get(enemy)
 			if view != null:
-				_enemy_views.erase(demon)
+				_enemy_views.erase(enemy)
 				view.free()
 
 
 func _refresh() -> void:
 	_knight.show_player(player)
-	for demon: BasicDemon in _enemy_views:
-		_enemy_views[demon].show_demon(demon)
+	for enemy: DamageableEntity in _enemy_views:
+		var view := _enemy_views[enemy]
+		if view is DemonView:
+			(view as DemonView).show_demon(enemy as BasicDemon)
+		elif view is SwarmView:
+			(view as SwarmView).show_unit(enemy as SwarmUnit)
 	_debug_overlay.show_state(run_seed, turns.get_turn(), player.facing)

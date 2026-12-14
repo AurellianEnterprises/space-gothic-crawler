@@ -57,6 +57,8 @@ func test_melee_key_kills_front_arc_demons_without_letting_them_act() -> void:
 	var demon_fl: BasicDemon = main.enemies[0]
 	var demon_f: BasicDemon = main.enemies[1]
 	var demon_w: BasicDemon = main.enemies[2]
+	var swarm_units: Array[DamageableEntity] = main.enemies.slice(3)
+	assert_eq(swarm_units.size(), CombatConfig.SWARM_GROUP_SIZE)
 	demon_fl.cell = front_left
 	demon_f.cell = front
 	demon_w.cell = flank_west
@@ -66,15 +68,17 @@ func test_melee_key_kills_front_arc_demons_without_letting_them_act() -> void:
 	var health_before: int = main.health.half_hearts
 	_key(KEY_J)
 
+	var expected_remaining: Array[DamageableEntity] = [demon_w]
+	expected_remaining.append_array(swarm_units)
 	assert_eq(main.turns.get_turn(), 1)
 	assert_false(demon_fl.is_alive())
 	assert_false(demon_f.is_alive())
 	assert_true(demon_w.is_alive(), "flank demon must not be hit by melee")
 	assert_eq(demon_w.hp, CombatConfig.BASIC_DEMON_HP)
-	assert_eq(main.enemies, [demon_w])
-	assert_eq(main.get_node("World/Enemies").get_child_count(), 1)
-	assert_eq(main.turns.get_actors(), [demon_w])
-	assert_eq(main.attacks.get_targets(), [demon_w])
+	assert_eq(main.enemies, expected_remaining)
+	assert_eq(main.get_node("World/Enemies").get_child_count(), expected_remaining.size())
+	assert_eq(main.turns.get_actors(), expected_remaining)
+	assert_eq(main.attacks.get_targets(), expected_remaining)
 	# Only the surviving flank demon attacked; the two killed demons did not act.
 	assert_eq(main.health.half_hearts, health_before - CombatConfig.NORMAL_DEMON_DAMAGE_HALF_HEARTS)
 
@@ -98,8 +102,8 @@ func test_melee_key_kills_front_arc_demons_without_letting_them_act() -> void:
 	demon_w.cell = Facing.cell_front_right(main.player.cell, main.player.facing)
 	_key(KEY_J)
 	assert_false(demon_w.is_alive())
-	assert_eq(main.enemies.size(), 0)
-	assert_eq(main.attacks.get_targets().size(), 0)
+	assert_eq(main.enemies, swarm_units)
+	assert_eq(main.attacks.get_targets(), swarm_units)
 
 
 func test_ranged_key_hits_first_demon_flashes_and_kills_in_four_shots() -> void:
