@@ -226,20 +226,21 @@ func test_main_scene_spawns_draws_and_kills_swarm_units_through_enemy_path() -> 
 	# Floor 1: no swarm units.
 	var main_f1: Node2D = load("res://scenes/main.tscn").instantiate()
 	add_child_autofree(main_f1)
-	assert_eq(main_f1.enemies.size(), CombatConfig.basic_demon_count_for_floor(1))
-	for enemy in main_f1.enemies:
+	assert_eq(main_f1.enemies.size(), CombatConfig.basic_demon_count_for_floor(1) + 1)
+	for enemy in main_f1.enemies.slice(0, -1):
 		assert_true(enemy is BasicDemon)
+	assert_true(main_f1.enemies.back() is Miniboss)
 
-	# Floor 2: demons first, then 1 swarm group of 3, all registered identically.
+	# Floor 2: demons first, then 1 swarm group of 3, then the Warden, all registered identically.
 	var main_f2: Node2D = load("res://scenes/main.tscn").instantiate()
 	main_f2.floor_index = 2
 	add_child_autofree(main_f2)
 	var demon_count := CombatConfig.basic_demon_count_for_floor(2)
 	var swarm_count := CombatConfig.swarm_group_count_for_floor(2) * CombatConfig.SWARM_GROUP_SIZE
-	assert_eq(main_f2.enemies.size(), demon_count + swarm_count)
+	assert_eq(main_f2.enemies.size(), demon_count + swarm_count + 1)
 	assert_eq(main_f2.turns.get_actors(), main_f2.enemies)
 	assert_eq(main_f2.attacks.get_targets(), main_f2.enemies)
-	assert_eq(main_f2.get_node("World/Enemies").get_child_count(), demon_count + swarm_count)
+	assert_eq(main_f2.get_node("World/Enemies").get_child_count(), demon_count + swarm_count + 1)
 
 	var first_swarm: SwarmUnit = main_f2.enemies[demon_count]
 	assert_true(first_swarm is SwarmUnit)
