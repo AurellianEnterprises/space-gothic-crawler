@@ -1,0 +1,158 @@
+extends GutTest
+
+var grid: GridMapData
+var player: PlayerState
+var turns: TurnManager
+var board: TelegraphBoard
+var unit: RangedUnit
+
+
+func before_each() -> void:
+	grid = GridMapData.new(Vector2i(11, 11), GridMapData.Cell.FLOOR)
+	player = PlayerState.new(Vector2i(5, 5))
+	turns = TurnManager.new()
+	board = TelegraphBoard.new()
+	unit = RangedUnit.new(Vector2i(5, 2), grid, player, board)
+	unit.register_with(turns)
+	watch_signals(unit.attack)
+
+
+func test_locked_lane_extends_past_knight_and_resolves_once() -> void:
+	unit.take_turn(1)
+	assert_eq(unit.cell, Vector2i(5, 2))
+	assert_eq(unit.facing, Facing.Dir.SOUTH)
+	assert_eq(board.active_cells(), [
+		Vector2i(5, 3), Vector2i(5, 4), Vector2i(5, 5), Vector2i(5, 6), Vector2i(5, 7)
+	] as Array[Vector2i])
+	assert_signal_not_emitted(unit.attack, "hit_player")
+	player.cell.y += 1
+	unit.take_turn(2)
+	assert_signal_emit_count(unit.attack, "hit_player", 1)
+	assert_eq(get_signal_parameters(unit.attack, "hit_player"), [1, Vector2i(5, 5)])
+	assert_true(board.active_cells().is_empty())
+	assert_eq(unit.cell, Vector2i(5, 2))
+	unit.take_turn(3)
+	player.cell.x += 1
+	unit.take_turn(4)
+	assert_signal_emit_count(unit.attack, "hit_player", 1)
+	assert_eq(unit.cell, Vector2i(5, 2))
+	assert_false(unit.attack.is_active())
+
+
+func test_cover_prevents_wake_and_aim_and_truncates_lane() -> void:
+	for obstacle in [GridMapData.Cell.WALL, GridMapData.Cell.DOOR_CLOSED]:
+		grid.set_cell(Vector2i(5, 4), obstacle)
+		unit.take_turn(1)
+		assert_false(unit.awake)
+		assert_eq(unit.cell, Vector2i(5, 2))
+		assert_false(unit.attack.is_active())
+		unit.awake = true
+		unit.take_turn(2)
+		assert_false(unit.attack.is_active())
+		unit.cell = Vector2i(5, 2)
+		unit.awake = false
+	grid.set_cell(Vector2i(5, 4), GridMapData.Cell.DOOR_OPEN)
+	grid.set_cell(Vector2i(5, 6), GridMapData.Cell.WALL)
+	unit.take_turn(3)
+	assert_true(unit.awake)
+	assert_eq(board.active_cells().back(), player.cell)
+
+
+func test_approach_retreat_and_hold_at_minimum_distance() -> void:
+	unit.cell = Vector2i(5, 1)
+	player.cell = Vector2i(5, 7)
+	unit.take_turn(1)
+	assert_eq(unit.cell, Vector2i(5, 2))
+	assert_false(unit.attack.is_active())
+	player.cell = Vector2i(6, 4)
+	unit.take_turn(2)
+	assert_eq(unit.cell, Vector2i(5, 2))
+	player.cell = Vector2i(6, 3)
+	unit.take_turn(3)
+	assert_eq(unit.cell, Vector2i(5, 1), "north wins retreat tie")
+	assert_false(unit.attack.is_active())
+	unit.cell = Vector2i(5, 2)
+	grid.set_cell(Vector2i(5, 1), GridMapData.Cell.DOOR_CLOSED)
+	var blocker := BasicDemon.new(Vector2i(4, 2), grid, player, turns)
+	blocker.register_with(turns)
+	unit.take_turn(4)
+	assert_eq(unit.cell, Vector2i(5, 2), "cornered")
+	blocker.take_damage(99)
+	unit.take_turn(5)
+	assert_eq(unit.cell, Vector2i(4, 2))
+
+
+func test_shortest_path_avoids_actors_and_walls() -> void:
+	unit.awake = true
+	unit.cell = Vector2i(2, 2)
+	var blocker := BasicDemon.new(Vector2i(3, 2), grid, player, turns)
+	blocker.register_with(turns)
+	grid.set_cell(Vector2i(2, 4), GridMapData.Cell.WALL)
+	unit.take_turn(1)
+	assert_eq(unit.cell, Vector2i(2, 3))
+	unit.take_turn(2)
+	assert_eq(unit.cell, Vector2i(3, 3))
+	assert_false(unit.attack.is_active())
+
+
+func test_melee_kill_cancels_adjacent_warning() -> void:
+	unit.cell = Vector2i(5, 4)
+	assert_eq(unit.hp, 2)
+	turns.submit_action(TurnAction.wait())
+	assert_true(unit.attack.is_active())
+	var attacks := PlayerAttacks.new(grid, player, turns, [unit])
+	assert_true(attacks.try_melee())
+	assert_false(unit.is_alive())
+	assert_false(turns.get_actors().has(unit))
+	assert_false(unit.blocks_cell(unit.cell))
+	assert_true(board.active_cells().is_empty())
+	assert_signal_not_emitted(unit.attack, "hit_player")
+
+
+func test_seeded_spawn_replays_approach_and_warning() -> void:
+	var data := FloorGenerator.generate(42, 3)
+	var traces := []
+	for replay in 2:
+		var taken := _earlier_spawns(data, 42, 3)
+		var start := RangedUnitSpawner.choose_spawn_cells(data, 42, 3, taken)[0]
+		# Use an open lane around the seeded spawn to guarantee an active encounter.
+		var arena := GridMapData.new(start + Vector2i(8, 2), GridMapData.Cell.FLOOR)
+		var knight := PlayerState.new(start + Vector2i.RIGHT * 6)
+		var warnings := TelegraphBoard.new()
+		var enemy := RangedUnit.new(start, arena, knight, warnings)
+		var trace := []
+		for turn in range(1, 4):
+			enemy.take_turn(turn)
+			trace.append([enemy.cell, warnings.active_cells()])
+		assert_eq(enemy.cell, start + Vector2i.RIGHT)
+		assert_eq(trace[1][1].size(), 5)
+		assert_true(warnings.active_cells().is_empty())
+		traces.append(trace)
+	assert_eq(traces[0], traces[1])
+
+
+func _earlier_spawns(data: FloorData, seed_value: int, depth: int) -> Array[Vector2i]:
+	var cells := EnemySpawner.choose_spawn_cells(data, seed_value, depth)
+	for group in SwarmSpawner.choose_spawn_groups(data, seed_value, depth, cells):
+		cells.append_array(group)
+	return cells
+
+
+func test_floor_ramp_replay_and_spawn_exclusions() -> void:
+	var counts := [0, 0, 1, 1, 1, 2, 2, 2, 3, 3]
+	for seed_value in [1, 42, 1337]:
+		for depth in range(1, 11):
+			var data := FloorGenerator.generate(seed_value, depth)
+			var taken := _earlier_spawns(data, seed_value, depth)
+			var cells := RangedUnitSpawner.choose_spawn_cells(data, seed_value, depth, taken)
+			assert_eq(cells.size(), counts[depth - 1])
+			assert_eq(cells, RangedUnitSpawner.choose_spawn_cells(data, seed_value, depth, taken))
+			assert_eq(taken, _earlier_spawns(data, seed_value, depth))
+			for cell in cells:
+				assert_false(taken.has(cell))
+				taken.append(cell)
+				assert_true(data.grid.is_walkable(cell))
+				assert_false(data.rooms[0].has_point(cell))
+				assert_true(data.rooms.any(func(room: Rect2i): return room.has_point(cell)))
+				assert_false(cell in [data.start_cell, data.elevator_cell,
+					data.altar_room.get_center(), data.upgrade_table_room.get_center()])

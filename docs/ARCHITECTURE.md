@@ -163,6 +163,12 @@ Pure logic in `scripts/enemies/`, all plain `RefCounted` classes.
   `RngService` instance seeded from `(run_seed, floor_index)` on the `enemies` stream. Demon count
   comes from `CombatConfig.basic_demon_count_for_floor(floor_index)` (`2 + (floor_index - 1) / 2`,
   clamped to available valid cells).
+- `RangedUnitSpawner` samples remaining room cells after demons and swarms using a private
+  `ranged` stream per seed and floor. Floors 3, 6 and 9 each add one ranged enemy.
+- `RangedUnit` wakes on sight. A clear cardinal lane takes priority over movement.
+  It locks up to five cells for one turn and spends the next turn resolving the warning.
+  Otherwise it retreats inside three cells or follows a shortest path while respecting
+  that minimum distance. Death cancels its warning through `TelegraphedAttack`.
 - `SwarmUnit` extends `DamageableEntity` with `CombatConfig.SWARM_UNIT_HP` (1) and deals
   `CombatConfig.SWARM_UNIT_DAMAGE_HALF_HEARTS` (1) through the same `attacked_player` signal shape,
   `blocks_cell`, line-of-sight wake check (`BasicDemon.has_line_of_sight`), and one-action-per-turn
@@ -204,7 +210,7 @@ Main
 |- World (scaled by WorldConfig.PIXEL_SCALE, nearest-neighbor filtering)
 |  |- FloorView
 |  |- Elevator
-|  |- Enemies (DemonView and SwarmView children for live enemies)
+|  |- Enemies (DemonView, SwarmView and RangedView children for live enemies)
 |  |- Knight
 |  |  `- Camera
 |  `- AttackEffects
@@ -219,7 +225,7 @@ Main
 ```
 
 - Views only draw. `FloorView` fills a `TileMapLayer` from a `GridMapData`, `KnightView` shows the
-  player's cell and facing, and `DemonView` / `SwarmView` show each live enemy's cell and facing
+  player's cell and facing, and the three enemy views show each live enemy's cell and facing
   (dead enemies are removed on `died`). Main redraws on `TurnManager.player_acted` and
   `TurnManager.turn_ended`, so nothing runs per frame.
 - `WorldConfig` is the one place for tile size (24 px), scale (5x, so 9 tiles fit across the portrait
@@ -227,8 +233,8 @@ Main
 - `DebugOverlay` shows seed, turn and facing. The `toggle_debug` action (F3) shows or hides it. It
   starts hidden in release builds.
 - `Main.apply_hit_to_player(amount_half_hearts, from_cell)` is the one entry point for enemies hurting
-  the knight. `BasicDemon` and `SwarmUnit` both register through `Main._register_enemy()` (turn
-  order, `PlayerAttacks` targets, view, death cleanup, and `attacked_player` -> `apply_hit_to_player`).
+  the knight. All enemies register through `Main._register_enemy()` for turn order, targeting,
+  views and death cleanup. Both melee attacks and ranged warnings use `apply_hit_to_player`.
   A hit that costs health flashes the knight red, and `HeartsHud` redraws on `health_changed`.
 - **Player combat:** Each floor creates one `PlayerAttacks` bound to the floor's grid, `player`,
   `turns` and spawned enemies, and hands it to `PlayerInput`. `melee_resolved` and

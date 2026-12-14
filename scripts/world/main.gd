@@ -105,7 +105,11 @@ func _spawn_enemies() -> void:
 		occupied.append(demon.cell)
 		_register_enemy(demon, DemonView.new())
 	for unit in SwarmSpawner.spawn_swarm_groups(floor_data, run_seed, floor_index, player, turns, occupied):
+		occupied.append(unit.cell)
 		_register_enemy(unit, SwarmView.new())
+	for cell in RangedUnitSpawner.choose_spawn_cells(floor_data, run_seed, floor_index, occupied):
+		var ranged := RangedUnit.new(cell, floor_data.grid, player, telegraph_board)
+		_register_enemy(ranged, RangedView.new())
 
 
 func _register_enemy(enemy: DamageableEntity, view: Sprite2D) -> void:
@@ -115,7 +119,10 @@ func _register_enemy(enemy: DamageableEntity, view: Sprite2D) -> void:
 	_enemies_node.add_child(view)
 	_enemy_views[enemy] = view
 	enemy.died.connect(_remove_dead_enemies)
-	enemy.connect(&"attacked_player", _on_enemy_attacked_player)
+	if enemy is RangedUnit:
+		enemy.attack.hit_player.connect(apply_hit_to_player)
+	else:
+		enemy.connect(&"attacked_player", _on_enemy_attacked_player)
 
 
 func _on_player_acted(action: TurnAction) -> void:
@@ -207,6 +214,8 @@ func _refresh() -> void:
 		var view := _enemy_views[enemy]
 		if view is DemonView:
 			(view as DemonView).show_demon(enemy as BasicDemon)
+		elif view is RangedView:
+			view.show_unit(enemy as RangedUnit)
 		elif view is SwarmView:
 			(view as SwarmView).show_unit(enemy as SwarmUnit)
 	_debug_overlay.show_state(run_seed, turns.get_turn(), player.facing)
