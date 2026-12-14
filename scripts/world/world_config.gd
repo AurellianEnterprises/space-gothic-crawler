@@ -1,0 +1,21 @@
+class_name WorldConfig
+extends RefCounted
+## The one place for how big the dungeon is drawn, and with which art.
+
+## Side of a tile, and of the knight sprite, in art pixels.
+const TILE_SIZE := 24
+
+## Viewport units per art pixel. Keep it whole so the pixels stay even.
+## 24 x 5 = 120 units per tile, so 9 tiles fit across the 1080-unit portrait width.
+const PIXEL_SCALE := 5
+
+## One row of tiles, in the order of GridMapData.Cell.
+const TILES_TEXTURE := "res://assets/placeholder/tiles_placeholder.svg"
+
+## Drawn facing north.
+const KNIGHT_TEXTURE := "res://assets/placeholder/knight_placeholder.svg"
+
+
+## Center of a grid cell in art pixels, relative to the floor's top-left corner.
+static func cell_center(cell: Vector2i) -> Vector2:
+	return (Vector2(cell) + Vector2(0.5, 0.5)) * TILE_SIZE

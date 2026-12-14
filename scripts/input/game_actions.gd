@@ -23,6 +23,9 @@ const UTILITY := &"utility"
 const WAIT_INTERACT := &"wait_interact"
 const PAUSE := &"pause"
 
+## Shows or hides the developer overlay. Never a turn.
+const TOGGLE_DEBUG := &"toggle_debug"
+
 const MOVES: Dictionary[StringName, Facing.Dir] = {
 	MOVE_UP: Facing.Dir.NORTH,
 	MOVE_DOWN: Facing.Dir.SOUTH,

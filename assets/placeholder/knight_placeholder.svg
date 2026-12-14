@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+<!-- Seen from above, facing up. The gold arrow points the way the knight faces. -->
+<rect x="5" y="9" width="14" height="12" fill="#14151c"/>
+<rect x="3" y="11" width="18" height="8" fill="#14151c"/>
+<rect x="6" y="10" width="12" height="10" fill="#c9ccd6"/>
+<rect x="4" y="12" width="2" height="6" fill="#8a8fa0"/>
+<rect x="18" y="12" width="2" height="6" fill="#8a8fa0"/>
+<rect x="8" y="16" width="8" height="4" fill="#8e2a35"/>
+<rect x="11" y="1" width="2" height="2" fill="#ffcf5a"/>
+<rect x="10" y="3" width="4" height="2" fill="#ffcf5a"/>
+<rect x="9" y="5" width="6" height="2" fill="#ffcf5a"/>
+<rect x="8" y="7" width="8" height="2" fill="#ffcf5a"/>
+<rect x="11" y="9" width="2" height="6" fill="#ffcf5a"/>
+</svg>
