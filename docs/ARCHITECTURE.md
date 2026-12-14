@@ -27,6 +27,7 @@ Godot 4.8, GDScript, Mobile renderer. Portrait 1080x1920 base size, stretch mode
 | `tests/` | GUT tests, mirroring the layout of `scripts/` |
 | `addons/gut/` | GUT 9.7.1 test framework, an unmodified copy of the release |
 | `assets/placeholder/` | Placeholder art |
+| `docs/ART_DIRECTION.md` | Art rules: sizes, palette, readability, placeholder and file naming conventions |
 | `docs/changelog/` | One entry per PR |
 
 ## Deterministic RNG
