@@ -1,0 +1,109 @@
+class_name TurnManager
+extends RefCounted
+## Deterministic, event-driven core of the turn loop.
+##
+## Implemented as a plain RefCounted class (not an autoload Node) so it has no
+## _process or _physics_process callbacks, stays completely idle between player
+## inputs, and can be instantiated cleanly per floor/run or in unit tests.
+##
+## Lifecycle for a turn-consuming action:
+##   1. Turn counter increments (1, 2, 3, ...).
+##   2. turn_started(turn) emits.
+##   3. player_acted(action) emits.
+##   4. Each registered actor receives take_turn(turn) in registration order.
+##   5. turn_ended(turn) emits.
+##
+## Lifecycle for a free action (action.consumes_turn == false, e.g. door open/close):
+##   - player_acted(action) emits; the turn counter does not advance,
+##     turn_started / turn_ended do not emit, and registered actors do not act.
+
+signal turn_started(turn: int)
+signal player_acted(action: TurnAction)
+signal turn_ended(turn: int)
+
+var _turn: int = 0
+var _is_resolving: bool = false
+var _actors: Array[Object] = []
+
+
+## Returns the current turn count (0 before the first turn-consuming action).
+func get_turn() -> int:
+	return _turn
+
+
+## Returns true when idle and ready to accept the next player action.
+func is_waiting_for_player() -> bool:
+	return not _is_resolving
+
+
+## Registers an actor implementing take_turn(turn: int).
+## Actors execute in deterministic registration order (FIFO).
+## Returns false if the actor is null/invalid, lacks take_turn, or is already registered.
+func register_actor(actor: Object) -> bool:
+	if actor == null or not is_instance_valid(actor):
+		return false
+	if not actor.has_method(&"take_turn"):
+		return false
+	if _actors.has(actor):
+		return false
+	_actors.append(actor)
+	return true
+
+
+## Unregisters an actor. Returns true if it was registered and removed.
+func unregister_actor(actor: Object) -> bool:
+	var idx := _actors.find(actor)
+	if idx == -1:
+		return false
+	_actors.remove_at(idx)
+	return true
+
+
+## Returns a shallow copy of valid registered actors in turn order.
+func get_actors() -> Array[Object]:
+	_prune_invalid_actors()
+	return _actors.duplicate()
+
+
+## Accepts one player action at a time and resolves it synchronously.
+## Returns false if action is null or another action is currently resolving.
+func submit_action(action: TurnAction) -> bool:
+	if action == null or _is_resolving:
+		return false
+
+	_is_resolving = true
+	if action.consumes_turn:
+		_turn += 1
+		turn_started.emit(_turn)
+		player_acted.emit(action)
+		_run_actor_turns(_turn)
+		turn_ended.emit(_turn)
+	else:
+		player_acted.emit(action)
+	_is_resolving = false
+	return true
+
+
+## Resets the turn counter to 0 and clears all registered actors.
+## Returns false if called while an action is resolving.
+func reset() -> bool:
+	if _is_resolving:
+		return false
+	_turn = 0
+	_actors.clear()
+	return true
+
+
+func _run_actor_turns(turn: int) -> void:
+	_prune_invalid_actors()
+	var snapshot: Array[Object] = _actors.duplicate()
+	for actor in snapshot:
+		if is_instance_valid(actor) and _actors.has(actor):
+			actor.call(&"take_turn", turn)
+	_prune_invalid_actors()
+
+
+func _prune_invalid_actors() -> void:
+	for i in range(_actors.size() - 1, -1, -1):
+		if not is_instance_valid(_actors[i]):
+			_actors.remove_at(i)
