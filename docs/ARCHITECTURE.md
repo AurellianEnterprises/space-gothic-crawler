@@ -12,7 +12,7 @@ Godot 4.8, GDScript, Mobile renderer. Portrait 1080x1920 base size, stretch mode
 | Folder | Contents |
 |---|---|
 | `scenes/` | Scenes (empty so far) |
-| `scripts/` | GDScript code: game logic and shared services in `core/`, input in `input/`, UI in `ui/` |
+| `scripts/` | GDScript code: game logic and shared services in `core/`, generation in `gen/`, input in `input/`, UI in `ui/` |
 | `tests/` | GUT tests, mirroring the layout of `scripts/` |
 | `addons/gut/` | GUT 9.7.1 test framework, an unmodified copy of the release |
 | `assets/placeholder/` | Placeholder art |
@@ -85,7 +85,24 @@ ActionButtons --------------------------+
 - `PlayerInput.setup(player, movement, turns)` connects it to the current floor. `pause` isn't a turn;
   it emits `pause_requested`.
 
+## Floor generation
+
+`FloorGenerator.generate(run_seed, floor_index)` returns a fresh `FloorData` for sectors 1 through 10.
+It hashes the seed and index together with SHA-256 and uses the first signed 64 bits to seed a
+private instance of the RNG service. Only its `dungeon` stream is used, so floors can be generated
+in any order without changing the active run.
+
+Each row has two connected rooms. One vertical corridor joins each pair of consecutive rows.
+The grid grows by one row of rooms at sectors 4, 7 and 10. Doors start open so movement can
+reach every room before door interaction is implemented.
+
+`FloorData.grid` is a `GridMapData`. The `rooms` array holds interior rectangles in row order.
+`start_cell` and `elevator_cell` are grid coordinates. The `altar_room` and `upgrade_table_room`
+rectangles identify two distinct intermediate rooms. For a debug view, call
+`print(FloorGenerator.generate(42, 1).to_ascii())`. S, E, A and U mark those four locations,
+respectively. A slash marks an open door and a plus marks a closed door.
+
 ## Not built yet
 
-Door interaction, dungeon generation, saves, challenge-mode isolation, skill tree, enemy AI,
+Door interaction, saves, challenge-mode isolation, skill tree, enemy AI,
 UI state and monetization extension points.
