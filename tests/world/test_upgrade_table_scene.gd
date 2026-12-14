@@ -93,6 +93,8 @@ func test_every_floor_shows_a_locked_table_and_art_matches_tile_size() -> void:
 		WorldConfig.BUTTON_CLOSE_TEXTURE,
 		UpgradeConfig.KEEN_EDGE_ICON,
 		UpgradeConfig.TRUE_AIM_ICON,
+		UpgradeConfig.STEADFAST_ICON,
+		UpgradeConfig.QUICK_SHOVE_ICON,
 	]:
 		assert_eq((load(path) as Texture2D).get_size(), Vector2.ONE * WorldConfig.TILE_SIZE, path)
 
@@ -174,7 +176,7 @@ func test_open_screen_blocks_keys_and_buttons_and_close_cancels_basket() -> void
 		var rect := btn.get_global_rect()
 		assert_gte(rect.size.y, float(InputConfig.BUTTON_SIZE), btn_name)
 		assert_true(screen_rect.encloses(rect), "%s fits on screen: %s" % [btn_name, rect])
-	for id: String in ["extra_heart", "keen_edge", "true_aim"]:
+	for id: String in ["keen_edge", "true_aim", "extra_heart", "quick_shove"]:
 		var row := _row(id)
 		assert_not_null(row, id)
 		for btn_name: String in ["MinusButton", "PlusButton"]:
@@ -304,6 +306,67 @@ func test_confirm_spends_applies_stats_uses_table_and_persists_until_restart() -
 	assert_eq(main.upgrades.melee_damage(), 4)
 	assert_eq(main.upgrade_table.state, UpgradeTable.State.LOCKED)
 	assert_eq(table_view.texture.resource_path, WorldConfig.UPGRADE_TABLE_LOCKED_TEXTURE)
+
+
+func test_screen_lists_only_reachable_picks_as_the_basket_changes() -> void:
+	_move_enemies_away()
+	_find_warden().take_damage(99)
+	main.currency.total = 50
+	_place_knight(table_cell, Facing.Dir.NORTH)
+	_key(KEY_SPACE)
+	await wait_process_frames(2)
+	for id: String in ["steadfast", "wide_sweep", "piercing_shot", "dash"]:
+		assert_null(_row(id), id)
+
+	# Adding a heart reveals Steadfast without moving the button being tapped.
+	var heart_plus: Control = _row("extra_heart").find_child("PlusButton", true, false)
+	var tapped_at := heart_plus.get_global_rect()
+	_click(heart_plus)
+	await wait_process_frames(2)
+	assert_not_null(_row("steadfast"))
+	assert_eq(heart_plus.get_global_rect(), tapped_at)
+	assert_eq(_row("steadfast").get_index(), _row("extra_heart").get_index() + 1)
+
+	# The footer stays on screen and the last of the five rows can be scrolled into view.
+	var scroll: ScrollContainer = screen.find_child("Scroll", true, false)
+	var confirm_btn: Control = screen.find_child("ConfirmButton", true, false)
+	assert_true(Rect2(Vector2.ZERO, SCREEN).encloses(confirm_btn.get_global_rect()))
+	var shove_plus: Control = _row("quick_shove").find_child("PlusButton", true, false)
+	scroll.ensure_control_visible(shove_plus)
+	await wait_process_frames(2)
+	assert_true(scroll.get_global_rect().encloses(shove_plus.get_global_rect()))
+
+	# Taking the heart back out drops Steadfast from the basket and the screen.
+	_click(_row("steadfast").find_child("PlusButton", true, false))
+	assert_eq(main.upgrade_table.total_cost(), 16)
+	_click(_row("extra_heart").find_child("MinusButton", true, false))
+	await wait_process_frames(2)
+	assert_null(_row("steadfast"))
+	assert_eq(screen.find_child("BasketTotal", true, false).text, "0")
+
+
+func test_steadfast_and_quick_shove_apply_at_once_and_reset_on_restart() -> void:
+	_move_enemies_away()
+	_find_warden().take_damage(99)
+	main.currency.total = 21
+	_place_knight(table_cell, Facing.Dir.NORTH)
+	_key(KEY_SPACE)
+	await wait_process_frames(2)
+	for id: String in ["quick_shove", "extra_heart", "steadfast"]:
+		_click(_row(id).find_child("PlusButton", true, false))
+		await wait_process_frames(2)
+	_click(screen.find_child("ConfirmButton", true, false))
+	assert_eq(main.currency.total, 0)
+
+	assert_eq(main.utility.ability.get_cooldown_turns(), 2)
+	main.apply_hit_to_player(2, table_cell + Vector2i.UP)
+	assert_eq(main.health.half_hearts, 7, "a frontal whole-heart hit costs half a heart")
+
+	main.restart()
+	assert_false(main.health.directional_defense)
+	assert_eq(main.utility.ability.get_cooldown_turns(), 3)
+	main.apply_hit_to_player(2, main.player.cell + Facing.offset(main.player.facing))
+	assert_eq(main.health.half_hearts, 4)
 
 
 func test_same_seed_and_table_actions_give_same_result() -> void:

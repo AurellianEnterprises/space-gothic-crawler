@@ -32,7 +32,7 @@ func try_use() -> bool:
 	if not ability.use(_grid, _player, _attacks.get_targets()):
 		return false
 	_used_on_turn = _turns.get_turn() + 1
-	cooldown_remaining = ability.cooldown_turns
+	cooldown_remaining = ability.get_cooldown_turns()
 	changed.emit()
 	return _turns.submit_action(TurnAction.utility({&"ability": ability.id}))
 

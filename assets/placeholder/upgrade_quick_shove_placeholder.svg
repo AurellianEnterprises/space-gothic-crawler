@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <!-- Quick Shove upgrade icon: the shove arrow doubled for speed. -->
+  <path fill="#14151c" d="M2 4h5v2h2v2h2V4h5v2h2v2h2v2h2v4h-2v2h-2v2h-2v2h-5v-4H9v2H7v2H2z"/>
+  <path fill="#b9a06a" d="M4 6h2v2h2v2h2v4H8v2H6v2H4v-4h2v-4H4z"/>
+  <path fill="#c9ccd6" d="M13 6h2v2h2v2h2v4h-2v2h-2v2h-2v-4h2v-4h-2z"/>
+</svg>

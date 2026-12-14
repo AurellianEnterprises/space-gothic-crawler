@@ -3,11 +3,18 @@ extends UtilityAbility
 
 signal shoved(origin: Vector2i, destination: Vector2i)
 
+var _upgrades: RunUpgrades
 
-func _init() -> void:
+
+func _init(upgrades: RunUpgrades = null) -> void:
+	_upgrades = upgrades
 	id = &"shove"
 	icon_path = "res://assets/placeholder/button_utility_shove_placeholder.svg"
 	cooldown_turns = CombatConfig.SHOVE_COOLDOWN_TURNS
+
+
+func get_cooldown_turns() -> int:
+	return cooldown_turns if _upgrades == null else _upgrades.shove_cooldown_turns()
 
 
 func use(grid: GridMapData, player: PlayerState, targets: Array[DamageableEntity]) -> bool:

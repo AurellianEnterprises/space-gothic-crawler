@@ -158,7 +158,7 @@ func test_can_open_rows_and_pending_counts() -> void:
 	assert_false(table.can_open(cell + Vector2i(1, 1), Facing.Dir.NORTH, cell), "diagonal cannot open")
 
 	var before_rows := table.rows()
-	assert_eq(before_rows.size(), 3)
+	assert_eq(before_rows.size(), 4, "the four picks without prerequisites")
 	assert_true(table.add(&"extra_heart"))
 	assert_eq(table.pending_count(&"extra_heart"), 1)
 	var after_rows := table.rows()

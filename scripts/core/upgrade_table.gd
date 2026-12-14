@@ -30,11 +30,16 @@ func pending_count(id: StringName) -> int:
 	return _basket.count(id)
 
 
-## Snapshot of currently buyable upgrades for the UI, without exposing UpgradeConfig directly.
+## Snapshot for the UI, without exposing UpgradeConfig directly: every pick that can be added
+## now, plus those already in the basket. Changing the basket can add or remove rows.
 func rows() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
-	for def in _upgrades.buyable_defs():
+	var levels := _upgrades.owned_levels()
+	for def: UpgradeDef in UpgradeConfig.definitions.values():
 		var pending := _basket.count(def.id)
+		var buyable := SkillTree.is_buyable(def.id, levels, _basket)
+		if not buyable and pending == 0:
+			continue
 		var owned := _upgrades.level(def.id)
 		result.append({
 			"id": def.id,
@@ -43,27 +48,30 @@ func rows() -> Array[Dictionary]:
 			"pending": pending,
 			"max_level": def.max_level,
 			"next_cost": _upgrades.cost_of_next(def.id, pending),
-			"can_add": state == State.OPEN and not _upgrades.is_maxed(def.id, pending),
+			"can_add": state == State.OPEN and buyable,
 			"can_remove": state == State.OPEN and pending > 0,
 		})
 	return result
 
 
 func add(id: StringName) -> bool:
-	if (
-		state != State.OPEN
-		or not _upgrades.has_requirements(id)
-		or _upgrades.is_maxed(id, _basket.count(id))
-	):
+	if state != State.OPEN or not SkillTree.is_buyable(id, _upgrades.owned_levels(), _basket):
 		return false
 	_basket.append(id)
 	return true
 
 
+## Takes back the newest copy of id, plus any picks that no longer have their prerequisites.
 func remove(id: StringName) -> bool:
 	if state != State.OPEN or not _basket.has(id):
 		return false
-	_basket.erase(id)
+	_basket.remove_at(_basket.rfind(id))
+	var levels := _upgrades.owned_levels()
+	var kept: Array[StringName] = []
+	for pick in _basket:
+		if SkillTree.is_buyable(pick, levels, kept):
+			kept.append(pick)
+	_basket = kept
 	return true
 
 

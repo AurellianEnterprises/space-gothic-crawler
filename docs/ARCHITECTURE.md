@@ -78,7 +78,7 @@ Pure logic in `scripts/core/`, all plain `RefCounted` classes.
 - `PlayerHealth` is the player's health in half-hearts; the numbers are in `CombatConfig`.
   `take_hit(amount, from_cell, player)` never goes below 0 and emits `health_changed`, then `died`
   once. With `directional_defense` on, hits from the front, front-left or front-right cell are capped
-  at 1 half-heart. It is off until the skill tree can turn it on. `heal(amount)` never goes above the
+  at 1 half-heart. It is off until the run buys Steadfast. `heal(amount)` never goes above the
   maximum, can't revive a dead knight, and emits `health_changed` when it restores anything.
 - `Sanctification` lasts one run. It records which floors are sanctified (`is_sanctified(floor)`,
   `sanctified_count()`), decides when the cross can be planted, and works out the heal: 50% of max
@@ -145,13 +145,20 @@ Pure logic in `scripts/combat/`, all plain `RefCounted` classes.
   enemies removed or unwatched without `died` (such as sanctification or leaving a floor) award
   nothing. `spend` rejects negative or unaffordable amounts and signals the new balance on success.
   `reset()` disconnects live entities and resets `total` to 0.
-- `UpgradeConfig` defines the upgrades and price step. Main creates `RunUpgrades` alongside
-  `PlayerHealth` each run and passes it to each floor's `PlayerAttacks`. Attacks read damage
-  at resolution. Extra hearts raise current and maximum health together.
-- `UpgradeTable` holds one floor's pending choices. Unlocking allows edits. Only a confirmed,
-  affordable, nonempty basket spends currency, applies levels and consumes the table. `can_open`
-  checks standing on or facing an open table; `rows()` supplies buyable rows (whose `requires` are
-  owned) to the UI without exposing `UpgradeConfig` directly.
+- `UpgradeConfig` is the one place for skill tree data: each `UpgradeDef` has a branch (Blade, Gun or
+  Spirit), tree position, effect, levels, price and the picks it `requires`. Picks with
+  `implemented = false` are never offered.
+- `SkillTree` holds the prerequisite rules as static functions: `reachable(owned)`,
+  `is_buyable(id, owned, basket)` and `children(id)`. Level 1 of each required pick is enough, and
+  picks in the same basket count.
+- Main creates `RunUpgrades` alongside `PlayerHealth` each run and passes it to each floor's
+  `PlayerAttacks` and `ShoveAbility`, which read damage and cooldown when used. Extra hearts raise
+  current and maximum health together. Steadfast turns on `PlayerHealth.directional_defense`.
+- `UpgradeTable` holds one floor's pending choices. Unlocking allows edits. Removing a pick also drops
+  picks that depended on it. Only a confirmed, affordable, nonempty basket spends currency, applies
+  levels and consumes the table. `can_open` checks standing on or facing an open table; `rows()`
+  supplies the picks that can be added or are in the basket to the UI without exposing `UpgradeConfig`
+  directly. The set of rows can change whenever the basket does.
 - `DamageableEntity` is a minimal damageable target (used as a training dummy in v0) holding a grid
   `cell`, `max_hp`, `hp`, `is_alive()`, `take_damage(amount)`, and `damaged` / `died` signals.
 - `PlayerUtility` equips one `UtilityAbility` and counts down on subsequent `turn_ended` signals.
@@ -306,7 +313,8 @@ Main
   Sanctifying does not change table state. Main's interaction handler tries planting at the altar
   first, then opening an `OPEN` table as a free `INTERACT` action (standing on or facing it).
   Opening disables `PlayerInput` and shows `UpgradeScreen`, a full-rect modal `ColorRect` that
-  blocks touches behind it, lists rows from `UpgradeTable.rows()` with `+`/`-` touch buttons,
+  blocks touches behind it, lists rows from `UpgradeTable.rows()` with `+`/`-` touch buttons in a
+  scrolling area above a fixed footer,
   confirms purchases (updating `HeartsHud` and `CurrencyCounter` through existing signals and
   marking the table `USED`), or cancels on Close and re-enables input.
 - **Elevator travel:** On floors 1–9 a move onto the elevator unregisters the old demons during

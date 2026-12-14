@@ -10,7 +10,7 @@ signal died
 var max_half_hearts: int = CombatConfig.PLAYER_STARTING_MAX_HALF_HEARTS
 var half_hearts: int = max_half_hearts
 
-## Upgrade that weakens frontal hits. Off until the skill tree can grant it.
+## Upgrade that weakens frontal hits. Off until the run buys Steadfast.
 var directional_defense: bool = false
 
 
