@@ -24,6 +24,7 @@ signal attacked_player(
 )
 
 var facing: Facing.Dir = Facing.Dir.SOUTH
+var _interrupted := false
 var awake: bool = false
 
 var _grid: GridMapData
@@ -62,8 +63,15 @@ func blocks_cell(target_cell: Vector2i) -> bool:
 	return is_alive() and cell == target_cell
 
 
+func on_shoved() -> void:
+	_interrupted = not awake
+
+
 ## Runs this demon's turn after the player's action.
 func take_turn(_turn: int) -> void:
+	if _interrupted:
+		_interrupted = false
+		return
 	if not is_alive() or _grid == null or _player == null:
 		return
 	if not awake:

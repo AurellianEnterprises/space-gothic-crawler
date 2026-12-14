@@ -292,11 +292,11 @@ func test_misses_cost_a_turn_show_feedback_and_let_enemies_act() -> void:
 	assert_not_null(line)
 	assert_gt(line.points[0].distance_to(line.points[1]), 0.0)
 
-	# Utility still costs 1 turn without producing attack effects.
+	# A shove into empty space is free and produces no effects.
 	effects.clear()
 	_key(KEY_L)
-	assert_eq(main.turns.get_turn(), turn + 3)
-	assert_eq(main.health.half_hearts, hp - 3)
+	assert_eq(main.turns.get_turn(), turn + 2)
+	assert_eq(main.health.half_hearts, hp - 2)
 	assert_eq(effects.get_child_count(), 0)
 
 
@@ -349,3 +349,52 @@ func _run_sequence(keys: Array[Key]) -> Array:
 	]
 	run_viewport.free()
 	return result
+
+
+func _prepare_shove(scene: Node2D) -> BasicDemon:
+	var demon: BasicDemon = scene.enemies[0]
+	scene.player.facing = Facing.Dir.NORTH
+	demon.cell = scene.player.cell + Vector2i.UP
+	demon.awake = false
+	scene.floor_data.grid.set_cell(demon.cell + Vector2i.UP, GridMapData.Cell.FLOOR)
+	return demon
+
+
+func test_shove_key_replays_with_same_seed() -> void:
+	var results := []
+	for run in 2:
+		if run == 1:
+			main.free()
+			main = load(MAIN_SCENE).instantiate()
+			viewport.add_child(main)
+			await wait_process_frames(2)
+		var demon := _prepare_shove(main)
+		var origin := demon.cell
+		_key(KEY_L)
+		assert_false(demon.awake)
+		assert_eq(demon.cell, origin + Vector2i.UP)
+		var flash := main.get_node("World/AttackEffects").get_child(0)
+		assert_eq(flash.get_child_count(), 2)
+		assert_eq(flash.get_child(0).position, WorldConfig.cell_center(origin))
+		assert_eq(flash.get_child(1).position, WorldConfig.cell_center(demon.cell))
+		results.append([main.run_seed, main.turns.get_turn(), demon.cell, main.utility.cooldown_remaining])
+	assert_eq(results[0], results[1])
+
+
+func test_shove_button_dims_until_ready() -> void:
+	var scene: Node2D = load(MAIN_SCENE).instantiate()
+	scene.get_node("Hud").layer = 1000
+	add_child_autofree(scene)
+	await wait_process_frames(2)
+	var demon := _prepare_shove(scene)
+	var origin := demon.cell
+	var button: TextureButton = scene.get_node("Hud/ActionButtons").find_child(GameActions.UTILITY, true, false)
+	assert_eq(button.texture_normal.resource_path, scene.utility.ability.icon_path)
+	_click_root_button(scene, GameActions.UTILITY)
+	assert_eq(demon.cell, origin + Vector2i.UP)
+	assert_lt(button.self_modulate.a, 1.0)
+	_click_root_button(scene, GameActions.UTILITY)
+	assert_eq(scene.turns.get_turn(), 1)
+	for i in CombatConfig.SHOVE_COOLDOWN_TURNS:
+		scene.turns.submit_action(TurnAction.wait())
+	assert_eq(button.self_modulate.a, 1.0)

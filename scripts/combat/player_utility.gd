@@ -1,0 +1,43 @@
+class_name PlayerUtility
+extends RefCounted
+
+signal changed
+
+var ability: UtilityAbility
+var cooldown_remaining := 0
+var _grid: GridMapData
+var _player: PlayerState
+var _turns: TurnManager
+var _attacks: PlayerAttacks
+var _used_on_turn := -1
+
+
+func _init(grid: GridMapData, player: PlayerState, turns: TurnManager, attacks: PlayerAttacks) -> void:
+	_grid = grid
+	_player = player
+	_turns = turns
+	_attacks = attacks
+	_turns.turn_ended.connect(_on_turn_ended)
+
+
+func equip(next: UtilityAbility) -> void:
+	ability = next
+	cooldown_remaining = 0
+	changed.emit()
+
+
+func try_use() -> bool:
+	if ability == null or cooldown_remaining > 0 or not _turns.is_waiting_for_player():
+		return false
+	if not ability.use(_grid, _player, _attacks.get_targets()):
+		return false
+	_used_on_turn = _turns.get_turn() + 1
+	cooldown_remaining = ability.cooldown_turns
+	changed.emit()
+	return _turns.submit_action(TurnAction.utility({&"ability": ability.id}))
+
+
+func _on_turn_ended(turn: int) -> void:
+	if turn > _used_on_turn and cooldown_remaining > 0:
+		cooldown_remaining -= 1
+		changed.emit()

@@ -24,6 +24,7 @@ signal attacked_player(
 )
 
 var facing: Facing.Dir = Facing.Dir.SOUTH
+var _sleep_through_turn := -1
 var awake: bool = false
 
 var _grid: GridMapData
@@ -60,6 +61,10 @@ func set_group(members: Array[SwarmUnit]) -> void:
 ## Wakes this unit and every living peer in its group. Safe to call repeatedly
 ## or from a future noise listener.
 func wake() -> void:
+	# Peers can act before or after this unit during the shove turn.
+	var turns := _turns_ref.get_ref() as TurnManager if _turns_ref != null else null
+	if turns != null and turns.get_turn() == _sleep_through_turn:
+		return
 	if not is_alive() or awake:
 		return
 	awake = true
@@ -84,8 +89,17 @@ func blocks_cell(target_cell: Vector2i) -> bool:
 	return is_alive() and cell == target_cell
 
 
+func on_shoved() -> void:
+	if not awake and _turns_ref != null:
+		var turns := _turns_ref.get_ref() as TurnManager
+		if turns != null:
+			_sleep_through_turn = turns.get_turn() + 1
+
+
 ## Runs this unit's turn after the player's action.
-func take_turn(_turn: int) -> void:
+func take_turn(turn: int) -> void:
+	if turn == _sleep_through_turn:
+		return
 	if not is_alive() or _grid == null or _player == null:
 		return
 	if not awake:

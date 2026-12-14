@@ -9,6 +9,7 @@ signal damaged(amount: int, remaining_hp: int)
 signal died
 
 var cell: Vector2i
+var shove_immune := false
 var max_hp: int
 var hp: int
 
@@ -17,6 +18,10 @@ func _init(start_cell: Vector2i, starting_hp: int = CombatConfig.DUMMY_HP) -> vo
 	cell = start_cell
 	max_hp = maxi(starting_hp, 0)
 	hp = max_hp
+
+
+func on_shoved() -> void:
+	pass
 
 
 func is_alive() -> bool:

@@ -2,6 +2,7 @@ class_name RangedUnit
 extends DamageableEntity
 
 var facing := Facing.Dir.SOUTH
+var _interrupted := false
 var awake := false
 var attack: TelegraphedAttack
 var _grid: GridMapData
@@ -33,7 +34,17 @@ func blocks_cell(target: Vector2i) -> bool:
 	return is_alive() and cell == target
 
 
+func on_shoved() -> void:
+	_interrupted = not awake
+	if CombatConfig.SHOVE_CANCELS_WARNING and attack.is_active():
+		attack.cancel()
+		_interrupted = true
+
+
 func take_turn(turn: int) -> void:
+	if _interrupted:
+		_interrupted = false
+		return
 	if not is_alive():
 		return
 	if attack.is_active():
