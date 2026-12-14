@@ -2,11 +2,10 @@
 
 The [project state](PROJECT_STATE.md) covers shipped systems. Gameplay follows the [development priorities](design/GAME_DESIGN.md#development-priority).
 
-This snapshot covers the documentation refresh in #51 and reflects main at 370e88d.
+This snapshot covers the documentation refresh in #51 and reflects main at 2e5c55f.
 
 ## Now
 
-- #55 Upgrade rules: spend kill currency on a few boosts, with rising prices.
 - #56 Upgrade table in the world: beat the miniboss to unlock it, then buy upgrades on a confirm screen.
 
 ## Next
