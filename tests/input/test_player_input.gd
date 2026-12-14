@@ -119,6 +119,25 @@ func test_attack_and_wait_keys_submit_their_action() -> void:
 	_assert_state(Vector2i(2, 2), N, 4)
 
 
+func test_attack_keys_use_player_attacks_when_configured() -> void:
+	var grid := GridMapData.new(Vector2i(5, 5), GridMapData.Cell.FLOOR)
+	var target := DamageableEntity.new(Vector2i(2, 1), CombatConfig.DUMMY_HP)
+	var attacks := PlayerAttacks.new(grid, player, turns, [target])
+	input.setup(player, PlayerMovement.new(grid, player, turns), turns, attacks)
+	watch_signals(attacks)
+
+	_key(KEY_J)
+	assert_eq(target.hp, CombatConfig.DUMMY_HP - CombatConfig.MELEE_DAMAGE)
+	assert_signal_emit_count(attacks, "melee_resolved", 1)
+
+	_key(KEY_K)
+	assert_eq(
+		target.hp, CombatConfig.DUMMY_HP - CombatConfig.MELEE_DAMAGE - CombatConfig.RANGED_DAMAGE
+	)
+	assert_signal_emit_count(attacks, "ranged_resolved", 1)
+	_assert_state(Vector2i(2, 2), N, 2)
+
+
 func test_holding_a_key_does_not_repeat() -> void:
 	_key(KEY_RIGHT, true)
 	_assert_state(Vector2i(2, 2), N, 0)

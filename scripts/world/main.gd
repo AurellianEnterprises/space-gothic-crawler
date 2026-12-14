@@ -13,6 +13,7 @@ var floor_data: FloorData
 var player: PlayerState
 var health: PlayerHealth
 var turns: TurnManager
+var attacks: PlayerAttacks
 var enemies: Array[BasicDemon] = []
 var _descending := false
 var _enemy_views: Dictionary[BasicDemon, DemonView] = {}
@@ -23,6 +24,7 @@ var _enemy_views: Dictionary[BasicDemon, DemonView] = {}
 @onready var _floor_number: Label = $Hud/FloorCounter/Number
 @onready var _enemies_node: Node2D = $World/Enemies
 @onready var _knight: KnightView = $World/Knight
+@onready var _attack_effects: AttackEffects = $World/AttackEffects
 @onready var _player_input: PlayerInput = $PlayerInput
 @onready var _gestures: TouchGestures = $TouchGestures
 @onready var _hearts: HeartsHud = $Hud/Hearts
@@ -73,8 +75,14 @@ func _enter_floor() -> void:
 	_floor_view.show_grid(floor_data.grid)
 	_elevator.position = WorldConfig.cell_center(floor_data.elevator_cell)
 	_floor_number.text = str(floor_index)
+	_attack_effects.clear()
+	attacks = PlayerAttacks.new(floor_data.grid, player, turns)
+	attacks.melee_resolved.connect(_on_melee_resolved)
+	attacks.ranged_resolved.connect(_on_ranged_resolved)
 	_spawn_enemies()
-	_player_input.setup(player, PlayerMovement.new(floor_data.grid, player, turns), turns)
+	_player_input.setup(
+		player, PlayerMovement.new(floor_data.grid, player, turns), turns, attacks
+	)
 	_refresh()
 
 
@@ -91,6 +99,7 @@ func _spawn_enemies() -> void:
 	enemies = EnemySpawner.spawn_basic_demons(floor_data, run_seed, floor_index, player, turns)
 	for demon in enemies:
 		demon.register_with(turns)
+		attacks.add_target(demon)
 		var view := DemonView.new()
 		_enemies_node.add_child(view)
 		_enemy_views[demon] = view
@@ -139,11 +148,42 @@ func _unregister_enemies() -> void:
 		turns.unregister_actor(demon)
 
 
+func _on_melee_resolved(
+	cells: Array[Vector2i],
+	hit_targets: Array[DamageableEntity],
+	_damage: int
+) -> void:
+	_attack_effects.show_melee(cells)
+	for target in hit_targets:
+		_flash_hit_target(target)
+
+
+func _on_ranged_resolved(
+	path: Array[Vector2i],
+	stop_cell: Vector2i,
+	stop_reason: PlayerAttacks.RangedStop,
+	hit_target: DamageableEntity,
+	_damage: int
+) -> void:
+	_attack_effects.show_ranged(player.cell, player.facing, path, stop_cell, stop_reason)
+	_flash_hit_target(hit_target)
+
+
+func _flash_hit_target(target: DamageableEntity) -> void:
+	if target == null or not target.is_alive():
+		return
+	var view: DemonView = _enemy_views.get(target)
+	if view != null:
+		view.flash_hit()
+
+
 func _remove_dead_demons() -> void:
 	for i in range(enemies.size() - 1, -1, -1):
 		var demon := enemies[i]
 		if not demon.is_alive():
 			enemies.remove_at(i)
+			if attacks != null:
+				attacks.remove_target(demon)
 			var view: DemonView = _enemy_views.get(demon)
 			if view != null:
 				_enemy_views.erase(demon)

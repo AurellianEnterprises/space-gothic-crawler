@@ -101,7 +101,7 @@ func try_melee() -> bool:
 	var cells := get_melee_cells()
 	var hit_targets: Array[DamageableEntity] = []
 	for cell in cells:
-		for target in _targets:
+		for target in _targets.duplicate():
 			if target.is_alive() and target.cell == cell and not hit_targets.has(target):
 				target.take_damage(CombatConfig.MELEE_DAMAGE)
 				hit_targets.append(target)
