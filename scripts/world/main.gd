@@ -3,19 +3,24 @@ extends Node2D
 ## input to the rules, and redraws after each player action. The rules themselves
 ## live in scripts/core/.
 
+const LAST_FLOOR := 10
+
 ## The first run of every launch uses this seed. Restarting picks a new one.
 @export var run_seed: int = 42
-@export_range(1, 10) var floor_index: int = 1
+@export_range(1, LAST_FLOOR) var floor_index: int = 1
 
 var floor_data: FloorData
 var player: PlayerState
 var health: PlayerHealth
 var turns: TurnManager
 var enemies: Array[BasicDemon] = []
+var _descending := false
 var _enemy_views: Dictionary[BasicDemon, DemonView] = {}
 
 @onready var _world: Node2D = $World
 @onready var _floor_view: FloorView = $World/FloorView
+@onready var _elevator: Sprite2D = $World/Elevator
+@onready var _floor_number: Label = $Hud/FloorCounter/Number
 @onready var _enemies_node: Node2D = $World/Enemies
 @onready var _knight: KnightView = $World/Knight
 @onready var _player_input: PlayerInput = $PlayerInput
@@ -26,6 +31,7 @@ var _enemy_views: Dictionary[BasicDemon, DemonView] = {}
 
 
 func _ready() -> void:
+	_elevator.texture = load(WorldConfig.ELEVATOR_TEXTURE)
 	_world.scale = Vector2.ONE * WorldConfig.PIXEL_SCALE
 	_gestures.player_node = _knight
 	_game_over.restart_requested.connect(restart)
@@ -47,14 +53,9 @@ func apply_hit_to_player(amount_half_hearts: int, from_cell: Vector2i) -> void:
 
 func _start_run() -> void:
 	RngService.start_run(run_seed)
-	floor_data = FloorGenerator.generate(run_seed, floor_index)
-	player = PlayerState.new(floor_data.start_cell)
 	turns = TurnManager.new()
 	health = PlayerHealth.new()
 
-	_floor_view.show_grid(floor_data.grid)
-	_spawn_enemies()
-	_player_input.setup(player, PlayerMovement.new(floor_data.grid, player, turns), turns)
 	_player_input.set_process_unhandled_input(true)
 	_game_over.hide()
 
@@ -63,6 +64,17 @@ func _start_run() -> void:
 	health.health_changed.connect(_hearts.show_health)
 	health.died.connect(_on_player_died)
 	_hearts.show_health(health.half_hearts, health.max_half_hearts)
+	_enter_floor()
+
+
+func _enter_floor() -> void:
+	floor_data = FloorGenerator.generate(run_seed, floor_index)
+	player = PlayerState.new(floor_data.start_cell)
+	_floor_view.show_grid(floor_data.grid)
+	_elevator.position = WorldConfig.cell_center(floor_data.elevator_cell)
+	_floor_number.text = str(floor_index)
+	_spawn_enemies()
+	_player_input.setup(player, PlayerMovement.new(floor_data.grid, player, turns), turns)
 	_refresh()
 
 
@@ -86,12 +98,23 @@ func _spawn_enemies() -> void:
 		demon.attacked_player.connect(_on_demon_attacked_player)
 
 
-func _on_player_acted(_action: TurnAction) -> void:
+func _on_player_acted(action: TurnAction) -> void:
+	if (action.type == TurnAction.Type.MOVE and floor_index < LAST_FLOOR
+			and player.cell == floor_data.elevator_cell):
+		# Leave before enemies act. Register the next floor's demons only after this turn.
+		_unregister_enemies()
+		_descending = true
+		return
 	_refresh()
 
 
 func _on_turn_ended(_turn: int) -> void:
-	_refresh()
+	if _descending:
+		_descending = false
+		floor_index += 1
+		_enter_floor()
+	else:
+		_refresh()
 
 
 func _on_demon_attacked_player(
@@ -106,10 +129,14 @@ func _on_demon_attacked_player(
 func _on_player_died() -> void:
 	# The knight usually dies mid-turn. Leaving the turn order also stops the demons
 	# that haven't acted yet this turn.
-	for demon in enemies:
-		turns.unregister_actor(demon)
+	_unregister_enemies()
 	_player_input.set_process_unhandled_input(false)
 	_game_over.show()
+
+
+func _unregister_enemies() -> void:
+	for demon in enemies:
+		turns.unregister_actor(demon)
 
 
 func _remove_dead_demons() -> void:

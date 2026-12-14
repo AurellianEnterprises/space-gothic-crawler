@@ -19,6 +19,8 @@ texture_filter = 1
 [node name="FloorView" type="TileMapLayer" parent="World"]
 script = ExtResource("2_floor")
 
+[node name="Elevator" type="Sprite2D" parent="World"]
+
 [node name="Enemies" type="Node2D" parent="World"]
 
 [node name="Knight" type="Sprite2D" parent="World"]
@@ -39,6 +41,22 @@ script = ExtResource("6_buttons")
 
 [node name="Hearts" type="MarginContainer" parent="Hud"]
 script = ExtResource("8_hearts")
+
+[node name="FloorCounter" type="MarginContainer" parent="Hud"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+theme_override_constants/margin_top = 250
+theme_override_constants/margin_right = 40
+
+[node name="Number" type="Label" parent="Hud/FloorCounter"]
+layout_mode = 2
+size_flags_horizontal = 8
+size_flags_vertical = 0
+theme_override_colors/font_color = Color(1, 0.84, 0.54, 1)
+theme_override_constants/outline_size = 12
+theme_override_font_sizes/font_size = 56
 
 [node name="DebugOverlay" type="MarginContainer" parent="Hud"]
 script = ExtResource("7_debug")
