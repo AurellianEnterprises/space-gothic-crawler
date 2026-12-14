@@ -10,6 +10,7 @@
 [ext_resource type="Script" path="res://scripts/ui/hearts_hud.gd" id="8_hearts"]
 [ext_resource type="Script" path="res://scripts/ui/game_over_screen.gd" id="9_game_over"]
 [ext_resource type="Script" path="res://scripts/world/attack_effects.gd" id="10_effects"]
+[ext_resource type="Script" path="res://scripts/world/telegraph_view.gd" id="11_warning"]
 
 [node name="Main" type="Node2D"]
 script = ExtResource("1_main")
@@ -21,6 +22,9 @@ texture_filter = 1
 script = ExtResource("2_floor")
 
 [node name="Elevator" type="Sprite2D" parent="World"]
+
+[node name="TelegraphView" type="Node2D" parent="World"]
+script = ExtResource("11_warning")
 
 [node name="Enemies" type="Node2D" parent="World"]
 

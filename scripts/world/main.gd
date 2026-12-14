@@ -14,6 +14,7 @@ var player: PlayerState
 var health: PlayerHealth
 var turns: TurnManager
 var attacks: PlayerAttacks
+var telegraph_board := TelegraphBoard.new()
 var enemies: Array[BasicDemon] = []
 var _descending := false
 var _enemy_views: Dictionary[BasicDemon, DemonView] = {}
@@ -33,6 +34,7 @@ var _enemy_views: Dictionary[BasicDemon, DemonView] = {}
 
 
 func _ready() -> void:
+	$World/TelegraphView.setup(telegraph_board)
 	_elevator.texture = load(WorldConfig.ELEVATOR_TEXTURE)
 	_world.scale = Vector2.ONE * WorldConfig.PIXEL_SCALE
 	_gestures.player_node = _knight
@@ -70,6 +72,7 @@ func _start_run() -> void:
 
 
 func _enter_floor() -> void:
+	telegraph_board.clear()
 	floor_data = FloorGenerator.generate(run_seed, floor_index)
 	player = PlayerState.new(floor_data.start_cell)
 	_floor_view.show_grid(floor_data.grid)
