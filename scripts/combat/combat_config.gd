@@ -25,6 +25,9 @@ const RANGED_NOISE_LOUDNESS: int = 8
 ## Starting HP of a training dummy (2 melee hits or 8 ranged shots).
 const DUMMY_HP: int = 8
 
+## Player turns available to dodge a telegraphed attack.
+const DEFAULT_WARNING_TURNS := 1
+
 # --- Basic demon ---
 
 ## Basic demon HP target (1 melee hit or 4 ranged shots).

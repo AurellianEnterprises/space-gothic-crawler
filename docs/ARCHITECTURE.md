@@ -164,6 +164,23 @@ Pure logic in `scripts/enemies/`, all plain `RefCounted` classes.
   comes from `CombatConfig.basic_demon_count_for_floor(floor_index)` (`2 + (floor_index - 1) / 2`,
   clamped to available valid cells).
 
+## Enemy telegraphs
+
+Give each warning enemy a `TelegraphedAttack.new(main.telegraph_board, enemy)` and
+connect its `hit_player` signal to `Main.apply_hit_to_player`. The basic demon is
+the immediate melee exception and keeps its existing attack signal.
+
+At the start of `take_turn(turn)`, return if `advance(turn, player.cell)` resolves
+the attack or `is_active()` still reports a pending warning. Starting a warning
+with `begin` also spends the turn. The board snapshots the target cells.
+After one turn by default, a hit reports the neighboring cell toward the origin
+(dominant axis, N/E/S/W tie order). Dodging spends the same enemy turn.
+Free actions never run enemies.
+
+Death cancels that enemy's warning. Main clears the board on floor entry,
+including restart. `World/TelegraphView` redraws the union of danger cells when
+the board changes. Only the scripted test enemy uses this system so far.
+
 ## Main scene
 
 `scenes/main.tscn` is where the systems above meet. `scripts/world/main.gd` starts the run, generates
@@ -220,5 +237,5 @@ Main
 ## Not built yet
 
 Door interaction, healing, saves, challenge-mode
-isolation, skill tree, enemy hearing/telegraphs/additional archetypes, UI state and monetization
+isolation, skill tree, enemy hearing/additional archetypes, UI state and monetization
 extension points.
