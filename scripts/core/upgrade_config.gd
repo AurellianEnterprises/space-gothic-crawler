@@ -21,7 +21,8 @@ static var definitions: Dictionary[StringName, UpgradeDef] = {
 	),
 	&"wide_sweep": UpgradeDef.new(
 		&"wide_sweep", "Wide Sweep", UpgradeDef.Branch.BLADE, Vector2i(0, 1),
-		UpgradeDef.Effect.WIDE_SWEEP, 1, 1, 10, "", [&"keen_edge"], false
+		UpgradeDef.Effect.WIDE_SWEEP, 1, 1, 10,
+		"res://assets/placeholder/upgrade_wide_sweep_placeholder.svg", [&"keen_edge"]
 	),
 	# Gun
 	&"true_aim": UpgradeDef.new(
@@ -30,7 +31,8 @@ static var definitions: Dictionary[StringName, UpgradeDef] = {
 	),
 	&"piercing_shot": UpgradeDef.new(
 		&"piercing_shot", "Piercing Shot", UpgradeDef.Branch.GUN, Vector2i(1, 1),
-		UpgradeDef.Effect.PIERCING_SHOT, 1, 1, 10, "", [&"true_aim"], false
+		UpgradeDef.Effect.PIERCING_SHOT, 1, 1, 10,
+		"res://assets/placeholder/upgrade_piercing_shot_placeholder.svg", [&"true_aim"]
 	),
 	# Spirit
 	&"extra_heart": UpgradeDef.new(
@@ -47,6 +49,7 @@ static var definitions: Dictionary[StringName, UpgradeDef] = {
 	),
 	&"dash": UpgradeDef.new(
 		&"dash", "Dash", UpgradeDef.Branch.SPIRIT, Vector2i(3, 1),
-		UpgradeDef.Effect.DASH, 1, 1, 10, "", [&"quick_shove"], false
+		UpgradeDef.Effect.DASH, 1, 1, 10,
+		"res://assets/placeholder/upgrade_dash_placeholder.svg", [&"quick_shove"]
 	),
 }

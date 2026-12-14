@@ -167,11 +167,11 @@ Pure logic in `scripts/combat/`, all plain `RefCounted` classes.
   and cannot immediately replace it. Other awake enemies respond normally.
 - `PlayerAttacks` resolves the player's melee and ranged combat slots against registered
   `DamageableEntity` targets and submits turn-consuming `TurnAction`s to `TurnManager`:
-  - `try_melee()` strikes front-left, front and front-right (never flanks or rear), is silent,
+  - `try_melee()` strikes front-left, front and front-right (plus both side cells with Wide Sweep), is silent,
     and consumes one turn.
-  - `try_ranged()` traces straight along `PlayerState.facing` until the first live entity, a
-    blocking cell (`WALL` or `DOOR_CLOSED`), or the grid edge, deals `RANGED_DAMAGE`, emits
-    `noise_emitted(cell, loudness)` at the player's cell, and consumes one turn.
+  - `try_ranged()` traces along the facing direction to the first live target (second with
+    Piercing Shot), wall, closed door or grid edge. Each hit takes the same damage and emits
+    `ranged_hit` for visual feedback. The shot emits noise once and consumes one turn.
   - Damage and combat signals resolve before `TurnManager.submit_action()`, so turn signals and
     actors see post-attack target state.
 
@@ -285,7 +285,10 @@ Main
   ranged warnings use `apply_hit_to_player`. A hit that costs health flashes the knight red, and
   `HeartsHud` redraws on `health_changed`. `CurrencyCounter` shows the placeholder icon plus the run
   total and updates only when `RunCurrency.total_changed` fires.
-- **Utility:** Each floor equips a fresh shove slot. ActionButtons follows its icon and cooldown
+- **Utility:** Each floor equips Shove or the purchased Dash. Buying Dash immediately replaces
+  Shove until restart. Dash checks each step for walkability, live targets and the elevator.
+  A blocked first step is free. A successful dash draws a blue streak and uses one turn.
+  ActionButtons follows the equipped icon and cooldown
   via `changed`. AttackEffects flashes the two shove cells blue before enemies respond.
 - **Player combat:** Each floor creates one `PlayerAttacks` bound to the floor's grid, `player`,
   `turns` and spawned enemies, and hands it to `PlayerInput`. `melee_resolved` and
