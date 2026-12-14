@@ -18,6 +18,12 @@ const KNIGHT_TEXTURE := "res://assets/placeholder/knight_placeholder.svg"
 ## Drawn facing north.
 const BASIC_DEMON_TEXTURE := "res://assets/placeholder/basic_demon_placeholder.svg"
 
+const HEART_FULL_TEXTURE := "res://assets/placeholder/heart_full_placeholder.svg"
+const HEART_HALF_TEXTURE := "res://assets/placeholder/heart_half_placeholder.svg"
+const HEART_EMPTY_TEXTURE := "res://assets/placeholder/heart_empty_placeholder.svg"
+const GAME_OVER_TEXTURE := "res://assets/placeholder/game_over_placeholder.svg"
+const RESTART_TEXTURE := "res://assets/placeholder/button_restart_placeholder.svg"
+
 
 ## Center of a grid cell in art pixels, relative to the floor's top-left corner.
 static func cell_center(cell: Vector2i) -> Vector2:

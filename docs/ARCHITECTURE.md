@@ -63,6 +63,10 @@ Pure logic in `scripts/core/`, all plain `RefCounted` classes.
   `blocks_cell(cell)` returns true), or a turn to the current facing, changes nothing and is free.
 - `PlayerState` changes before the action is submitted, so every turn signal and actor sees the
   player's new cell and facing.
+- `PlayerHealth` is the player's health in half-hearts; the numbers are in `CombatConfig`.
+  `take_hit(amount, from_cell, player)` never goes below 0 and emits `health_changed`, then `died`
+  once. With `directional_defense` on, hits from the front, front-left or front-right cell are capped
+  at 1 half-heart. It is off until the skill tree can turn it on.
 
 ## Input
 
@@ -108,9 +112,9 @@ respectively. A slash marks an open door and a plus marks a closed door.
 Pure logic in `scripts/combat/`, all plain `RefCounted` classes.
 
 - `CombatConfig` is the single config place for starting v0 balance numbers: `MELEE_DAMAGE = 4`,
-  `RANGED_DAMAGE = 1` (25% of melee), `RANGED_NOISE_LOUDNESS = 8`, `DUMMY_HP = 8`, plus owner-approved
-  placeholder constants for upcoming player half-heart health, enemy damage, sanctify healing, and
-  basic demon HP.
+  `RANGED_DAMAGE = 1` (25% of melee), `RANGED_NOISE_LOUDNESS = 8`, `DUMMY_HP = 8`, plus player
+  health, enemy damage and basic demon numbers, and owner-approved constants for upcoming elite
+  damage and sanctify healing.
 - `DamageableEntity` is a minimal damageable target (used as a training dummy in v0) holding a grid
   `cell`, `max_hp`, `hp`, `is_alive()`, `take_damage(amount)`, and `damaged` / `died` signals.
 - `PlayerAttacks` resolves the player's melee and ranged combat slots against registered
@@ -150,8 +154,8 @@ Pure logic in `scripts/enemies/`, all plain `RefCounted` classes.
 ## Main scene
 
 `scenes/main.tscn` is where the systems above meet. `scripts/world/main.gd` starts the run, generates
-one floor, creates `PlayerState`, `TurnManager` and the floor's `BasicDemon`s, and connects
-`PlayerInput` and `TouchGestures`.
+one floor, creates `PlayerState`, `PlayerHealth`, `TurnManager` and the floor's `BasicDemon`s, and
+connects `PlayerInput` and `TouchGestures`.
 
 ```
 Main
@@ -164,7 +168,9 @@ Main
 |- TouchGestures
 `- Hud (CanvasLayer)
    |- ActionButtons
-   `- DebugOverlay
+   |- Hearts
+   |- DebugOverlay
+   `- GameOver
 ```
 
 - Views only draw. `FloorView` fills a `TileMapLayer` from a `GridMapData`, `KnightView` shows the
@@ -175,10 +181,17 @@ Main
   width) and the art paths. The tile sheet has one tile per `GridMapData.Cell`, in enum order.
 - `DebugOverlay` shows seed, turn and facing. The `toggle_debug` action (F3) shows or hides it. It
   starts hidden in release builds.
-- `run_seed` and `floor_index` are exported on Main until there is a way to start a run.
+- `Main.apply_hit_to_player(amount_half_hearts, from_cell)` is the one entry point for enemies hurting
+  the knight. `BasicDemon.attacked_player` is connected to it. A hit that costs health flashes the
+  knight red, and `HeartsHud` redraws on `health_changed`.
+- **Death:** Main unregisters every demon, which also stops those that haven't acted yet this turn,
+  turns off `PlayerInput`'s input handling, and shows `GameOverScreen`, which catches all touches.
+- **Restart:** `Main.restart()` takes a new seed from the system clock and begins a fresh run on floor 1.
+  This is the only place a seed comes from outside the run.
+- `run_seed` and `floor_index` are exported on Main and set up the first run of each launch.
 
 ## Not built yet
 
-Door interaction, player hearts/death, wiring combat buttons into the scene, saves, challenge-mode
+Door interaction, healing, wiring combat buttons into the scene, saves, challenge-mode
 isolation, skill tree, enemy hearing/telegraphs/additional archetypes, UI state and monetization
 extension points.

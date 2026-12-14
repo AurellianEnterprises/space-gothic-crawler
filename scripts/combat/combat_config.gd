@@ -34,7 +34,7 @@ const BASIC_DEMON_HP: int = 4
 const BASIC_DEMON_BASE_COUNT: int = 2
 const BASIC_DEMON_FLOORS_PER_EXTRA: int = 2
 
-# --- For later issues (recorded now, not implemented yet) ---
+# --- Player health ---
 
 ## Player health is stored in half-heart units (1 heart = 2 half-hearts).
 const HALF_HEARTS_PER_HEART: int = 2
@@ -45,10 +45,14 @@ const PLAYER_STARTING_MAX_HALF_HEARTS: int = PLAYER_STARTING_MAX_HEARTS * HALF_H
 
 ## Damage the player takes, in half-heart units.
 const NORMAL_DEMON_DAMAGE_HALF_HEARTS: int = 1
-const ELITE_OR_MINIBOSS_DAMAGE_HALF_HEARTS: int = 2
 
 ## Directional defense upgrade reduces frontal hits to 1 half-heart.
 const DIRECTIONAL_DEFENSE_FRONTAL_DAMAGE_HALF_HEARTS: int = 1
+
+# --- For later issues (recorded now, not implemented yet) ---
+
+## Damage the player takes from elites and minibosses, in half-heart units.
+const ELITE_OR_MINIBOSS_DAMAGE_HALF_HEARTS: int = 2
 
 ## Sanctify heals 50% of max hearts, rounded up to whole hearts (3 max -> 2).
 const SANCTIFY_HEAL_RATIO: float = 0.5
