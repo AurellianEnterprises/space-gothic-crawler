@@ -14,6 +14,9 @@ const TILES_TEXTURE := "res://assets/placeholder/tiles_placeholder.svg"
 const ELEVATOR_TEXTURE := "res://assets/placeholder/elevator_placeholder.svg"
 const ALTAR_TEXTURE := "res://assets/placeholder/altar_placeholder.svg"
 const ALTAR_SANCTIFIED_TEXTURE := "res://assets/placeholder/altar_sanctified_placeholder.svg"
+const UPGRADE_TABLE_LOCKED_TEXTURE := "res://assets/placeholder/upgrade_table_placeholder.svg"
+const UPGRADE_TABLE_OPEN_TEXTURE := "res://assets/placeholder/upgrade_table_open_placeholder.svg"
+const UPGRADE_TABLE_USED_TEXTURE := "res://assets/placeholder/upgrade_table_used_placeholder.svg"
 const DUST_TEXTURE := "res://assets/placeholder/fx_dust_placeholder.svg"
 const DANGER_TEXTURE := "res://assets/placeholder/telegraph_danger_placeholder.svg"
 
@@ -32,6 +35,10 @@ const HEART_EMPTY_TEXTURE := "res://assets/placeholder/heart_empty_placeholder.s
 const CURRENCY_ICON_TEXTURE := "res://assets/placeholder/hud_currency_placeholder.svg"
 const GAME_OVER_TEXTURE := "res://assets/placeholder/game_over_placeholder.svg"
 const RESTART_TEXTURE := "res://assets/placeholder/button_restart_placeholder.svg"
+const BUTTON_PLUS_TEXTURE := "res://assets/placeholder/button_plus_placeholder.svg"
+const BUTTON_MINUS_TEXTURE := "res://assets/placeholder/button_minus_placeholder.svg"
+const BUTTON_CONFIRM_TEXTURE := "res://assets/placeholder/button_confirm_placeholder.svg"
+const BUTTON_CLOSE_TEXTURE := "res://assets/placeholder/button_close_placeholder.svg"
 
 
 ## Center of a grid cell in art pixels, relative to the floor's top-left corner.

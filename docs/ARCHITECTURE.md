@@ -149,8 +149,9 @@ Pure logic in `scripts/combat/`, all plain `RefCounted` classes.
   `PlayerHealth` each run and passes it to each floor's `PlayerAttacks`. Attacks read damage
   at resolution. Extra hearts raise current and maximum health together.
 - `UpgradeTable` holds one floor's pending choices. Unlocking allows edits. Only a confirmed,
-  affordable, nonempty basket spends currency, applies levels and consumes the table.
-  World interaction and unlocking on Warden death are pending #56.
+  affordable, nonempty basket spends currency, applies levels and consumes the table. `can_open`
+  checks standing on or facing an open table; `rows()` supplies buyable rows (whose `requires` are
+  owned) to the UI without exposing `UpgradeConfig` directly.
 - `DamageableEntity` is a minimal damageable target (used as a training dummy in v0) holding a grid
   `cell`, `max_hp`, `hp`, `is_alive()`, `take_damage(amount)`, and `damaged` / `died` signals.
 - `PlayerUtility` equips one `UtilityAbility` and counts down on subsequent `turn_ended` signals.
@@ -245,6 +246,7 @@ Main
 |  |- FloorView
 |  |- Elevator
 |  |- Altar
+|  |- UpgradeTable (UpgradeTableView)
 |  |- DemonstrationDemon (DemonstrationDemonView)
 |  |- Enemies (DemonView, SwarmView, RangedView and MinibossView children for live enemies)
 |  |- Knight
@@ -258,6 +260,7 @@ Main
    |- FloorCounter
    |- CurrencyCounter
    |- DebugOverlay
+   |- UpgradeScreen
    `- GameOver
 ```
 
@@ -296,8 +299,16 @@ Main
   has its warning cancelled and leaves a `DustEffect` under `AttackEffects`. Only then does it submit
   the free `INTERACT` action, so no enemy acts. `Sanctification` survives the elevator and is
   replaced on restart.
-- **Miniboss state:** Main emits `miniboss_defeated` when the floor's Warden dies and sets
-  `is_miniboss_defeated`, which resets on floor entry. It is also true on a floor without a Warden.
+- **Miniboss and upgrade table:** Each floor creates one `UpgradeTable` at the center of
+  `FloorData.upgrade_table_room`, drawn by `UpgradeTableView` (locked, open, or used). Main emits
+  `miniboss_defeated` when the floor's Warden dies, unlocks the floor's table, and sets
+  `is_miniboss_defeated` (reset on floor entry, and true immediately on a floor without a Warden).
+  Sanctifying does not change table state. Main's interaction handler tries planting at the altar
+  first, then opening an `OPEN` table as a free `INTERACT` action (standing on or facing it).
+  Opening disables `PlayerInput` and shows `UpgradeScreen`, a full-rect modal `ColorRect` that
+  blocks touches behind it, lists rows from `UpgradeTable.rows()` with `+`/`-` touch buttons,
+  confirms purchases (updating `HeartsHud` and `CurrencyCounter` through existing signals and
+  marking the table `USED`), or cancels on Close and re-enables input.
 - **Elevator travel:** On floors 1–9 a move onto the elevator unregisters the old demons during
   `player_acted`. At `turn_ended`, Main advances the floor number and calls `_enter_floor()`.
   This rebuilds the grid, player position and facing, movement and combat bindings, and enemies,
