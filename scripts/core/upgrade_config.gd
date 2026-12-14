@@ -1,20 +1,52 @@
 class_name UpgradeConfig
 extends RefCounted
+## The one place for skill tree data: picks, prices, levels and prerequisites (v0, tune later).
 
 const COST_STEP_PER_PURCHASE := 3
 
 const EXTRA_HEART_ICON := "res://assets/placeholder/heart_full_placeholder.svg"
 const KEEN_EDGE_ICON := "res://assets/placeholder/upgrade_keen_edge_placeholder.svg"
 const TRUE_AIM_ICON := "res://assets/placeholder/upgrade_true_aim_placeholder.svg"
+const STEADFAST_ICON := "res://assets/placeholder/upgrade_steadfast_placeholder.svg"
+const QUICK_SHOVE_ICON := "res://assets/placeholder/upgrade_quick_shove_placeholder.svg"
 
+## Listed in the order the upgrade screen shows them, each pick after its prerequisites.
+## Arguments: id, name, branch, tree position, effect, amount per level, max level,
+## base cost, icon, prerequisites, implemented.
 static var definitions: Dictionary[StringName, UpgradeDef] = {
-	&"extra_heart": UpgradeDef.new(
-		&"extra_heart", "Extra Heart", UpgradeDef.Effect.HALF_HEARTS, 2, 3, 6, EXTRA_HEART_ICON
-	),
+	# Blade
 	&"keen_edge": UpgradeDef.new(
-		&"keen_edge", "Keen Edge", UpgradeDef.Effect.MELEE, 1, 2, 4, KEEN_EDGE_ICON
+		&"keen_edge", "Keen Edge", UpgradeDef.Branch.BLADE, Vector2i(0, 0),
+		UpgradeDef.Effect.MELEE, 1, 2, 4, KEEN_EDGE_ICON
 	),
+	&"wide_sweep": UpgradeDef.new(
+		&"wide_sweep", "Wide Sweep", UpgradeDef.Branch.BLADE, Vector2i(0, 1),
+		UpgradeDef.Effect.WIDE_SWEEP, 1, 1, 10, "", [&"keen_edge"], false
+	),
+	# Gun
 	&"true_aim": UpgradeDef.new(
-		&"true_aim", "True Aim", UpgradeDef.Effect.RANGED, 1, 2, 4, TRUE_AIM_ICON
+		&"true_aim", "True Aim", UpgradeDef.Branch.GUN, Vector2i(1, 0),
+		UpgradeDef.Effect.RANGED, 1, 2, 4, TRUE_AIM_ICON
+	),
+	&"piercing_shot": UpgradeDef.new(
+		&"piercing_shot", "Piercing Shot", UpgradeDef.Branch.GUN, Vector2i(1, 1),
+		UpgradeDef.Effect.PIERCING_SHOT, 1, 1, 10, "", [&"true_aim"], false
+	),
+	# Spirit
+	&"extra_heart": UpgradeDef.new(
+		&"extra_heart", "Extra Heart", UpgradeDef.Branch.SPIRIT, Vector2i(2, 0),
+		UpgradeDef.Effect.HALF_HEARTS, 2, 3, 6, EXTRA_HEART_ICON
+	),
+	&"steadfast": UpgradeDef.new(
+		&"steadfast", "Steadfast", UpgradeDef.Branch.SPIRIT, Vector2i(2, 1),
+		UpgradeDef.Effect.DIRECTIONAL_DEFENSE, 1, 1, 10, STEADFAST_ICON, [&"extra_heart"]
+	),
+	&"quick_shove": UpgradeDef.new(
+		&"quick_shove", "Quick Shove", UpgradeDef.Branch.SPIRIT, Vector2i(3, 0),
+		UpgradeDef.Effect.SHOVE_COOLDOWN, 1, 2, 5, QUICK_SHOVE_ICON
+	),
+	&"dash": UpgradeDef.new(
+		&"dash", "Dash", UpgradeDef.Branch.SPIRIT, Vector2i(3, 1),
+		UpgradeDef.Effect.DASH, 1, 1, 10, "", [&"quick_shove"], false
 	),
 }

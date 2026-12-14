@@ -13,22 +13,9 @@ func level(id: StringName) -> int:
 	return _levels.get(id, 0)
 
 
-func has_requirements(id: StringName) -> bool:
-	var def: UpgradeDef = UpgradeConfig.definitions.get(id)
-	if def == null or not def.implemented:
-		return false
-	for req in def.requires:
-		if level(req) <= 0:
-			return false
-	return true
-
-
-func buyable_defs() -> Array[UpgradeDef]:
-	var result: Array[UpgradeDef] = []
-	for def: UpgradeDef in UpgradeConfig.definitions.values():
-		if has_requirements(def.id):
-			result.append(def)
-	return result
+## Copy of the levels owned this run, for the SkillTree rules.
+func owned_levels() -> Dictionary[StringName, int]:
+	return _levels.duplicate()
 
 
 func is_maxed(id: StringName, pending := 0) -> bool:
@@ -55,6 +42,11 @@ func ranged_damage() -> int:
 	return CombatConfig.RANGED_DAMAGE + _bonus(UpgradeDef.Effect.RANGED)
 
 
+## Player turns shove needs to recharge, never below 1.
+func shove_cooldown_turns() -> int:
+	return maxi(1, CombatConfig.SHOVE_COOLDOWN_TURNS - _bonus(UpgradeDef.Effect.SHOVE_COOLDOWN))
+
+
 func _bonus(effect: UpgradeDef.Effect) -> int:
 	var result := 0
 	for id in _levels:
@@ -69,4 +61,6 @@ func apply_purchase(basket: Array[StringName]) -> void:
 	var before := bonus_half_hearts()
 	for id in basket:
 		_levels[id] = level(id) + 1
+	if _bonus(UpgradeDef.Effect.DIRECTIONAL_DEFENSE) > 0:
+		_health.directional_defense = true
 	_health.increase_max(bonus_half_hearts() - before)

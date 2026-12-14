@@ -31,6 +31,7 @@ const _FOOTER_BUTTON_SPACING := 120
 
 var _table: UpgradeTable
 var _currency: RunCurrency
+var _scroll: ScrollContainer
 var _rows_box: VBoxContainer
 var _basket_total_label: Label
 var _currency_total_label: Label
@@ -71,16 +72,24 @@ func _ready() -> void:
 	column.name = "Column"
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	column.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	column.add_theme_constant_override(&"separation", _SECTION_SPACING)
 	margin.add_child(column)
+
+	# Rows scroll so any number fits above the footer. They start at the top, so a pick
+	# appearing or disappearing never moves the button being tapped.
+	_scroll = ScrollContainer.new()
+	_scroll.name = "Scroll"
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_RESERVE
+	_scroll.size_flags_vertical =Control.SIZE_EXPAND_FILL
+	column.add_child(_scroll)
 
 	_rows_box = VBoxContainer.new()
 	_rows_box.name = "Rows"
 	_rows_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_rows_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_rows_box.add_theme_constant_override(&"separation", _ROW_SPACING)
-	column.add_child(_rows_box)
+	_scroll.add_child(_rows_box)
 
 	var footer := VBoxContainer.new()
 	footer.name = "Footer"
@@ -131,99 +140,109 @@ func _ready() -> void:
 func open(table: UpgradeTable, currency: RunCurrency) -> void:
 	_table = table
 	_currency = currency
-	_rebuild_rows()
+	_scroll.scroll_vertical = 0
 	_refresh()
 	show()
 
 
-func _rebuild_rows() -> void:
-	for child in _rows_box.get_children():
-		child.free()
-	_row_widgets.clear()
-	if _table == null:
-		return
-	for row: Dictionary in _table.rows():
-		var id: StringName = row["id"]
-		var panel := PanelContainer.new()
-		panel.name = String(id)
-		panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var style := StyleBoxFlat.new()
-		style.bg_color = _PANEL_COLOR
-		style.content_margin_left = 16
-		style.content_margin_right = 16
-		style.content_margin_top = 12
-		style.content_margin_bottom = 12
-		panel.add_theme_stylebox_override(&"panel", style)
-		_rows_box.add_child(panel)
+## Adds and removes rows to match the table. Rows that stay keep their nodes, because this
+## runs while one of their buttons is still being pressed.
+func _sync_rows(rows: Array[Dictionary]) -> void:
+	var ids := rows.map(func(row: Dictionary) -> StringName: return row["id"])
+	for id: StringName in _row_widgets.keys():
+		if not ids.has(id):
+			var panel: Control = _row_widgets[id]["panel"]
+			_rows_box.remove_child(panel)
+			panel.queue_free()
+			_row_widgets.erase(id)
+	for i in rows.size():
+		if not _row_widgets.has(ids[i]):
+			_add_row(rows[i])
+		_rows_box.move_child(_row_widgets[ids[i]]["panel"], i)
 
-		var hbox := HBoxContainer.new()
-		hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		hbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		hbox.add_theme_constant_override(&"separation", _ROW_ITEM_SPACING)
-		panel.add_child(hbox)
 
-		var icon_path: String = row["icon_path"]
-		var icon_tex: Texture2D = load(icon_path) if not icon_path.is_empty() else null
-		var icon := _make_icon(icon_tex, _ICON_SIZE)
-		icon.name = "Icon"
-		hbox.add_child(icon)
+func _add_row(row: Dictionary) -> void:
+	var id: StringName = row["id"]
+	var panel := PanelContainer.new()
+	panel.name = String(id)
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var style := StyleBoxFlat.new()
+	style.bg_color = _PANEL_COLOR
+	style.content_margin_left = 16
+	style.content_margin_right = 16
+	style.content_margin_top = 12
+	style.content_margin_bottom = 12
+	panel.add_theme_stylebox_override(&"panel", style)
+	_rows_box.add_child(panel)
 
-		var info := VBoxContainer.new()
-		info.name = "Info"
-		info.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		info.add_theme_constant_override(&"separation", 16)
-		hbox.add_child(info)
+	var hbox := HBoxContainer.new()
+	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hbox.add_theme_constant_override(&"separation", _ROW_ITEM_SPACING)
+	panel.add_child(hbox)
 
-		var pips_box := HBoxContainer.new()
-		pips_box.name = "Pips"
-		pips_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		pips_box.add_theme_constant_override(&"separation", _PIP_SPACING)
-		info.add_child(pips_box)
-		var pips: Array[ColorRect] = []
-		for _i in int(row["max_level"]):
-			var pip := ColorRect.new()
-			pip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			pip.custom_minimum_size = Vector2.ONE * _PIP_SIZE
-			pips_box.add_child(pip)
-			pips.append(pip)
+	var icon_path: String = row["icon_path"]
+	var icon_tex: Texture2D = load(icon_path) if not icon_path.is_empty() else null
+	var icon := _make_icon(icon_tex, _ICON_SIZE)
+	icon.name = "Icon"
+	hbox.add_child(icon)
 
-		var price_row := HBoxContainer.new()
-		price_row.name = "PriceRow"
-		price_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		price_row.add_theme_constant_override(&"separation", 8)
-		info.add_child(price_row)
-		price_row.add_child(_make_icon(_currency_texture, _PRICE_ICON_SIZE))
-		var price_label := _make_number_label("")
-		price_label.name = "PriceLabel"
-		price_row.add_child(price_label)
+	var info := VBoxContainer.new()
+	info.name = "Info"
+	info.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	info.add_theme_constant_override(&"separation", 16)
+	hbox.add_child(info)
 
-		var minus_btn := _make_touch_button("MinusButton", _minus_texture)
-		minus_btn.pressed.connect(_on_minus_pressed.bind(id))
-		hbox.add_child(minus_btn)
+	var pips_box := HBoxContainer.new()
+	pips_box.name = "Pips"
+	pips_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pips_box.add_theme_constant_override(&"separation", _PIP_SPACING)
+	info.add_child(pips_box)
+	var pips: Array[ColorRect] = []
+	for _i in int(row["max_level"]):
+		var pip := ColorRect.new()
+		pip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pip.custom_minimum_size = Vector2.ONE * _PIP_SIZE
+		pips_box.add_child(pip)
+		pips.append(pip)
 
-		var plus_btn := _make_touch_button("PlusButton", _plus_texture)
-		plus_btn.pressed.connect(_on_plus_pressed.bind(id))
-		hbox.add_child(plus_btn)
+	var price_row := HBoxContainer.new()
+	price_row.name = "PriceRow"
+	price_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	price_row.add_theme_constant_override(&"separation", 8)
+	info.add_child(price_row)
+	price_row.add_child(_make_icon(_currency_texture, _PRICE_ICON_SIZE))
+	var price_label := _make_number_label("")
+	price_label.name = "PriceLabel"
+	price_row.add_child(price_label)
 
-		_row_widgets[id] = {
-			"pips": pips,
-			"price_label": price_label,
-			"minus_button": minus_btn,
-			"plus_button": plus_btn,
-		}
+	var minus_btn := _make_touch_button("MinusButton", _minus_texture)
+	minus_btn.pressed.connect(_on_minus_pressed.bind(id))
+	hbox.add_child(minus_btn)
+
+	var plus_btn := _make_touch_button("PlusButton", _plus_texture)
+	plus_btn.pressed.connect(_on_plus_pressed.bind(id))
+	hbox.add_child(plus_btn)
+
+	_row_widgets[id] = {
+		"panel": panel,
+		"pips": pips,
+		"price_label": price_label,
+		"minus_button": minus_btn,
+		"plus_button": plus_btn,
+	}
 
 
 func _refresh() -> void:
 	if _table == null or _currency == null:
 		return
-	for row: Dictionary in _table.rows():
-		var id: StringName = row["id"]
-		if not _row_widgets.has(id):
-			continue
-		var widgets: Dictionary = _row_widgets[id]
+	var rows := _table.rows()
+	_sync_rows(rows)
+	for row in rows:
+		var widgets: Dictionary = _row_widgets[row["id"]]
 		var pips: Array[ColorRect] = widgets["pips"]
 		var owned: int = row["owned"]
 		var pending: int = row["pending"]

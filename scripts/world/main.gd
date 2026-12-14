@@ -118,7 +118,7 @@ func _enter_floor() -> void:
 	demonstration = DemonstrationDemon.place(floor_data, run_seed, floor_index, enemies)
 	_demo_view.refresh(demonstration)
 	utility = PlayerUtility.new(floor_data.grid, player, turns, attacks)
-	var shove := ShoveAbility.new()
+	var shove := ShoveAbility.new(upgrades)
 	shove.shoved.connect(_attack_effects.show_shove)
 	utility.equip(shove)
 	_player_input.set_utility(utility)
