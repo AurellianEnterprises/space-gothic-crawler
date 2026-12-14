@@ -12,7 +12,7 @@ Godot 4.8, GDScript, Mobile renderer. Portrait 1080x1920 base size, stretch mode
 | Folder | Contents |
 |---|---|
 | `scenes/` | Scenes; `main.tscn` is the main scene |
-| `scripts/` | GDScript code: game logic and shared services in `core/`, combat in `combat/`, generation in `gen/`, input in `input/`, UI in `ui/`, the main scene and drawing the dungeon in `world/` |
+| `scripts/` | GDScript code: game logic and shared services in `core/`, combat in `combat/`, enemies in `enemies/`, generation in `gen/`, input in `input/`, UI in `ui/`, the main scene and drawing the dungeon in `world/` |
 | `tests/` | GUT tests, mirroring the layout of `scripts/` |
 | `addons/gut/` | GUT 9.7.1 test framework, an unmodified copy of the release |
 | `assets/placeholder/` | Placeholder art |
@@ -59,7 +59,8 @@ Pure logic in `scripts/core/`, all plain `RefCounted` classes.
 - `PlayerState` is the player's cell and facing.
 - `PlayerMovement` applies the rules and is the way to move or turn the player; `TurnManager` itself
   doesn't check whether a move is legal. Moving also faces the player in the direction moved. Moves
-  and turns cost one turn. A blocked move, or a turn to the current facing, changes nothing and is free.
+  and turns cost one turn. A blocked move (wall, closed door, out-of-bounds, or an actor whose
+  `blocks_cell(cell)` returns true), or a turn to the current facing, changes nothing and is free.
 - `PlayerState` changes before the action is submitted, so every turn signal and actor sees the
   player's new cell and facing.
 
@@ -122,15 +123,41 @@ Pure logic in `scripts/combat/`, all plain `RefCounted` classes.
   - Damage and combat signals resolve before `TurnManager.submit_action()`, so turn signals and
     actors see post-attack target state.
 
+## Enemies
+
+Pure logic in `scripts/enemies/`, all plain `RefCounted` classes.
+
+- `BasicDemon` extends `DamageableEntity` with `CombatConfig.BASIC_DEMON_HP` (4) and registers with
+  `TurnManager` as an actor via `register_with(turns)`. It holds a weak reference to `TurnManager`
+  so dying immediately unregisters it from the turn order without creating reference cycles.
+- Live demons implement `blocks_cell(cell)`, preventing the player and other demons from stepping
+  onto occupied cells; dead demons stop blocking immediately and do nothing on turns.
+- **Awake rule:** demons start asleep and stay put until `BasicDemon.has_line_of_sight()` finds a
+  clear Bresenham straight line to the player with no `WALL` or `DOOR_CLOSED` cell in between. Once
+  awake, a demon stays awake.
+- **Turn rule:** on `take_turn(turn)` (after the player acts), an awake demon cardinally adjacent
+  to the player faces the player and emits `attacked_player(demon, damage_half_hearts, from_cell, from_direction)`
+  with `CombatConfig.NORMAL_DEMON_DAMAGE_HALF_HEARTS` (1) without moving. Otherwise it steps one
+  cell along a shortest BFS path (visiting neighbors in N, E, S, W order), routing around live
+  demons when possible and queuing behind them in narrow corridors without ever entering walls,
+  closed doors, the player's cell or another live demon's cell.
+- `EnemySpawner` deterministically picks spawn cells on walkable cells in non-start rooms (excluding
+  `start_cell`, `elevator_cell`, and the altar and upgrade-table room centers) using a private
+  `RngService` instance seeded from `(run_seed, floor_index)` on the `enemies` stream. Demon count
+  comes from `CombatConfig.basic_demon_count_for_floor(floor_index)` (`2 + (floor_index - 1) / 2`,
+  clamped to available valid cells).
+
 ## Main scene
 
 `scenes/main.tscn` is where the systems above meet. `scripts/world/main.gd` starts the run, generates
-one floor, creates `PlayerState` and `TurnManager`, and connects `PlayerInput` and `TouchGestures`.
+one floor, creates `PlayerState`, `TurnManager` and the floor's `BasicDemon`s, and connects
+`PlayerInput` and `TouchGestures`.
 
 ```
 Main
 |- World (scaled by WorldConfig.PIXEL_SCALE, nearest-neighbor filtering)
 |  |- FloorView
+|  |- Enemies (DemonView children for live demons)
 |  `- Knight
 |     `- Camera
 |- PlayerInput
@@ -140,8 +167,9 @@ Main
    `- DebugOverlay
 ```
 
-- Views only draw. `FloorView` fills a `TileMapLayer` from a `GridMapData`, and `KnightView` shows the
-  player's cell and facing. Main redraws the knight and overlay on `TurnManager.player_acted`, so
+- Views only draw. `FloorView` fills a `TileMapLayer` from a `GridMapData`, `KnightView` shows the
+  player's cell and facing, and `DemonView` shows each live demon's cell and facing (dead demons are
+  removed on `died`). Main redraws on `TurnManager.player_acted` and `TurnManager.turn_ended`, so
   nothing runs per frame.
 - `WorldConfig` is the one place for tile size (24 px), scale (5x, so 9 tiles fit across the portrait
   width) and the art paths. The tile sheet has one tile per `GridMapData.Cell`, in enum order.
@@ -151,5 +179,6 @@ Main
 
 ## Not built yet
 
-Door interaction, saves, challenge-mode isolation, skill tree, enemy AI,
-UI state and monetization extension points.
+Door interaction, player hearts/death, wiring combat buttons into the scene, saves, challenge-mode
+isolation, skill tree, enemy hearing/telegraphs/additional archetypes, UI state and monetization
+extension points.

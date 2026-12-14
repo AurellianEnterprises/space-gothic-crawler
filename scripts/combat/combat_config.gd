@@ -25,6 +25,15 @@ const RANGED_NOISE_LOUDNESS: int = 8
 ## Starting HP of a training dummy (2 melee hits or 8 ranged shots).
 const DUMMY_HP: int = 8
 
+# --- Basic demon ---
+
+## Basic demon HP target (1 melee hit or 4 ranged shots).
+const BASIC_DEMON_HP: int = 4
+
+## Basic demon spawn count ramp: 2 + (floor_index - 1) / 2 -> 2..6 across floors 1..10.
+const BASIC_DEMON_BASE_COUNT: int = 2
+const BASIC_DEMON_FLOORS_PER_EXTRA: int = 2
+
 # --- For later issues (recorded now, not implemented yet) ---
 
 ## Player health is stored in half-heart units (1 heart = 2 half-hearts).
@@ -44,5 +53,8 @@ const DIRECTIONAL_DEFENSE_FRONTAL_DAMAGE_HALF_HEARTS: int = 1
 ## Sanctify heals 50% of max hearts, rounded up to whole hearts (3 max -> 2).
 const SANCTIFY_HEAL_RATIO: float = 0.5
 
-## Basic demon HP target (1 melee hit or 4 ranged shots).
-const BASIC_DEMON_HP: int = 4
+
+## Number of basic demons to spawn on a floor (floors 1..10 -> 2, 2, 3, 3, 4, 4, 5, 5, 6, 6).
+@warning_ignore("integer_division")
+static func basic_demon_count_for_floor(floor_index: int) -> int:
+	return BASIC_DEMON_BASE_COUNT + maxi(floor_index - 1, 0) / BASIC_DEMON_FLOORS_PER_EXTRA

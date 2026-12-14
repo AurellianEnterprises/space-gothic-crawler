@@ -25,7 +25,13 @@ func _init(grid: GridMapData, player: PlayerState, turns: TurnManager) -> void:
 
 
 func can_move(dir: Facing.Dir) -> bool:
-	return _grid.is_walkable(Facing.cell_front(_player.cell, dir))
+	var target := Facing.cell_front(_player.cell, dir)
+	if not _grid.is_walkable(target):
+		return false
+	for actor in _turns.get_actors():
+		if actor.has_method(&"blocks_cell") and actor.call(&"blocks_cell", target):
+			return false
+	return true
 
 
 ## Moves one cell and faces that way. Returns false if blocked or mid-turn.

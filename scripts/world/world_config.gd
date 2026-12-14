@@ -15,6 +15,9 @@ const TILES_TEXTURE := "res://assets/placeholder/tiles_placeholder.svg"
 ## Drawn facing north.
 const KNIGHT_TEXTURE := "res://assets/placeholder/knight_placeholder.svg"
 
+## Drawn facing north.
+const BASIC_DEMON_TEXTURE := "res://assets/placeholder/basic_demon_placeholder.svg"
+
 
 ## Center of a grid cell in art pixels, relative to the floor's top-left corner.
 static func cell_center(cell: Vector2i) -> Vector2:

@@ -54,6 +54,8 @@ func test_is_the_main_scene() -> void:
 func test_art_matches_the_configured_tile_size() -> void:
 	var tile := Vector2.ONE * WorldConfig.TILE_SIZE
 	assert_eq(knight.texture.get_size(), tile)
+	var demon_tex: Texture2D = load(WorldConfig.BASIC_DEMON_TEXTURE)
+	assert_eq(demon_tex.get_size(), tile)
 	var tiles: Texture2D = load(WorldConfig.TILES_TEXTURE)
 	assert_eq(tiles.get_size(), tile * Vector2(GridMapData.Cell.size(), 1))
 
@@ -151,17 +153,57 @@ func test_toggling_the_overlay_is_not_a_turn() -> void:
 	assert_eq(main.turns.get_turn(), 0)
 
 
+func test_floor_spawns_and_draws_basic_demons() -> void:
+	var expected := CombatConfig.basic_demon_count_for_floor(main.floor_index)
+	assert_eq(main.enemies.size(), expected)
+	var enemies_node: Node2D = main.get_node("World/Enemies")
+	assert_eq(enemies_node.get_child_count(), expected)
+	for i in expected:
+		var demon: BasicDemon = main.enemies[i]
+		var view: DemonView = enemies_node.get_child(i)
+		assert_true(main.turns.get_actors().has(demon))
+		assert_eq(view.position, WorldConfig.cell_center(demon.cell))
+		assert_true(view.visible)
+
+
+func test_live_demon_blocks_knight_and_dead_demon_disappears_and_unblocks() -> void:
+	var demon: BasicDemon = main.enemies[0]
+	var east_cell := Facing.cell_front(main.player.cell, Facing.Dir.EAST)
+	demon.cell = east_cell
+	var initial_count: int = main.enemies.size()
+	var turn_before: int = main.turns.get_turn()
+
+	_key(KEY_RIGHT)
+	assert_eq(main.player.cell, main.floor_data.start_cell)
+	assert_eq(main.turns.get_turn(), turn_before)
+
+	demon.take_damage(CombatConfig.BASIC_DEMON_HP)
+	assert_eq(main.enemies.size(), initial_count - 1)
+	assert_eq(main.get_node("World/Enemies").get_child_count(), initial_count - 1)
+	assert_false(main.turns.get_actors().has(demon))
+
+	_key(KEY_RIGHT)
+	assert_eq(main.player.cell, east_cell)
+	assert_eq(main.turns.get_turn(), turn_before + 1)
+
+
 func test_same_seed_and_keys_give_the_same_result() -> void:
 	var other: Node2D = load(MAIN_SCENE).instantiate()
 	var first_map: String = main.floor_data.to_ascii()
 	var keys: Array[Key] = [KEY_RIGHT, KEY_DOWN, KEY_E, KEY_LEFT, KEY_SPACE]
 	for key: Key in keys:
 		_key(key)
-	var first := [main.player.cell, main.player.facing, main.turns.get_turn()]
+	var first_demons: Array[Vector2i] = []
+	for demon: BasicDemon in main.enemies:
+		first_demons.append(demon.cell)
+	var first := [main.player.cell, main.player.facing, main.turns.get_turn(), first_demons]
 	main.free()
 	main = other
 	viewport.add_child(main)
 	for key: Key in keys:
 		_key(key)
+	var second_demons: Array[Vector2i] = []
+	for demon: BasicDemon in main.enemies:
+		second_demons.append(demon.cell)
 	assert_eq(main.floor_data.to_ascii(), first_map)
-	assert_eq([main.player.cell, main.player.facing, main.turns.get_turn()], first)
+	assert_eq([main.player.cell, main.player.facing, main.turns.get_turn(), second_demons], first)
