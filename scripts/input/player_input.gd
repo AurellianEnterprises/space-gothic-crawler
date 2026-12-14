@@ -12,7 +12,12 @@ var _player: PlayerState
 var _movement: PlayerMovement
 var _turns: TurnManager
 var _attacks: PlayerAttacks
+var _utility: PlayerUtility
 var _interaction_handler: Callable
+
+
+func set_utility(utility: PlayerUtility) -> void:
+	_utility = utility
 
 
 ## Connects to the current floor. Until this is called, only pause works.
@@ -67,7 +72,10 @@ func _submit(event: InputEvent) -> bool:
 		else:
 			_turns.submit_action(TurnAction.ranged())
 	elif event.is_action_pressed(GameActions.UTILITY):
-		_turns.submit_action(TurnAction.utility())
+		if _utility != null:
+			_utility.try_use()
+		else:
+			_turns.submit_action(TurnAction.utility())
 	elif event.is_action_pressed(GameActions.WAIT_INTERACT):
 		if not (_interaction_handler.is_valid() and _interaction_handler.call()):
 			_turns.submit_action(TurnAction.wait())

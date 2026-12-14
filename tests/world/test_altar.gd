@@ -170,7 +170,7 @@ func test_planting_cancels_a_ranged_warning() -> void:
 	var unit: RangedUnit = main.enemies.back()
 	unit.cell = altar + Vector2i.UP
 	_place_knight(altar, Facing.Dir.SOUTH)
-	_key(KEY_L) # Spend a turn so the unit starts its warning.
+	_key(KEY_J) # Swing away from the unit to spend a turn so the unit starts its warning.
 	assert_true(main.telegraph_board.active_cells().has(altar))
 	var half_hearts: int = main.health.half_hearts
 

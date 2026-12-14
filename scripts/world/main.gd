@@ -14,6 +14,7 @@ var player: PlayerState
 var health: PlayerHealth
 var turns: TurnManager
 var attacks: PlayerAttacks
+var utility: PlayerUtility
 var currency := RunCurrency.new()
 var sanctification: Sanctification
 var demonstration: DemonstrationDemon
@@ -97,6 +98,12 @@ func _enter_floor() -> void:
 	_spawn_enemies()
 	demonstration = DemonstrationDemon.place(floor_data, run_seed, floor_index, enemies)
 	_demo_view.refresh(demonstration)
+	utility = PlayerUtility.new(floor_data.grid, player, turns, attacks)
+	var shove := ShoveAbility.new()
+	shove.shoved.connect(_attack_effects.show_shove)
+	utility.equip(shove)
+	_player_input.set_utility(utility)
+	$Hud/ActionButtons.set_utility(utility)
 	_player_input.setup(
 		player, PlayerMovement.new(floor_data.grid, player, turns), turns, attacks
 	)

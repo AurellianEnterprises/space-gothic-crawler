@@ -8,6 +8,10 @@ extends RefCounted
 
 # --- Player attacks ---
 
+const SHOVE_DISTANCE := 1
+const SHOVE_COOLDOWN_TURNS := 3
+const SHOVE_CANCELS_WARNING := true
+
 ## Base melee arc damage.
 const MELEE_DAMAGE: int = 4
 

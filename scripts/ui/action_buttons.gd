@@ -6,6 +6,24 @@ extends MarginContainer
 ## InputConfig. Covers the whole screen but only the buttons themselves catch touches.
 
 
+var _utility: PlayerUtility
+var _utility_button: TextureButton
+
+
+func set_utility(utility: PlayerUtility) -> void:
+	if _utility != null:
+		_utility.changed.disconnect(_refresh_utility)
+	_utility = utility
+	_utility.changed.connect(_refresh_utility)
+	_refresh_utility()
+
+
+func _refresh_utility() -> void:
+	var ability := _utility.ability
+	_utility_button.texture_normal = load(ability.icon_path) if ability and not ability.icon_path.is_empty() else null
+	_utility_button.self_modulate.a = 0.4 if _utility.cooldown_remaining > 0 else 1.0
+
+
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -23,6 +41,8 @@ func _ready() -> void:
 
 func _make_button(action: StringName, icon: Texture2D) -> TextureButton:
 	var button := TextureButton.new()
+	if action == GameActions.UTILITY:
+		_utility_button = button
 	button.name = action
 	button.texture_normal = icon
 	button.ignore_texture_size = true

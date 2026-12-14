@@ -19,7 +19,7 @@ const TAP_DEAD_ZONE := 48.0
 const BUTTONS: Array[Dictionary] = [
 	{"action": GameActions.MELEE, "icon": "res://assets/placeholder/button_melee_placeholder.svg"},
 	{"action": GameActions.RANGED, "icon": "res://assets/placeholder/button_ranged_placeholder.svg"},
-	{"action": GameActions.UTILITY, "icon": "res://assets/placeholder/button_utility_placeholder.svg"},
+	{"action": GameActions.UTILITY, "icon": "res://assets/placeholder/button_utility_shove_placeholder.svg"},
 	{
 		"action": GameActions.WAIT_INTERACT,
 		"icon": "res://assets/placeholder/button_wait_interact_placeholder.svg",

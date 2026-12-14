@@ -91,7 +91,7 @@ gameplay. Gameplay code never sees which input was used.
 
 ```
 keyboard -------------------------------+
-TouchGestures (via GestureClassifier) --+--> InputMap action --> PlayerInput --> PlayerMovement / PlayerAttacks / TurnManager
+TouchGestures (via GestureClassifier) --+--> InputMap action --> PlayerInput --> PlayerMovement / PlayerAttacks / PlayerUtility / TurnManager
 ActionButtons --------------------------+
 ```
 
@@ -106,6 +106,8 @@ ActionButtons --------------------------+
 - `PlayerInput.setup(player, movement, turns, attacks)` connects it to the current floor (`attacks`
   is optional; when provided, melee and ranged delegate to `PlayerAttacks.try_melee()` and
   `try_ranged()`). `pause` isn't a turn; it emits `pause_requested`.
+- `PlayerInput.set_utility(slot)` routes L and the utility button to the same slot. Without a
+  slot, utility still submits a plain turn.
 - `PlayerInput.set_interaction_handler(handler)` sets what `wait_interact` tries first. If the handler
   returns false, or none is set, the press is a wait.
 
@@ -144,6 +146,10 @@ Pure logic in `scripts/combat/`, all plain `RefCounted` classes.
   nothing. `reset()` disconnects live entities and resets `total` to 0.
 - `DamageableEntity` is a minimal damageable target (used as a training dummy in v0) holding a grid
   `cell`, `max_hp`, `hp`, `is_alive()`, `take_damage(amount)`, and `damaged` / `died` signals.
+- `PlayerUtility` equips one `UtilityAbility` and counts down on subsequent `turn_ended` signals.
+  Shove checks the live attack targets and grid before moving the front enemy. A failed press is free.
+  A sleeping target stays asleep through that turn. An interrupted ranged unit cancels its warning
+  and cannot immediately replace it. Other awake enemies respond normally.
 - `PlayerAttacks` resolves the player's melee and ranged combat slots against registered
   `DamageableEntity` targets and submits turn-consuming `TurnAction`s to `TurnManager`:
   - `try_melee()` strikes front-left, front and front-right (never flanks or rear), is silent,
@@ -255,6 +261,8 @@ Main
   ranged warnings use `apply_hit_to_player`. A hit that costs health flashes the knight red, and
   `HeartsHud` redraws on `health_changed`. `CurrencyCounter` shows the placeholder icon plus the run
   total and updates only when `RunCurrency.total_changed` fires.
+- **Utility:** Each floor equips a fresh shove slot. ActionButtons follows its icon and cooldown
+  via `changed`. AttackEffects flashes the two shove cells blue before enemies respond.
 - **Player combat:** Each floor creates one `PlayerAttacks` bound to the floor's grid, `player`,
   `turns` and spawned enemies, and hands it to `PlayerInput`. `melee_resolved` and
   `ranged_resolved` trigger brief placeholder visuals on `AttackEffects` (three-cell arc flash for
