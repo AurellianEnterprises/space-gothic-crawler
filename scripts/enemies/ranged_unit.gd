@@ -50,7 +50,7 @@ func take_turn(turn: int) -> void:
 		var lane: Array[Vector2i] = []
 		for i in range(1, CombatConfig.RANGED_UNIT_RANGE + 1):
 			var target := cell + delta.sign() * i
-			if not _grid.is_walkable(target):
+			if not _grid.is_open(target):
 				break
 			lane.append(target)
 		if lane.has(_player.cell):

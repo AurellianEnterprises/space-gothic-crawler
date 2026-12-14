@@ -92,7 +92,8 @@ func test_planting_dusts_every_enemy_without_kills_or_currency() -> void:
 	assert_eq(main.attacks.get_targets().size(), 0)
 	assert_eq(main.get_node("World/Enemies").get_child_count(), 0)
 	var puffs := _dust_puffs()
-	assert_eq(puffs.size(), dusted.size())
+	assert_eq(puffs.size(), dusted.size() + 1)
+	assert_eq(puffs.back().position, WorldConfig.cell_center(main.demonstration.cell))
 	for i in dusted.size():
 		assert_signal_not_emitted(dusted[i], "died")
 		assert_eq((puffs[i] as DustEffect).position, WorldConfig.cell_center(dusted[i].cell))
@@ -180,12 +181,41 @@ func test_planting_cancels_a_ranged_warning() -> void:
 	assert_eq(main.health.half_hearts, half_hearts, "the warned shot never lands")
 
 
+func test_caged_demon_fears_last_kill_then_dusts_without_reward() -> void:
+	var demo: DemonstrationDemon = main.demonstration
+	var view: DemonstrationDemonView = main.get_node("World/DemonstrationDemon")
+	assert_true(view.visible)
+	assert_eq(view.texture, DemonstrationDemonView.MENACING)
+	assert_false(demo.has_method("take_damage"))
+	for collection in [main.turns.get_actors(), main.attacks.get_targets(), main.enemies]:
+		for member in collection:
+			assert_ne(member, demo)
+	var count: int = main.enemies.size()
+	for enemy in main.enemies.duplicate():
+		assert_eq(demo.state, DemonstrationDemon.State.MENACING)
+		enemy.take_damage(99)
+	assert_eq(demo.state, DemonstrationDemon.State.FEARFUL)
+	assert_eq(view.texture, DemonstrationDemonView.FEARFUL)
+	_place_knight(altar, Facing.Dir.NORTH)
+	_key(KEY_SPACE)
+	assert_eq(demo.state, DemonstrationDemon.State.DUST)
+	assert_false(view.visible)
+	assert_true(main.floor_data.grid.is_walkable(demo.cell))
+	assert_eq(_dust_puffs().size(), 1)
+	assert_eq(main.currency.total, count * RewardConfig.NORMAL_KILL_CURRENCY)
+	main.restart()
+	assert_ne(main.demonstration, demo)
+	assert_true(view.visible)
+
+
 func test_sanctified_floors_survive_the_elevator_and_reset_on_restart() -> void:
 	_place_knight(altar, Facing.Dir.NORTH)
 	_key(KEY_SPACE)
 	_place_knight(main.floor_data.elevator_cell + Vector2i.LEFT, Facing.Dir.EAST)
 	_key(KEY_RIGHT)
 	assert_eq(main.floor_index, 4)
+	assert_eq(main.demonstration.state, DemonstrationDemon.State.MENACING)
+	assert_true(main.get_node("World/DemonstrationDemon").visible)
 	assert_true(main.sanctification.is_sanctified(3))
 	assert_false(main.sanctification.is_sanctified(4))
 	assert_eq(altar_view.texture.resource_path, WorldConfig.ALTAR_TEXTURE)

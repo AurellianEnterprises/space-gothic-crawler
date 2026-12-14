@@ -18,6 +18,8 @@ var size: Vector2i:
 
 var _size: Vector2i
 var _cells: PackedByteArray
+## Optional cage on this floor. Projectiles still pass through its cell.
+var movement_blocker := Vector2i(-1, -1)
 
 
 ## Creates a grid with every cell set to fill. Negative dimensions become 0.
@@ -47,6 +49,10 @@ func set_cell(cell: Vector2i, type: Cell) -> bool:
 
 ## Floor and open doors can be walked on; walls and closed doors can't.
 func is_walkable(cell: Vector2i) -> bool:
+	return cell != movement_blocker and is_open(cell)
+
+
+func is_open(cell: Vector2i) -> bool:
 	var type := get_cell(cell)
 	return type == Cell.FLOOR or type == Cell.DOOR_OPEN
 
