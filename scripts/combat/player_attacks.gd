@@ -2,12 +2,6 @@ class_name PlayerAttacks
 extends RefCounted
 ## Resolves the player's melee and ranged combat slots through TurnManager.
 ##
-## - MELEE hits front-left, front and front-right (never flanks or rear), is
-##   silent, and consumes one turn.
-## - RANGED fires straight along facing until the first live entity, a blocking
-##   cell (wall or closed door), or the grid edge, deals ranged damage,
-##   emits a noise event, and consumes one turn.
-##
 ## Damage and combat signals resolve before the action is submitted to
 ## TurnManager, so every TurnManager listener and actor sees the post-attack
 ## state (matching PlayerMovement).
@@ -31,6 +25,8 @@ signal noise_emitted(cell: Vector2i, loudness: int)
 
 ## Emitted when a melee swing resolves, before TurnManager actor turns run.
 signal melee_resolved(cells: Array[Vector2i], hit_targets: Array[DamageableEntity], damage: int)
+
+signal ranged_hit(target: DamageableEntity)
 
 ## Emitted when a ranged shot resolves, before TurnManager actor turns run.
 signal ranged_resolved(
@@ -84,21 +80,26 @@ func get_targets() -> Array[DamageableEntity]:
 	return _targets.duplicate()
 
 
-## The three cells struck by melee from `origin` facing `facing`:
-## front-left, front, and front-right.
-static func melee_cells_for(origin: Vector2i, facing: Facing.Dir) -> Array[Vector2i]:
-	return [
+static func melee_cells_for(
+	origin: Vector2i, facing: Facing.Dir, wide := false
+) -> Array[Vector2i]:
+	var cells: Array[Vector2i] = [
 		Facing.cell_front_left(origin, facing),
 		Facing.cell_front(origin, facing),
 		Facing.cell_front_right(origin, facing),
 	]
+	if wide:
+		cells.append(Facing.cell_left(origin, facing))
+		cells.append(Facing.cell_right(origin, facing))
+	return cells
 
 
 func get_melee_cells() -> Array[Vector2i]:
-	return melee_cells_for(_player.cell, _player.facing)
+	var wide := _upgrades != null and _upgrades.level(&"wide_sweep") > 0
+	return melee_cells_for(_player.cell, _player.facing, wide)
 
 
-## Executes a silent melee swing across the 3-tile front arc and consumes 1 turn.
+## Executes a silent melee swing and consumes 1 turn.
 ## Returns false if called mid-turn.
 func try_melee() -> bool:
 	if not _turns.is_waiting_for_player():
@@ -124,7 +125,7 @@ func try_melee() -> bool:
 
 
 ## Fires a ranged shot straight along facing, emits noise, and consumes 1 turn.
-## Stops at the first live entity, blocking cell (wall / closed door), or grid edge.
+## Stops at the first live entity (second with Piercing Shot), blocking cell (wall / closed door), or grid edge.
 ## Returns false if called mid-turn.
 func try_ranged() -> bool:
 	if not _turns.is_waiting_for_player():
@@ -134,7 +135,8 @@ func try_ranged() -> bool:
 	var path: Array[Vector2i] = []
 	var stop_cell := _player.cell
 	var stop_reason := RangedStop.NONE
-	var hit_target: DamageableEntity = null
+	var hit_targets: Array[DamageableEntity] = []
+	var piercing := _upgrades != null and _upgrades.level(&"piercing_shot") > 0
 	var probe := _player.cell + step
 	while _grid.is_in_bounds(probe):
 		if _is_blocking_cell(probe):
@@ -145,15 +147,17 @@ func try_ranged() -> bool:
 		stop_cell = probe
 		var target := _first_alive_target_at(probe)
 		if target != null:
-			hit_target = target
-			stop_reason = RangedStop.ENTITY
-			break
+			hit_targets.append(target)
+			if not piercing or hit_targets.size() == 2:
+				stop_reason = RangedStop.ENTITY
+				break
 		probe += step
 
-	var hit_targets: Array[DamageableEntity] = []
-	if hit_target != null:
-		hit_target.take_damage(damage)
-		hit_targets.append(hit_target)
+	for hit in hit_targets:
+		hit.take_damage(damage)
+		ranged_hit.emit(hit)
+	# Keep the first target in the existing signal. The action carries every hit.
+	var hit_target: DamageableEntity = hit_targets.front() if not hit_targets.is_empty() else null
 
 	noise_emitted.emit(_player.cell, CombatConfig.RANGED_NOISE_LOUDNESS)
 	ranged_resolved.emit(path, stop_cell, stop_reason, hit_target, damage)

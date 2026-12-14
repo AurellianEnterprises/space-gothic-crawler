@@ -395,3 +395,60 @@ func test_same_seed_and_table_actions_give_same_result() -> void:
 	assert_eq(results[0][0], 0)
 	assert_eq(results[0][2], 8)
 	assert_eq(results[0][3], 5)
+
+
+func test_behavior_picks_replay_with_same_seed_and_keys() -> void:
+	var results := []
+	for run in 2:
+		_load_main(1)
+		await wait_process_frames(2)
+		_move_enemies_away()
+		_find_warden().take_damage(99)
+		main.currency.total = 43
+		_place_knight(table_cell, Facing.Dir.NORTH)
+		_key(KEY_SPACE)
+		await wait_process_frames(2)
+		var scroll: ScrollContainer = screen.find_child("Scroll", true, false)
+		for id in ["keen_edge", "wide_sweep", "true_aim", "piercing_shot", "quick_shove", "dash"]:
+			var plus: Control = _row(id).find_child("PlusButton", true, false)
+			scroll.ensure_control_visible(plus)
+			await wait_process_frames(2)
+			_click(plus)
+			await wait_process_frames(2)
+		_click(screen.find_child("ConfirmButton", true, false))
+		assert_eq(main.currency.total, 0)
+		var button: TextureButton = main.get_node("Hud/ActionButtons").find_child(
+			GameActions.UTILITY, true, false
+		)
+		var icon := "res://assets/placeholder/button_utility_dash_placeholder.svg"
+		assert_eq(button.texture_normal.resource_path, icon)
+		assert_true(main.utility.ability is DashAbility)
+		var effects: AttackEffects = main.get_node("World/AttackEffects")
+		for i in [1, 2]:
+			main.floor_data.grid.set_cell(table_cell + Vector2i.UP * i, GridMapData.Cell.FLOOR)
+		var first := DamageableEntity.new(table_cell + Vector2i.UP, 7)
+		var second := DamageableEntity.new(table_cell + Vector2i.UP * 2, 2)
+		main.attacks.add_target(first)
+		main.attacks.add_target(second)
+		_key(KEY_J)
+		assert_eq(effects.get_child(-1).get_child_count(), 5)
+		_key(KEY_K)
+		assert_eq(effects.get_child(-1).points[1], WorldConfig.cell_center(second.cell))
+		assert_eq([first.hp, second.hp], [0, 0])
+		watch_signals(main.attacks)
+		_key(KEY_L)
+		assert_signal_not_emitted(main.attacks, "noise_emitted")
+		assert_eq(main.player.cell, second.cell)
+		assert_eq(main.utility.cooldown_remaining, 4)
+		var streak: Line2D = effects.get_child(-1)
+		assert_eq(streak.points[0], WorldConfig.cell_center(table_cell))
+		assert_eq(streak.points[1], WorldConfig.cell_center(second.cell))
+		assert_gt(streak.default_color.b, streak.default_color.r)
+		results.append([main.run_seed, main.turns.get_turn(), main.player.cell, first.hp, second.hp])
+		main.floor_index += 1
+		main._enter_floor()
+		assert_true(main.utility.ability is DashAbility)
+		main.restart()
+		assert_true(main.utility.ability is ShoveAbility)
+		assert_eq(button.texture_normal.resource_path, main.utility.ability.icon_path)
+	assert_eq(results[0], results[1])

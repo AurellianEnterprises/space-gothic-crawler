@@ -52,15 +52,21 @@ func show_ranged(
 	stop_cell: Vector2i,
 	stop_reason: PlayerAttacks.RangedStop
 ) -> void:
+	var end := _ranged_end_point(origin_cell, facing, path, stop_cell, stop_reason)
+	_streak(origin_cell, end, _RANGED_COLOR, _RANGED_WIDTH)
+
+
+func show_dash(origin: Vector2i, destination: Vector2i) -> void:
+	_streak(origin, WorldConfig.cell_center(destination), Color(0.2, 0.55, 1.0), 6.0)
+
+
+func _streak(origin: Vector2i, end: Vector2, color: Color, width: float) -> void:
 	var line := Line2D.new()
-	line.width = _RANGED_WIDTH
-	line.default_color = _RANGED_COLOR
+	line.width = width
+	line.default_color = color
 	line.begin_cap_mode = Line2D.LINE_CAP_ROUND
 	line.end_cap_mode = Line2D.LINE_CAP_ROUND
-	line.points = PackedVector2Array([
-		WorldConfig.cell_center(origin_cell),
-		_ranged_end_point(origin_cell, facing, path, stop_cell, stop_reason),
-	])
+	line.points = PackedVector2Array([WorldConfig.cell_center(origin), end])
 	add_child(line)
 	var tween := line.create_tween()
 	tween.tween_property(line, ^"modulate:a", 0.0, _RANGED_FLASH_SECONDS)

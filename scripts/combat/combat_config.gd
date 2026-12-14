@@ -6,6 +6,9 @@ extends RefCounted
 
 # --- Player attacks ---
 
+const DASH_DISTANCE := 2
+const DASH_COOLDOWN_TURNS := 4
+
 const SHOVE_DISTANCE := 1
 const SHOVE_COOLDOWN_TURNS := 3
 const SHOVE_CANCELS_WARNING := true

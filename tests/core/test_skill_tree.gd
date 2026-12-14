@@ -2,7 +2,7 @@ extends GutTest
 ## Skill tree data, prerequisite rules, basket dependencies and the effects that are live.
 
 const TIER_ONE: Array[StringName] = [&"keen_edge", &"true_aim", &"extra_heart", &"quick_shove"]
-const UNIMPLEMENTED: Array[StringName] = [&"wide_sweep", &"piercing_shot", &"dash"]
+const BEHAVIOR_PICKS: Array[StringName] = [&"wide_sweep", &"piercing_shot", &"dash"]
 
 var health: PlayerHealth
 var upgrades: RunUpgrades
@@ -55,7 +55,7 @@ func test_tree_matches_the_approved_picks() -> void:
 		var def := UpgradeConfig.definitions[id]
 		assert_eq(def.id, id)
 		assert_eq([def.branch, Array(def.requires), def.max_level, def.base_cost], expected[id], id)
-		assert_eq(def.implemented, not UNIMPLEMENTED.has(id), id)
+		assert_true(def.implemented, id)
 		assert_eq(def.tree_position.y, 0 if def.requires.is_empty() else 1, id)
 		positions[def.tree_position] = true
 	assert_eq(positions.size(), expected.size(), "no two picks share a position")
@@ -67,7 +67,7 @@ func test_reachable_needs_owned_prerequisites_and_drops_maxed_picks() -> void:
 		&"keen_edge", &"true_aim", &"extra_heart", &"steadfast", &"quick_shove"
 	]
 	assert_eq(SkillTree.reachable({&"extra_heart": 1}), with_heart)
-	var maxed: Array[StringName] = [&"true_aim", &"quick_shove"]
+	var maxed: Array[StringName] = [&"wide_sweep", &"true_aim", &"quick_shove"]
 	assert_eq(
 		SkillTree.reachable({&"extra_heart": 3, &"steadfast": 1, &"keen_edge": 2}), maxed
 	)
@@ -123,11 +123,14 @@ func test_dependants_stay_while_another_level_supports_them() -> void:
 
 func test_unimplemented_picks_are_never_offered_or_buyable() -> void:
 	_buy([&"keen_edge", &"true_aim", &"quick_shove"])
-	for id in UNIMPLEMENTED:
+	for id in BEHAVIOR_PICKS:
+		assert_has(_row_ids(), id)
+		UpgradeConfig.definitions[id].implemented = false
 		assert_false(SkillTree.is_buyable(id, upgrades.owned_levels()), id)
 		assert_does_not_have(SkillTree.reachable(upgrades.owned_levels()), id)
 		assert_does_not_have(_row_ids(), id)
 		assert_false(table.add(id), id)
+		UpgradeConfig.definitions[id].implemented = true
 	assert_false(SkillTree.is_buyable(&"unknown", {}))
 
 

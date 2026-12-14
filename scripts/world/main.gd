@@ -107,6 +107,7 @@ func _enter_floor() -> void:
 	attacks = PlayerAttacks.new(floor_data.grid, player, turns)
 	attacks.set_upgrades(upgrades)
 	attacks.melee_resolved.connect(_on_melee_resolved)
+	attacks.ranged_hit.connect(_flash_hit_target)
 	attacks.ranged_resolved.connect(_on_ranged_resolved)
 	demonstration = null
 	_spawn_enemies()
@@ -118,9 +119,12 @@ func _enter_floor() -> void:
 	demonstration = DemonstrationDemon.place(floor_data, run_seed, floor_index, enemies)
 	_demo_view.refresh(demonstration)
 	utility = PlayerUtility.new(floor_data.grid, player, turns, attacks)
-	var shove := ShoveAbility.new(upgrades)
-	shove.shoved.connect(_attack_effects.show_shove)
-	utility.equip(shove)
+	if upgrades.level(&"dash") > 0:
+		_equip_dash()
+	else:
+		var shove := ShoveAbility.new(upgrades)
+		shove.shoved.connect(_attack_effects.show_shove)
+		utility.equip(shove)
 	_player_input.set_utility(utility)
 	$Hud/ActionButtons.set_utility(utility)
 	_player_input.setup(
@@ -220,7 +224,15 @@ func _try_open_upgrade_table() -> bool:
 	return turns.submit_action(TurnAction.interact())
 
 
+func _equip_dash() -> void:
+	var dash := DashAbility.new(floor_data.elevator_cell)
+	dash.dashed.connect(_attack_effects.show_dash)
+	utility.equip(dash)
+
+
 func _on_upgrade_screen_closed() -> void:
+	if upgrades.level(&"dash") > 0 and not utility.ability is DashAbility:
+		_equip_dash()
 	_upgrade_table_view.show_table(_upgrade_table_cell(), upgrade_table.state)
 	if health.is_alive():
 		_player_input.set_process_unhandled_input(true)
@@ -309,11 +321,10 @@ func _on_ranged_resolved(
 	path: Array[Vector2i],
 	stop_cell: Vector2i,
 	stop_reason: PlayerAttacks.RangedStop,
-	hit_target: DamageableEntity,
+	_hit_target: DamageableEntity,
 	_damage: int
 ) -> void:
 	_attack_effects.show_ranged(player.cell, player.facing, path, stop_cell, stop_reason)
-	_flash_hit_target(hit_target)
 
 
 func _flash_hit_target(target: DamageableEntity) -> void:
