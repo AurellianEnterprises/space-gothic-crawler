@@ -16,6 +16,7 @@ var turns: TurnManager
 var attacks: PlayerAttacks
 var currency := RunCurrency.new()
 var sanctification: Sanctification
+var demonstration: DemonstrationDemon
 var telegraph_board := TelegraphBoard.new()
 var enemies: Array[DamageableEntity] = []
 var _descending := false
@@ -25,6 +26,7 @@ var _enemy_views: Dictionary[DamageableEntity, Sprite2D] = {}
 @onready var _floor_view: FloorView = $World/FloorView
 @onready var _elevator: Sprite2D = $World/Elevator
 @onready var _altar: AltarView = $World/Altar
+@onready var _demo_view: DemonstrationDemonView = $World/DemonstrationDemon
 @onready var _floor_number: Label = $Hud/FloorCounter/Number
 @onready var _enemies_node: Node2D = $World/Enemies
 @onready var _knight: KnightView = $World/Knight
@@ -91,7 +93,10 @@ func _enter_floor() -> void:
 	attacks = PlayerAttacks.new(floor_data.grid, player, turns)
 	attacks.melee_resolved.connect(_on_melee_resolved)
 	attacks.ranged_resolved.connect(_on_ranged_resolved)
+	demonstration = null
 	_spawn_enemies()
+	demonstration = DemonstrationDemon.place(floor_data, run_seed, floor_index, enemies)
+	_demo_view.refresh(demonstration)
 	_player_input.setup(
 		player, PlayerMovement.new(floor_data.grid, player, turns), turns, attacks
 	)
@@ -131,6 +136,7 @@ func register_enemy(
 	tier: RewardConfig.Tier = RewardConfig.Tier.NORMAL
 ) -> void:
 	enemies.append(enemy)
+	_update_fear()
 	enemy.call(&"register_with", turns)
 	attacks.add_target(enemy)
 	currency.watch(enemy, tier)
@@ -141,6 +147,12 @@ func register_enemy(
 		enemy.attack.hit_player.connect(apply_hit_to_player)
 	else:
 		enemy.connect(&"attacked_player", _on_enemy_attacked_player)
+
+
+func _update_fear() -> void:
+	if demonstration != null and not sanctification.is_sanctified(floor_index):
+		demonstration.update_fear(enemies.is_empty())
+		_demo_view.refresh(demonstration)
 
 
 func _altar_cell() -> Vector2i:
@@ -155,6 +167,10 @@ func _try_plant_cross() -> bool:
 	sanctification.plant(floor_index)
 	health.heal(Sanctification.heal_amount_half_hearts(health.max_half_hearts))
 	_dust_enemies()
+	if demonstration != null:
+		demonstration.sanctify(floor_data.grid)
+		_demo_view.refresh(demonstration)
+		_attack_effects.add_child(DustEffect.new(demonstration.cell))
 	_altar.show_altar(_altar_cell(), true)
 	return turns.submit_action(TurnAction.interact())
 
@@ -249,6 +265,7 @@ func _remove_dead_enemies() -> void:
 ## Drops an enemy from the floor's list, the knight's targets and the screen.
 func _remove_enemy(enemy: DamageableEntity) -> void:
 	enemies.erase(enemy)
+	_update_fear()
 	attacks.remove_target(enemy)
 	var view: Sprite2D = _enemy_views.get(enemy)
 	if view != null:

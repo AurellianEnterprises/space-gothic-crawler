@@ -225,6 +225,7 @@ Main
 |  |- FloorView
 |  |- Elevator
 |  |- Altar
+|  |- DemonstrationDemon (DemonstrationDemonView)
 |  |- Enemies (DemonView, SwarmView and RangedView children for live enemies)
 |  |- Knight
 |  |  `- Camera
@@ -260,6 +261,12 @@ Main
   melee; shot line along the path for ranged, including misses into walls) and `DemonView.flash_hit()`
   on surviving hit enemies. On `died`, dead demons are removed from `enemies`, `PlayerAttacks`,
   `TurnManager` and `World/Enemies` before enemy turns run.
+- **Altar tutorial.** After normal enemies spawn, `DemonstrationDemon.place` takes the first
+  unoccupied altar-room corner in a private seeded `tutorial` stream order. Four occupied corners
+  leave the room without a cage. The cage sets `GridMapData.movement_blocker` for pathfinding and
+  movement. Shots use terrain alone. The demonstration stays outside turn order, targets and rewards.
+  Main updates its posture when the live list changes. Planting hides it, frees its cell and
+  adds a puff to AttackEffects. Each floor gets a fresh placement.
 - **Sanctifying:** The altar is the walkable center cell of `FloorData.altar_room`, drawn by
   `AltarView`. Main's interaction handler plants the cross when `Sanctification.can_plant()` allows it
   (knight on the altar, or facing it from the next cell). It marks the floor, heals the knight and
