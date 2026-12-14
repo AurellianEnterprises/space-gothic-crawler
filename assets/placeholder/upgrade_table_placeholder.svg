@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <!-- Locked upgrade table: dim steel workbench with dark lock clasp. -->
+  <path fill="#14151c" d="M2 3h20v18H2z"/>
+  <path fill="#3a3d4b" d="M3 4h18v16H3z"/>
+  <path fill="#1d1f29" d="M5 6h14v12H5z"/>
+  <path fill="#8a8fa0" d="M4 5h2v2H4zm14 0h2v2h-2zM4 17h2v2H4zm14 0h2v2h-2z"/>
+  <path fill="#3a3d4b" d="M9 8h6v3H9z"/>
+  <path fill="#1d1f29" d="M10 9h4v2h-4z"/>
+  <path fill="#8a8fa0" d="M8 11h8v5H8z"/>
+  <path fill="#14151c" d="M11 12h2v3h-2z"/>
+</svg>

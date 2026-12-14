@@ -146,3 +146,31 @@ func test_main_keeps_upgrades_across_floors_and_resets_on_restart() -> void:
 	assert_eq(main.health.max_half_hearts, 6)
 	assert_eq(main.upgrades.level(&"extra_heart"), 0)
 	assert_eq(main.upgrades.melee_damage(), 4)
+
+
+func test_can_open_rows_and_pending_counts() -> void:
+	var cell := Vector2i(4, 4)
+	assert_false(table.can_open(cell, Facing.Dir.NORTH, cell), "locked table cannot open")
+	assert_true(table.unlock())
+	assert_true(table.can_open(cell, Facing.Dir.SOUTH, cell), "standing on open table opens")
+	assert_true(table.can_open(cell + Vector2i.DOWN, Facing.Dir.NORTH, cell), "facing open table opens")
+	assert_false(table.can_open(cell + Vector2i.DOWN, Facing.Dir.SOUTH, cell), "facing away cannot open")
+	assert_false(table.can_open(cell + Vector2i(1, 1), Facing.Dir.NORTH, cell), "diagonal cannot open")
+
+	var before_rows := table.rows()
+	assert_eq(before_rows.size(), 3)
+	assert_true(table.add(&"extra_heart"))
+	assert_eq(table.pending_count(&"extra_heart"), 1)
+	var after_rows := table.rows()
+	var heart_row: Dictionary = after_rows.filter(
+		func(r: Dictionary) -> bool: return r["id"] == &"extra_heart"
+	)[0]
+	assert_eq(heart_row["owned"], 0)
+	assert_eq(heart_row["pending"], 1)
+	assert_eq(heart_row["max_level"], 3)
+	assert_eq(heart_row["next_cost"], 9)
+	assert_true(heart_row["can_add"])
+	assert_true(heart_row["can_remove"])
+
+	assert_true(table.confirm(currency))
+	assert_false(table.can_open(cell, Facing.Dir.NORTH, cell), "used table cannot open")

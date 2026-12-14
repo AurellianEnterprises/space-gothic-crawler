@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <!-- Close button: Wall fill, Brass border, Plate X symbol. -->
+  <path fill="#14151c" d="M0 0h24v24H0z"/>
+  <path fill="#b9a06a" d="M1 1h22v22H1z"/>
+  <path fill="#1d1f29" d="M2 2h20v20H2z"/>
+  <path fill="#c9ccd6" d="M6 6h2v2H6zm2 2h2v2H8zm2 2h4v4h-4zm4-2h2v2h-2zm2-2h2v2h-2zM8 14h2v2H8zm-2 2h2v2H6zm8-2h2v2h-2zm2 2h2v2h-2z"/>
+</svg>

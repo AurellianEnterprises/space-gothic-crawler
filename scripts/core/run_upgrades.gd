@@ -13,6 +13,24 @@ func level(id: StringName) -> int:
 	return _levels.get(id, 0)
 
 
+func has_requirements(id: StringName) -> bool:
+	var def: UpgradeDef = UpgradeConfig.definitions.get(id)
+	if def == null or not def.implemented:
+		return false
+	for req in def.requires:
+		if level(req) <= 0:
+			return false
+	return true
+
+
+func buyable_defs() -> Array[UpgradeDef]:
+	var result: Array[UpgradeDef] = []
+	for def: UpgradeDef in UpgradeConfig.definitions.values():
+		if has_requirements(def.id):
+			result.append(def)
+	return result
+
+
 func is_maxed(id: StringName, pending := 0) -> bool:
 	var def: UpgradeDef = UpgradeConfig.definitions.get(id)
 	return def == null or level(id) + pending >= def.max_level

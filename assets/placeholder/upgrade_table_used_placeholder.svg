@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <!-- Used upgrade table: spent grey workbench with empty recess. -->
+  <path fill="#14151c" d="M2 3h20v18H2z"/>
+  <path fill="#3a3d4b" d="M3 4h18v16H3z"/>
+  <path fill="#1d1f29" d="M6 7h12v10H6z"/>
+  <path fill="#3a3d4b" d="M8 9h8v6H8z"/>
+  <path fill="#1d1f29" d="M9 10h6v4H9z"/>
+</svg>

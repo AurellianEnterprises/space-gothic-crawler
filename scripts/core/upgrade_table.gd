@@ -19,8 +19,42 @@ func unlock() -> bool:
 	return true
 
 
+## An open table can be used from its own cell or the cell facing it.
+func can_open(player_cell: Vector2i, facing: Facing.Dir, table_cell: Vector2i) -> bool:
+	if state != State.OPEN:
+		return false
+	return player_cell == table_cell or Facing.cell_front(player_cell, facing) == table_cell
+
+
+func pending_count(id: StringName) -> int:
+	return _basket.count(id)
+
+
+## Snapshot of currently buyable upgrades for the UI, without exposing UpgradeConfig directly.
+func rows() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for def in _upgrades.buyable_defs():
+		var pending := _basket.count(def.id)
+		var owned := _upgrades.level(def.id)
+		result.append({
+			"id": def.id,
+			"icon_path": def.icon_path,
+			"owned": owned,
+			"pending": pending,
+			"max_level": def.max_level,
+			"next_cost": _upgrades.cost_of_next(def.id, pending),
+			"can_add": state == State.OPEN and not _upgrades.is_maxed(def.id, pending),
+			"can_remove": state == State.OPEN and pending > 0,
+		})
+	return result
+
+
 func add(id: StringName) -> bool:
-	if state != State.OPEN or _upgrades.is_maxed(id, _basket.count(id)):
+	if (
+		state != State.OPEN
+		or not _upgrades.has_requirements(id)
+		or _upgrades.is_maxed(id, _basket.count(id))
+	):
 		return false
 	_basket.append(id)
 	return true

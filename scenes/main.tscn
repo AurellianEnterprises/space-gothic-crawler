@@ -14,6 +14,8 @@
 [ext_resource type="Script" path="res://scripts/ui/currency_counter.gd" id="12_currency"]
 [ext_resource type="Script" path="res://scripts/world/demonstration_demon_view.gd" id="14_demo"]
 [ext_resource type="Script" path="res://scripts/world/altar_view.gd" id="13_altar"]
+[ext_resource type="Script" path="res://scripts/world/upgrade_table_view.gd" id="15_upgrade_table"]
+[ext_resource type="Script" path="res://scripts/ui/upgrade_screen.gd" id="16_upgrade_screen"]
 
 [node name="Main" type="Node2D"]
 script = ExtResource("1_main")
@@ -28,6 +30,9 @@ script = ExtResource("2_floor")
 
 [node name="Altar" type="Sprite2D" parent="World"]
 script = ExtResource("13_altar")
+
+[node name="UpgradeTable" type="Sprite2D" parent="World"]
+script = ExtResource("15_upgrade_table")
 
 [node name="DemonstrationDemon" type="Sprite2D" parent="World"]
 script = ExtResource("14_demo")
@@ -80,6 +85,9 @@ script = ExtResource("12_currency")
 
 [node name="DebugOverlay" type="MarginContainer" parent="Hud"]
 script = ExtResource("7_debug")
+
+[node name="UpgradeScreen" type="ColorRect" parent="Hud"]
+script = ExtResource("16_upgrade_screen")
 
 [node name="GameOver" type="ColorRect" parent="Hud"]
 script = ExtResource("9_game_over")

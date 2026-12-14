@@ -16,6 +16,7 @@ var floor_data: FloorData
 var player: PlayerState
 var health: PlayerHealth
 var upgrades: RunUpgrades
+var upgrade_table: UpgradeTable
 var turns: TurnManager
 var attacks: PlayerAttacks
 var utility: PlayerUtility
@@ -34,6 +35,7 @@ var _enemy_views: Dictionary[DamageableEntity, Sprite2D] = {}
 @onready var _floor_view: FloorView = $World/FloorView
 @onready var _elevator: Sprite2D = $World/Elevator
 @onready var _altar: AltarView = $World/Altar
+@onready var _upgrade_table_view: UpgradeTableView = $World/UpgradeTable
 @onready var _demo_view: DemonstrationDemonView = $World/DemonstrationDemon
 @onready var _floor_number: Label = $Hud/FloorCounter/Number
 @onready var _enemies_node: Node2D = $World/Enemies
@@ -44,6 +46,7 @@ var _enemy_views: Dictionary[DamageableEntity, Sprite2D] = {}
 @onready var _hearts: HeartsHud = $Hud/Hearts
 @onready var _currency_counter: CurrencyCounter = $Hud/CurrencyCounter
 @onready var _debug_overlay: DebugOverlay = $Hud/DebugOverlay
+@onready var _upgrade_screen: UpgradeScreen = $Hud/UpgradeScreen
 @onready var _game_over: GameOverScreen = $Hud/GameOver
 
 
@@ -53,7 +56,8 @@ func _ready() -> void:
 	_world.scale = Vector2.ONE * WorldConfig.PIXEL_SCALE
 	_gestures.player_node = _knight
 	currency.total_changed.connect(_currency_counter.show_total)
-	_player_input.set_interaction_handler(_try_plant_cross)
+	_player_input.set_interaction_handler(_try_interact)
+	_upgrade_screen.closed.connect(_on_upgrade_screen_closed)
 	_game_over.restart_requested.connect(restart)
 	_start_run()
 
@@ -80,6 +84,7 @@ func _start_run() -> void:
 	sanctification = Sanctification.new()
 
 	_player_input.set_process_unhandled_input(true)
+	_upgrade_screen.hide()
 	_game_over.hide()
 
 	turns.player_acted.connect(_on_player_acted)
@@ -105,6 +110,11 @@ func _enter_floor() -> void:
 	attacks.ranged_resolved.connect(_on_ranged_resolved)
 	demonstration = null
 	_spawn_enemies()
+	upgrade_table = UpgradeTable.new(upgrades)
+	if is_miniboss_defeated:
+		upgrade_table.unlock()
+	_upgrade_table_view.show_table(_upgrade_table_cell(), upgrade_table.state)
+	_upgrade_screen.hide()
 	demonstration = DemonstrationDemon.place(floor_data, run_seed, floor_index, enemies)
 	_demo_view.refresh(demonstration)
 	utility = PlayerUtility.new(floor_data.grid, player, turns, attacks)
@@ -190,7 +200,33 @@ func _altar_cell() -> Vector2i:
 	return floor_data.altar_room.get_center()
 
 
-## Handles wait/interact. Returns false when the cross can't be planted, so the knight waits.
+func _upgrade_table_cell() -> Vector2i:
+	return floor_data.upgrade_table_room.get_center()
+
+
+## Handles wait/interact: tries planting the cross first, then opening the upgrade table.
+func _try_interact() -> bool:
+	if _try_plant_cross():
+		return true
+	return _try_open_upgrade_table()
+
+
+func _try_open_upgrade_table() -> bool:
+	if (not turns.is_waiting_for_player()
+			or not upgrade_table.can_open(player.cell, player.facing, _upgrade_table_cell())):
+		return false
+	_player_input.set_process_unhandled_input(false)
+	_upgrade_screen.open(upgrade_table, currency)
+	return turns.submit_action(TurnAction.interact())
+
+
+func _on_upgrade_screen_closed() -> void:
+	_upgrade_table_view.show_table(_upgrade_table_cell(), upgrade_table.state)
+	if health.is_alive():
+		_player_input.set_process_unhandled_input(true)
+
+
+## Returns false when the cross can't be planted, so wait/interact can try other targets or wait.
 func _try_plant_cross() -> bool:
 	if (not turns.is_waiting_for_player()
 			or not sanctification.can_plant(player.cell, player.facing, _altar_cell(), floor_index)):
@@ -296,6 +332,9 @@ func _remove_dead_enemies() -> void:
 
 func _on_miniboss_died() -> void:
 	is_miniboss_defeated = true
+	if upgrade_table != null:
+		upgrade_table.unlock()
+		_upgrade_table_view.show_table(_upgrade_table_cell(), upgrade_table.state)
 	miniboss_defeated.emit()
 
 
