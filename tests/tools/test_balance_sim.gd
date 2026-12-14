@@ -21,6 +21,29 @@ func test_small_report_has_one_row_per_floor_and_repeats_exactly() -> void:
 	assert_eq(BalanceSim.build_report(options, 2), report, "same options, same report")
 
 
+func test_currency_counts_only_enemies_the_knight_killed() -> void:
+	var gave_up := _floor_one_row(1)
+	assert_eq(gave_up["timed_out"], 1)
+	assert_eq(gave_up["currency"], 0, "no kills, no currency")
+
+	var cleared := _floor_one_row(400)
+	assert_eq(cleared["cleared"], 1)
+	assert_gt(cleared["currency"], 0)
+
+	# One turn short of clearing, the last kill is missing but the earlier ones still count.
+	var almost := _floor_one_row(cleared["clear_turns"] - 1)
+	assert_eq(almost["timed_out"], 1)
+	assert_gt(almost["currency"], 0)
+	assert_lt(almost["currency"], cleared["currency"])
+
+
+func test_report_buys_nothing_when_no_currency_was_earned() -> void:
+	var options := BalanceSim.parse_options(["--seeds=1", "--max-turns=1"])
+	var row := BalanceSim.build_report(options, 1).split("\n")[-1].split(" ", false)
+	assert_eq(row[-2], "0.0", "currency")
+	assert_eq(row[-1], "-", "buys")
+
+
 func test_options_have_defaults_and_reject_mistakes() -> void:
 	assert_eq(BalanceSim.parse_options([]), BalanceSim.DEFAULTS)
 	var options := BalanceSim.parse_options(["--seed-start=7", "--upgrades=all"])
@@ -51,6 +74,14 @@ func test_buying_takes_the_first_affordable_picks_and_pays_for_them() -> void:
 	assert_eq(bought, [&"keen_edge", &"keen_edge"] as Array[StringName], "4 + 7")
 	assert_eq(upgrades.level(&"keen_edge"), 2)
 	assert_eq(currency.total, 1)
+
+
+## Totals for seed 1 on floor 1.
+func _floor_one_row(max_turns: int) -> Dictionary:
+	var options := BalanceSim.parse_options(["--max-turns=%d" % max_turns])
+	var totals: Array[Dictionary] = [BalanceSim.empty_totals()]
+	BalanceSim.play_run(1, options, totals)
+	return totals[0]
 
 
 func _describe(enemy: DamageableEntity) -> String:

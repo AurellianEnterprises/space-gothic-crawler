@@ -10,9 +10,10 @@
 - **Affected systems:** Hud (new `TunablesPanel`), input actions, new `scripts/tools/`.
 - **Choices to know about:** every simulated floor starts at full health, even after a death, so each
   row measures its own floor. Currency and bought upgrades do carry over with `--upgrades=all`.
-- **Tests run:** import and script check clean; full GUT suite, 269/269 passed. New tests cover the
+  The currency column is what the bot earned from kills, so deaths and timeouts lower it.
+- **Tests run:** import and script check clean; full GUT suite, 271/271 passed. New tests cover the
   table's completeness, F4 in debug and release, report rows and repeatability, options, purchases,
-  and that a simulated floor spawns the same enemies as the game.
+  currency on unfinished floors, and that a simulated floor spawns the same enemies as the game.
 - **Risks:** the 50-seed report took about 40 seconds on the crew PC, so a slower PC may need fewer
   seeds. The F4 table was only tested headless.
 - **Follow-ups:** none.

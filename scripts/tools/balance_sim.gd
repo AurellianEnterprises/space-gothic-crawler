@@ -71,12 +71,9 @@ static func build_report(
 ) -> String:
 	var totals: Array[Dictionary] = []
 	for i in last_floor:
-		totals.append({
-			"enemies": 0, "cleared": 0, "clear_turns": 0, "half_hearts": 0,
-			"died": 0, "timed_out": 0, "currency": 0,
-		})
+		totals.append(empty_totals())
 	for i in options["seeds"]:
-		_play_run(options["seed-start"] + i, options, totals)
+		play_run(options["seed-start"] + i, options, totals)
 
 	var seeds: int = options["seeds"]
 	var lines := PackedStringArray([
@@ -87,8 +84,9 @@ static func build_report(
 		"The knight is a very simple bot that starts each floor at full health. Use these numbers",
 		"as a rough guide for comparing before and after a change, not as a verdict.",
 		"",
-		"turns: average over cleared floors. gave up: ran out of turns. currency: all enemies on",
-		"the floor. buys: first affordable picks for that currency at the starting prices.",
+		"turns: average over cleared floors. gave up: ran out of turns. currency: average earned",
+		"from kills, also when the knight dies or gives up. buys: first affordable picks for that",
+		"currency at the starting prices.",
 		"",
 		"floor  enemies  turns  hearts lost  deaths  gave up  currency  buys",
 	])
@@ -109,8 +107,16 @@ static func build_report(
 	return "\n".join(lines)
 
 
+## One floor's counters, summed over every seed.
+static func empty_totals() -> Dictionary:
+	return {
+		"enemies": 0, "cleared": 0, "clear_turns": 0, "half_hearts": 0,
+		"died": 0, "timed_out": 0, "currency": 0,
+	}
+
+
 ## Plays one seed through the floors, adding the results to totals.
-static func _play_run(
+static func play_run(
 	run_seed: int, options: Dictionary[String, int], totals: Array[Dictionary]
 ) -> void:
 	var currency := RunCurrency.new()
@@ -122,10 +128,11 @@ static func _play_run(
 		upgrades.apply_purchase(owned)
 
 		var sim := SimulatedFloor.new(run_seed, i + 1, health, upgrades, currency)
+		var currency_before := currency.total
 		var result := sim.play(options["max-turns"])
 		var total := totals[i]
 		total["enemies"] += sim.enemies.size()
-		total["currency"] += sim.currency_on_floor
+		total["currency"] += currency.total - currency_before
 		total["half_hearts"] += health.max_half_hearts - health.half_hearts
 		match result:
 			SimulatedFloor.Result.CLEARED:

@@ -10,8 +10,6 @@ extends RefCounted
 enum Result { CLEARED, DIED, TIMED_OUT }
 
 var enemies: Array[DamageableEntity] = []
-## Kill currency for every enemy on the floor, whether or not the knight kills it.
-var currency_on_floor := 0
 
 var _data: FloorData
 var _player: PlayerState
@@ -85,7 +83,6 @@ func _register(
 	enemy: DamageableEntity, tier: RewardConfig.Tier = RewardConfig.Tier.NORMAL
 ) -> void:
 	enemies.append(enemy)
-	currency_on_floor += RewardConfig.value_for(tier)
 	enemy.call(&"register_with", _turns)
 	_attacks.add_target(enemy)
 	_currency.watch(enemy, tier)

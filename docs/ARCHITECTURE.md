@@ -347,7 +347,7 @@ For tuning by feel. Both only read the numbers, which stay in their config class
   if a config constant isn't listed. `TunablesPanel` shows the list in debug builds with the
   `toggle_tunables` action (F4).
 - `scripts/tools/balance_sim.gd` is a headless command that plays many seeds with a simple bot and
-  reports each floor's enemies, turns, hearts lost, deaths and currency. Its header has the usage.
+  reports each floor's enemies, turns, hearts lost, deaths and earned currency. Its header has the usage.
   `SimulatedFloor` plays one floor with the real spawners, enemies and `TurnManager` but no scene.
   It repeats the spawn order of `Main._spawn_enemies`; a test compares the two on one floor.
 
