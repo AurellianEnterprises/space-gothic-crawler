@@ -17,6 +17,8 @@ texture_filter = 1
 [node name="FloorView" type="TileMapLayer" parent="World"]
 script = ExtResource("2_floor")
 
+[node name="Enemies" type="Node2D" parent="World"]
+
 [node name="Knight" type="Sprite2D" parent="World"]
 script = ExtResource("3_knight")
 
