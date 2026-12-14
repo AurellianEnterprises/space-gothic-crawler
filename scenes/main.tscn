@@ -9,6 +9,7 @@
 [ext_resource type="Script" path="res://scripts/ui/debug_overlay.gd" id="7_debug"]
 [ext_resource type="Script" path="res://scripts/ui/hearts_hud.gd" id="8_hearts"]
 [ext_resource type="Script" path="res://scripts/ui/game_over_screen.gd" id="9_game_over"]
+[ext_resource type="Script" path="res://scripts/world/attack_effects.gd" id="10_effects"]
 
 [node name="Main" type="Node2D"]
 script = ExtResource("1_main")
@@ -27,6 +28,9 @@ script = ExtResource("2_floor")
 script = ExtResource("3_knight")
 
 [node name="Camera" type="Camera2D" parent="World/Knight"]
+
+[node name="AttackEffects" type="Node2D" parent="World"]
+script = ExtResource("10_effects")
 
 [node name="PlayerInput" type="Node" parent="."]
 script = ExtResource("4_input")

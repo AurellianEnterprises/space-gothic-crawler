@@ -1,0 +1,81 @@
+class_name AttackEffects
+extends Node2D
+## Draws brief visual feedback for player melee and ranged attacks. Holds no game state.
+
+const _MELEE_COLOR := Color(1.0, 0.9, 0.6, 0.7)
+const _MELEE_INSET := 2.0
+const _MELEE_FLASH_SECONDS := 0.18
+
+const _RANGED_COLOR := Color(0.68, 0.9, 1.0, 0.95)
+const _RANGED_WIDTH := 3.0
+const _RANGED_FLASH_SECONDS := 0.2
+
+
+## Flashes the cells struck by a melee swing.
+func show_melee(cells: Array[Vector2i]) -> void:
+	if cells.is_empty():
+		return
+	var group := Node2D.new()
+	var half := WorldConfig.TILE_SIZE * 0.5 - _MELEE_INSET
+	var square := PackedVector2Array([
+		Vector2(-half, -half),
+		Vector2(half, -half),
+		Vector2(half, half),
+		Vector2(-half, half),
+	])
+	for cell in cells:
+		var tile := Polygon2D.new()
+		tile.polygon = square
+		tile.color = _MELEE_COLOR
+		tile.position = WorldConfig.cell_center(cell)
+		group.add_child(tile)
+	add_child(group)
+	var tween := group.create_tween()
+	tween.tween_property(group, ^"modulate:a", 0.0, _MELEE_FLASH_SECONDS)
+	tween.tween_callback(group.queue_free)
+
+
+## Draws a brief shot line along a ranged attack's path, including misses into walls.
+func show_ranged(
+	origin_cell: Vector2i,
+	facing: Facing.Dir,
+	path: Array[Vector2i],
+	stop_cell: Vector2i,
+	stop_reason: PlayerAttacks.RangedStop
+) -> void:
+	var line := Line2D.new()
+	line.width = _RANGED_WIDTH
+	line.default_color = _RANGED_COLOR
+	line.begin_cap_mode = Line2D.LINE_CAP_ROUND
+	line.end_cap_mode = Line2D.LINE_CAP_ROUND
+	line.points = PackedVector2Array([
+		WorldConfig.cell_center(origin_cell),
+		_ranged_end_point(origin_cell, facing, path, stop_cell, stop_reason),
+	])
+	add_child(line)
+	var tween := line.create_tween()
+	tween.tween_property(line, ^"modulate:a", 0.0, _RANGED_FLASH_SECONDS)
+	tween.tween_callback(line.queue_free)
+
+
+## Removes all active attack flashes immediately (used on floor change or restart).
+func clear() -> void:
+	for i in range(get_child_count() - 1, -1, -1):
+		get_child(i).free()
+
+
+static func _ranged_end_point(
+	origin_cell: Vector2i,
+	facing: Facing.Dir,
+	path: Array[Vector2i],
+	stop_cell: Vector2i,
+	stop_reason: PlayerAttacks.RangedStop
+) -> Vector2:
+	var half_step := Vector2(Facing.offset(facing)) * (WorldConfig.TILE_SIZE * 0.5)
+	if stop_reason == PlayerAttacks.RangedStop.ENTITY:
+		return WorldConfig.cell_center(stop_cell)
+	if stop_reason == PlayerAttacks.RangedStop.BLOCKING_CELL:
+		return WorldConfig.cell_center(stop_cell) - half_step
+	if not path.is_empty():
+		return WorldConfig.cell_center(path[-1]) + half_step
+	return WorldConfig.cell_center(origin_cell) + half_step

@@ -75,7 +75,7 @@ gameplay. Gameplay code never sees which input was used.
 
 ```
 keyboard -------------------------------+
-TouchGestures (via GestureClassifier) --+--> InputMap action --> PlayerInput --> PlayerMovement / TurnManager
+TouchGestures (via GestureClassifier) --+--> InputMap action --> PlayerInput --> PlayerMovement / PlayerAttacks / TurnManager
 ActionButtons --------------------------+
 ```
 
@@ -87,8 +87,9 @@ ActionButtons --------------------------+
   to the current facing.
 - `TouchGestures` and `PlayerInput` use `_unhandled_input`, so touches on UI never become gestures.
   Buttons can't take keyboard focus, so keys never operate them.
-- `PlayerInput.setup(player, movement, turns)` connects it to the current floor. `pause` isn't a turn;
-  it emits `pause_requested`.
+- `PlayerInput.setup(player, movement, turns, attacks)` connects it to the current floor (`attacks`
+  is optional; when provided, melee and ranged delegate to `PlayerAttacks.try_melee()` and
+  `try_ranged()`). `pause` isn't a turn; it emits `pause_requested`.
 
 ## Floor generation
 
@@ -163,8 +164,9 @@ Main
 |  |- FloorView
 |  |- Elevator
 |  |- Enemies (DemonView children for live demons)
-|  `- Knight
-|     `- Camera
+|  |- Knight
+|  |  `- Camera
+|  `- AttackEffects
 |- PlayerInput
 |- TouchGestures
 `- Hud (CanvasLayer)
@@ -186,11 +188,17 @@ Main
 - `Main.apply_hit_to_player(amount_half_hearts, from_cell)` is the one entry point for enemies hurting
   the knight. `BasicDemon.attacked_player` is connected to it. A hit that costs health flashes the
   knight red, and `HeartsHud` redraws on `health_changed`.
+- **Player combat:** Each floor creates one `PlayerAttacks` bound to the floor's grid, `player`,
+  `turns` and spawned enemies, and hands it to `PlayerInput`. `melee_resolved` and
+  `ranged_resolved` trigger brief placeholder visuals on `AttackEffects` (three-cell arc flash for
+  melee; shot line along the path for ranged, including misses into walls) and `DemonView.flash_hit()`
+  on surviving hit enemies. On `died`, dead demons are removed from `enemies`, `PlayerAttacks`,
+  `TurnManager` and `World/Enemies` before enemy turns run.
 - **Elevator travel:** On floors 1–9 a move onto the elevator unregisters the old demons during
   `player_acted`. At `turn_ended`, Main advances the floor number and calls `_enter_floor()`.
-  This rebuilds the grid, player position and facing, movement bindings and enemies, moves the
-  elevator sprite and updates the HUD number. The seed, health and turn manager last the whole run.
-  On floor 10 the elevator behaves like ordinary floor.
+  This rebuilds the grid, player position and facing, movement and combat bindings, and enemies,
+  clears active attack effects, moves the elevator sprite and updates the HUD number. The seed,
+  health and turn manager last the whole run. On floor 10 the elevator behaves like ordinary floor.
 - **Death:** Main unregisters every demon, which also stops those that haven't acted yet this turn,
   turns off `PlayerInput`'s input handling, and shows `GameOverScreen`, which catches all touches.
 - **Restart:** `Main.restart()` takes a new seed from the system clock and begins a fresh run on floor 1.
@@ -199,6 +207,6 @@ Main
 
 ## Not built yet
 
-Door interaction, healing, wiring combat buttons into the scene, saves, challenge-mode
+Door interaction, healing, saves, challenge-mode
 isolation, skill tree, enemy hearing/telegraphs/additional archetypes, UI state and monetization
 extension points.

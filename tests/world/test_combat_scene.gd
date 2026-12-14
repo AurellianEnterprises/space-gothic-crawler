@@ -1,0 +1,304 @@
+extends GutTest
+## Melee and ranged combat wired into the real main scene, driven via keys and buttons.
+
+const MAIN_SCENE := "res://scenes/main.tscn"
+const SCREEN := Vector2i(1080, 1920)
+
+var viewport: SubViewport
+var main: Node2D
+var effects: AttackEffects
+
+
+func before_each() -> void:
+	viewport = SubViewport.new()
+	viewport.size = SCREEN
+	add_child_autofree(viewport)
+	main = load(MAIN_SCENE).instantiate()
+	viewport.add_child(main)
+	effects = main.get_node("World/AttackEffects")
+	await wait_process_frames(2)
+
+
+func _key(physical_keycode: Key) -> void:
+	for pressed: bool in [true, false]:
+		var event := InputEventKey.new()
+		event.physical_keycode = physical_keycode
+		event.pressed = pressed
+		viewport.push_input(event)
+
+
+func _click_root_button(scene: Node2D, action: StringName) -> void:
+	var button: TextureButton = scene.get_node("Hud/ActionButtons").find_child(action, true, false)
+	var point := get_tree().root.get_final_transform() * button.get_global_rect().get_center()
+	for pressed: bool in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.position = point
+		event.global_position = point
+		event.pressed = pressed
+		Input.parse_input_event(event)
+	Input.flush_buffered_events()
+
+
+func test_melee_key_kills_front_arc_demons_without_letting_them_act() -> void:
+	# Floor 3 spawns 3 basic demons so we can test front-left, front and a non-arc flank together.
+	main.free()
+	main = load(MAIN_SCENE).instantiate()
+	main.floor_index = 3
+	viewport.add_child(main)
+	effects = main.get_node("World/AttackEffects")
+	await wait_process_frames(2)
+
+	var origin: Vector2i = main.player.cell
+	var front_left := Facing.cell_front_left(origin, Facing.Dir.NORTH)
+	var front := Facing.cell_front(origin, Facing.Dir.NORTH)
+	var flank_west := Facing.cell_left(origin, Facing.Dir.NORTH)
+
+	var demon_fl: BasicDemon = main.enemies[0]
+	var demon_f: BasicDemon = main.enemies[1]
+	var demon_w: BasicDemon = main.enemies[2]
+	demon_fl.cell = front_left
+	demon_f.cell = front
+	demon_w.cell = flank_west
+	for demon: BasicDemon in [demon_fl, demon_f, demon_w]:
+		demon.awake = true
+
+	var health_before: int = main.health.half_hearts
+	_key(KEY_J)
+
+	assert_eq(main.turns.get_turn(), 1)
+	assert_false(demon_fl.is_alive())
+	assert_false(demon_f.is_alive())
+	assert_true(demon_w.is_alive(), "flank demon must not be hit by melee")
+	assert_eq(demon_w.hp, CombatConfig.BASIC_DEMON_HP)
+	assert_eq(main.enemies, [demon_w])
+	assert_eq(main.get_node("World/Enemies").get_child_count(), 1)
+	assert_eq(main.turns.get_actors(), [demon_w])
+	assert_eq(main.attacks.get_targets(), [demon_w])
+	# Only the surviving flank demon attacked; the two killed demons did not act.
+	assert_eq(main.health.half_hearts, health_before - CombatConfig.NORMAL_DEMON_DAMAGE_HALF_HEARTS)
+
+	# Melee flash drew all three arc tiles.
+	assert_eq(effects.get_child_count(), 1)
+	var flash: Node2D = effects.get_child(0)
+	assert_eq(flash.get_child_count(), 3)
+	var expected_centers := [
+		WorldConfig.cell_center(front_left),
+		WorldConfig.cell_center(front),
+		WorldConfig.cell_center(Facing.cell_front_right(origin, Facing.Dir.NORTH)),
+	]
+	for i in 3:
+		assert_eq((flash.get_child(i) as Node2D).position, expected_centers[i])
+
+	# Dead demon's cell is immediately walkable.
+	_key(KEY_UP)
+	assert_eq(main.player.cell, front)
+
+	# Front-right is also struck by melee.
+	demon_w.cell = Facing.cell_front_right(main.player.cell, main.player.facing)
+	_key(KEY_J)
+	assert_false(demon_w.is_alive())
+	assert_eq(main.enemies.size(), 0)
+	assert_eq(main.attacks.get_targets().size(), 0)
+
+
+func test_ranged_key_hits_first_demon_flashes_and_kills_in_four_shots() -> void:
+	# Start room connects directly east to room 1 along start_cell.y, so east is always open.
+	_key(KEY_E) # Face east (turn 1).
+	assert_eq(main.player.facing, Facing.Dir.EAST)
+
+	var front_demon: BasicDemon = main.enemies[0]
+	var back_demon: BasicDemon = main.enemies[1]
+	# Keep both demons far enough away that they advance without reaching melee range mid-test.
+	front_demon.cell = main.player.cell + Vector2i(6, 0)
+	back_demon.cell = main.player.cell + Vector2i(8, 0)
+	front_demon.awake = false
+	back_demon.awake = false
+	var front_view: DemonView = main.get_node("World/Enemies").get_child(0)
+	assert_eq(front_view.modulate, Color.WHITE)
+
+	# Shot 1 via K: hits front demon for 1, back demon untouched, front demon flashes.
+	_key(KEY_K)
+	assert_eq(main.turns.get_turn(), 2)
+	assert_eq(front_demon.hp, CombatConfig.BASIC_DEMON_HP - 1)
+	assert_eq(back_demon.hp, CombatConfig.BASIC_DEMON_HP)
+	assert_ne(front_view.modulate, Color.WHITE, "surviving hit demon should flash")
+	assert_eq(effects.get_child_count(), 1)
+	var line: Line2D = effects.get_child(0) as Line2D
+	assert_not_null(line)
+	assert_eq(line.points[0], WorldConfig.cell_center(main.player.cell))
+	assert_eq(line.points[1], WorldConfig.cell_center(main.player.cell + Vector2i(6, 0)))
+
+	await wait_seconds(0.35)
+	assert_eq(front_view.modulate, Color.WHITE, "hit flash fades back")
+	assert_eq(effects.get_child_count(), 0, "shot line frees itself after fading")
+
+	# Shots 2, 3 and 4 via K: 4 shots total kill basic demon.
+	_key(KEY_K)
+	_key(KEY_K)
+	assert_true(front_demon.is_alive())
+	assert_eq(front_demon.hp, 1)
+
+	# Put the 1-HP demon adjacent so we verify killing it prevents it from attacking this turn.
+	front_demon.cell = main.player.cell + Vector2i.RIGHT
+	front_demon.awake = true
+	var health_before: int = main.health.half_hearts
+	_key(KEY_K)
+
+	assert_eq(main.turns.get_turn(), 5)
+	assert_false(front_demon.is_alive())
+	assert_eq(main.health.half_hearts, health_before, "killed demon does not attack")
+	assert_eq(main.enemies, [back_demon])
+	assert_eq(main.attacks.get_targets(), [back_demon])
+	assert_eq(main.get_node("World/Enemies").get_child_count(), 1)
+
+
+func test_on_screen_melee_and_ranged_buttons_damage_and_kill_demons() -> void:
+	# Mount directly in the root viewport so GameActions.fire() routes into Main/PlayerInput.
+	var root_main: Node2D = load(MAIN_SCENE).instantiate()
+	var hud: CanvasLayer = root_main.get_node("Hud")
+	hud.layer = 1000
+	add_child_autofree(root_main)
+	await wait_process_frames(2)
+
+	var melee_target: BasicDemon = root_main.enemies[0]
+	var ranged_target: BasicDemon = root_main.enemies[1]
+	melee_target.cell = Facing.cell_front_right(root_main.player.cell, Facing.Dir.NORTH)
+	ranged_target.cell = root_main.player.cell + Vector2i(5, 0)
+	ranged_target.awake = false
+
+	_click_root_button(root_main, GameActions.MELEE)
+	assert_false(melee_target.is_alive(), "melee button kills basic demon in one hit")
+	assert_eq(root_main.turns.get_turn(), 1)
+
+	root_main.player.facing = Facing.Dir.EAST
+	for shot in range(1, CombatConfig.BASIC_DEMON_HP + 1):
+		_click_root_button(root_main, GameActions.RANGED)
+		assert_eq(root_main.turns.get_turn(), 1 + shot)
+		assert_eq(ranged_target.hp, CombatConfig.BASIC_DEMON_HP - shot)
+	assert_false(ranged_target.is_alive(), "ranged button kills basic demon in four shots")
+	assert_eq(root_main.enemies.size(), 0)
+
+
+func test_ranged_stops_at_wall_and_closed_door() -> void:
+	_key(KEY_E) # Face east (turn 1).
+	var target: BasicDemon = main.enemies[0]
+	var blocker_cell: Vector2i = main.player.cell + Vector2i(2, 0)
+	target.cell = main.player.cell + Vector2i(4, 0)
+	target.awake = false
+	main.enemies[1].awake = false
+
+	# Closed door blocks the shot and stops the visual line at the door edge.
+	main.floor_data.grid.set_cell(blocker_cell, GridMapData.Cell.DOOR_CLOSED)
+	_key(KEY_K)
+	assert_eq(main.turns.get_turn(), 2)
+	assert_eq(target.hp, CombatConfig.BASIC_DEMON_HP)
+	assert_eq(effects.get_child_count(), 1)
+	var door_line: Line2D = effects.get_child(0) as Line2D
+	assert_eq(
+		door_line.points[1],
+		WorldConfig.cell_center(blocker_cell) - Vector2(WorldConfig.TILE_SIZE * 0.5, 0.0)
+	)
+
+	# Wall blocks the shot too.
+	effects.clear()
+	main.floor_data.grid.set_cell(blocker_cell, GridMapData.Cell.WALL)
+	_key(KEY_K)
+	assert_eq(main.turns.get_turn(), 3)
+	assert_eq(target.hp, CombatConfig.BASIC_DEMON_HP)
+	assert_eq(effects.get_child_count(), 1)
+	var wall_line: Line2D = effects.get_child(0) as Line2D
+	assert_eq(
+		wall_line.points[1],
+		WorldConfig.cell_center(blocker_cell) - Vector2(WorldConfig.TILE_SIZE * 0.5, 0.0)
+	)
+
+
+func test_misses_cost_a_turn_show_feedback_and_let_enemies_act() -> void:
+	# Walk north until the wall is directly in front of the knight.
+	for _i in main.floor_data.grid.size.y:
+		_key(KEY_UP)
+	assert_eq(
+		main.floor_data.grid.get_cell(Facing.cell_front(main.player.cell, Facing.Dir.NORTH)),
+		GridMapData.Cell.WALL
+	)
+	var demon: BasicDemon = main.enemies[0]
+	demon.cell = main.player.cell + Vector2i.DOWN
+	demon.awake = true
+	var turn: int = main.turns.get_turn()
+	var hp: int = main.health.half_hearts
+
+	# Melee miss still costs 1 turn, shows 3-tile flash, and lets the awake demon hit.
+	_key(KEY_J)
+	assert_eq(main.turns.get_turn(), turn + 1)
+	assert_eq(main.health.half_hearts, hp - 1)
+	assert_eq(effects.get_child_count(), 1)
+	assert_eq(effects.get_child(0).get_child_count(), 3)
+
+	# Ranged miss directly into an adjacent wall (empty path) still draws a visible shot line.
+	effects.clear()
+	_key(KEY_K)
+	assert_eq(main.turns.get_turn(), turn + 2)
+	assert_eq(main.health.half_hearts, hp - 2)
+	assert_eq(effects.get_child_count(), 1)
+	var line: Line2D = effects.get_child(0) as Line2D
+	assert_not_null(line)
+	assert_gt(line.points[0].distance_to(line.points[1]), 0.0)
+
+	# Utility still costs 1 turn without producing attack effects.
+	effects.clear()
+	_key(KEY_L)
+	assert_eq(main.turns.get_turn(), turn + 3)
+	assert_eq(main.health.half_hearts, hp - 3)
+	assert_eq(effects.get_child_count(), 0)
+
+
+func test_descent_rebuilds_attacks_and_clears_effects() -> void:
+	_key(KEY_K)
+	assert_eq(effects.get_child_count(), 1)
+
+	main.player.cell = main.floor_data.elevator_cell + Vector2i.LEFT
+	_key(KEY_RIGHT)
+	assert_eq(main.floor_index, 2)
+	assert_eq(effects.get_child_count(), 0, "floor transition clears previous attack flashes")
+	assert_eq(main.attacks.get_targets(), main.enemies)
+
+	var floor_two_demon: BasicDemon = main.enemies[0]
+	floor_two_demon.cell = Facing.cell_front(main.player.cell, main.player.facing)
+	_key(KEY_J)
+	assert_false(floor_two_demon.is_alive())
+
+
+func test_same_seed_and_combat_keys_give_the_same_result() -> void:
+	var keys: Array[Key] = [KEY_E, KEY_K, KEY_RIGHT, KEY_J, KEY_K, KEY_DOWN, KEY_J, KEY_SPACE]
+	var first := _run_sequence(keys)
+	var second := _run_sequence(keys)
+	assert_eq(second, first)
+
+
+func _run_sequence(keys: Array[Key]) -> Array:
+	var run_viewport := SubViewport.new()
+	run_viewport.size = SCREEN
+	add_child_autofree(run_viewport)
+	var scene: Node2D = load(MAIN_SCENE).instantiate()
+	scene.run_seed = 42
+	run_viewport.add_child(scene)
+	for key: Key in keys:
+		for pressed: bool in [true, false]:
+			var event := InputEventKey.new()
+			event.physical_keycode = key
+			event.pressed = pressed
+			run_viewport.push_input(event)
+	var enemy_snapshot: Array = []
+	for demon: BasicDemon in scene.enemies:
+		enemy_snapshot.append([demon.cell, demon.hp, demon.awake])
+	var result := [
+		scene.floor_data.to_ascii(),
+		scene.player.cell,
+		scene.player.facing,
+		scene.turns.get_turn(),
+		scene.health.half_hearts,
+		enemy_snapshot,
+	]
+	run_viewport.free()
+	return result

@@ -11,13 +11,20 @@ signal pause_requested
 var _player: PlayerState
 var _movement: PlayerMovement
 var _turns: TurnManager
+var _attacks: PlayerAttacks
 
 
 ## Connects to the current floor. Until this is called, only pause works.
-func setup(player: PlayerState, movement: PlayerMovement, turns: TurnManager) -> void:
+func setup(
+	player: PlayerState,
+	movement: PlayerMovement,
+	turns: TurnManager,
+	attacks: PlayerAttacks = null
+) -> void:
 	_player = player
 	_movement = movement
 	_turns = turns
+	_attacks = attacks
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -43,9 +50,15 @@ func _submit(event: InputEvent) -> bool:
 	elif event.is_action_pressed(GameActions.TURN_RIGHT):
 		_movement.try_turn(Facing.turned_right(_player.facing))
 	elif event.is_action_pressed(GameActions.MELEE):
-		_turns.submit_action(TurnAction.melee())
+		if _attacks != null:
+			_attacks.try_melee()
+		else:
+			_turns.submit_action(TurnAction.melee())
 	elif event.is_action_pressed(GameActions.RANGED):
-		_turns.submit_action(TurnAction.ranged())
+		if _attacks != null:
+			_attacks.try_ranged()
+		else:
+			_turns.submit_action(TurnAction.ranged())
 	elif event.is_action_pressed(GameActions.UTILITY):
 		_turns.submit_action(TurnAction.utility())
 	elif event.is_action_pressed(GameActions.WAIT_INTERACT):
