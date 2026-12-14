@@ -2,9 +2,7 @@ class_name CombatConfig
 extends RefCounted
 ## The one place for starting combat and health balance values (v0, tune later).
 ##
-## Owner-approved starting balance from issue #13. Constants in the "For later
-## issues" section are recorded here so upcoming systems share one config file,
-## and are not yet wired to gameplay logic.
+## Owner-approved starting balance from issue #13.
 
 # --- Player attacks ---
 
@@ -75,6 +73,16 @@ const SWARM_FIRST_FLOOR: int = 2
 const SWARM_BASE_GROUP_COUNT: int = 1
 const SWARM_FLOORS_PER_EXTRA_GROUP: int = 3
 
+# --- Miniboss (the Warden) ---
+
+## 3 melee hits or 12 ranged shots.
+const MINIBOSS_HP := 12
+const MINIBOSS_MOVE_EVERY_N_TURNS := 2
+const MINIBOSS_FIRST_FLOOR := 1
+
+## Damage the player takes from elites and minibosses, in half-heart units.
+const ELITE_OR_MINIBOSS_DAMAGE_HALF_HEARTS: int = 2
+
 # --- Player health ---
 
 ## Player health is stored in half-heart units (1 heart = 2 half-hearts).
@@ -92,11 +100,6 @@ const DIRECTIONAL_DEFENSE_FRONTAL_DAMAGE_HALF_HEARTS: int = 1
 
 ## Sanctify heals 50% of max hearts, rounded up to whole hearts (3 max -> 2).
 const SANCTIFY_HEAL_RATIO: float = 0.5
-
-# --- For later issues (recorded now, not implemented yet) ---
-
-## Damage the player takes from elites and minibosses, in half-heart units.
-const ELITE_OR_MINIBOSS_DAMAGE_HALF_HEARTS: int = 2
 
 
 ## Number of basic demons to spawn on a floor (floors 1..10 -> 2, 2, 3, 3, 4, 4, 5, 5, 6, 6).

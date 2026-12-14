@@ -76,8 +76,9 @@ func test_art_matches_the_tile_size() -> void:
 		assert_eq((load(path) as Texture2D).get_size(), Vector2.ONE * WorldConfig.TILE_SIZE, path)
 
 
-func test_planting_dusts_every_enemy_without_kills_or_currency() -> void:
+func test_planting_dusts_every_normal_enemy_without_kills_or_currency() -> void:
 	var dusted: Array[DamageableEntity] = main.enemies.duplicate()
+	var warden: Miniboss = dusted.pop_back()
 	assert_true(dusted.any(func(enemy: Object) -> bool: return enemy is BasicDemon))
 	assert_true(dusted.any(func(enemy: Object) -> bool: return enemy is SwarmUnit))
 	assert_true(dusted.any(func(enemy: Object) -> bool: return enemy is RangedUnit))
@@ -87,10 +88,10 @@ func test_planting_dusts_every_enemy_without_kills_or_currency() -> void:
 
 	_key(KEY_SPACE)
 
-	assert_eq(main.enemies.size(), 0)
-	assert_eq(main.turns.get_actors().size(), 0)
-	assert_eq(main.attacks.get_targets().size(), 0)
-	assert_eq(main.get_node("World/Enemies").get_child_count(), 0)
+	assert_eq(main.enemies, [warden])
+	assert_eq(main.turns.get_actors(), [warden])
+	assert_eq(main.attacks.get_targets(), [warden])
+	assert_eq(main.get_node("World/Enemies").get_child_count(), 1)
 	var puffs := _dust_puffs()
 	assert_eq(puffs.size(), dusted.size() + 1)
 	assert_eq(puffs.back().position, WorldConfig.cell_center(main.demonstration.cell))
@@ -167,7 +168,7 @@ func test_planting_again_waits_and_does_not_heal_again() -> void:
 
 func test_planting_cancels_a_ranged_warning() -> void:
 	_move_enemies_away()
-	var unit: RangedUnit = main.enemies.back()
+	var unit: RangedUnit = main.enemies[-2] # The Warden is last.
 	unit.cell = altar + Vector2i.UP
 	_place_knight(altar, Facing.Dir.SOUTH)
 	_key(KEY_J) # Swing away from the unit to spend a turn so the unit starts its warning.
@@ -190,8 +191,8 @@ func test_caged_demon_fears_last_kill_then_dusts_without_reward() -> void:
 	for collection in [main.turns.get_actors(), main.attacks.get_targets(), main.enemies]:
 		for member in collection:
 			assert_ne(member, demo)
-	var count: int = main.enemies.size()
-	for enemy in main.enemies.duplicate():
+	var normal: Array = main.enemies.slice(0, -1)
+	for enemy in normal:
 		assert_eq(demo.state, DemonstrationDemon.State.MENACING)
 		enemy.take_damage(99)
 	assert_eq(demo.state, DemonstrationDemon.State.FEARFUL)
@@ -202,7 +203,7 @@ func test_caged_demon_fears_last_kill_then_dusts_without_reward() -> void:
 	assert_false(view.visible)
 	assert_true(main.floor_data.grid.is_walkable(demo.cell))
 	assert_eq(_dust_puffs().size(), 1)
-	assert_eq(main.currency.total, count * RewardConfig.NORMAL_KILL_CURRENCY)
+	assert_eq(main.currency.total, normal.size() *RewardConfig.NORMAL_KILL_CURRENCY)
 	main.restart()
 	assert_ne(main.demonstration, demo)
 	assert_true(view.visible)

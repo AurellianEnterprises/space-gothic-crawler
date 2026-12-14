@@ -155,9 +155,10 @@ func test_toggling_the_overlay_is_not_a_turn() -> void:
 
 func test_floor_spawns_and_draws_basic_demons() -> void:
 	var expected := CombatConfig.basic_demon_count_for_floor(main.floor_index)
-	assert_eq(main.enemies.size(), expected)
+	# The floor's Warden comes after the demons.
+	assert_eq(main.enemies.size(), expected + 1)
 	var enemies_node: Node2D = main.get_node("World/Enemies")
-	assert_eq(enemies_node.get_child_count(), expected)
+	assert_eq(enemies_node.get_child_count(), expected + 1)
 	for i in expected:
 		var demon: BasicDemon = main.enemies[i]
 		var view: DemonView = enemies_node.get_child(i)
@@ -193,17 +194,17 @@ func test_same_seed_and_keys_give_the_same_result() -> void:
 	var keys: Array[Key] = [KEY_RIGHT, KEY_DOWN, KEY_E, KEY_LEFT, KEY_SPACE]
 	for key: Key in keys:
 		_key(key)
-	var first_demons: Array[Vector2i] = []
-	for demon: BasicDemon in main.enemies:
-		first_demons.append(demon.cell)
-	var first := [main.player.cell, main.player.facing, main.turns.get_turn(), first_demons]
+	var first_enemies: Array[Vector2i] = []
+	for enemy: DamageableEntity in main.enemies:
+		first_enemies.append(enemy.cell)
+	var first := [main.player.cell, main.player.facing, main.turns.get_turn(), first_enemies]
 	main.free()
 	main = other
 	viewport.add_child(main)
 	for key: Key in keys:
 		_key(key)
-	var second_demons: Array[Vector2i] = []
-	for demon: BasicDemon in main.enemies:
-		second_demons.append(demon.cell)
+	var second_enemies: Array[Vector2i] = []
+	for enemy: DamageableEntity in main.enemies:
+		second_enemies.append(enemy.cell)
 	assert_eq(main.floor_data.to_ascii(), first_map)
-	assert_eq([main.player.cell, main.player.facing, main.turns.get_turn(), second_demons], first)
+	assert_eq([main.player.cell, main.player.facing, main.turns.get_turn(), second_enemies], first)

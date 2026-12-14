@@ -201,6 +201,13 @@ Pure logic in `scripts/enemies/`, all plain `RefCounted` classes.
   `swarm` stream so demon spawns are never altered. Each group picks a distinct non-start room when
   available and expands breadth-first (N, E, S, W) from a random free cell, avoiding landmarks and
   already-occupied enemy cells and clamping if fewer cells fit.
+- `Miniboss` (the Warden) guards `FloorData.upgrade_table_room`. It wakes on sight and never leaves
+  the room or enters its center cell. Each turn it does one thing, in this order: resolve its slam,
+  warn the three cells of `PlayerAttacks.melee_cells_for` if the knight is in them, turn to face a
+  cardinally adjacent knight, or step along a shortest path. It steps at most once every
+  `CombatConfig.MINIBOSS_MOVE_EVERY_N_TURNS` turns. It is `shove_immune`.
+- `MinibossSpawner` runs last and picks a free cell of that room on a private `miniboss` stream. It
+  returns `NO_CELL` before `MINIBOSS_FIRST_FLOOR` or if the room is full.
 
 ## Enemy telegraphs
 
@@ -217,7 +224,7 @@ Free actions never run enemies.
 
 Death cancels that enemy's warning. Main clears the board on floor entry,
 including restart. `World/TelegraphView` redraws the union of danger cells when
-the board changes. Only the scripted test enemy uses this system so far.
+the board changes. `RangedUnit` and `Miniboss` use this system.
 
 ## Main scene
 
@@ -232,7 +239,7 @@ Main
 |  |- Elevator
 |  |- Altar
 |  |- DemonstrationDemon (DemonstrationDemonView)
-|  |- Enemies (DemonView, SwarmView and RangedView children for live enemies)
+|  |- Enemies (DemonView, SwarmView, RangedView and MinibossView children for live enemies)
 |  |- Knight
 |  |  `- Camera
 |  `- AttackEffects
@@ -248,7 +255,7 @@ Main
 ```
 
 - Views only draw. `FloorView` fills a `TileMapLayer` from a `GridMapData`, `KnightView` shows the
-  player's cell and facing, and the three enemy views show each live enemy's cell and facing
+  player's cell and facing, and the four enemy views show each live enemy's cell and facing
   (dead enemies are removed on `died`). Main redraws on `TurnManager.player_acted` and
   `TurnManager.turn_ended`, so nothing runs per frame.
 - `WorldConfig` is the one place for tile size (24 px), scale (5x, so 9 tiles fit across the portrait
@@ -273,15 +280,17 @@ Main
   unoccupied altar-room corner in a private seeded `tutorial` stream order. Four occupied corners
   leave the room without a cage. The cage sets `GridMapData.movement_blocker` for pathfinding and
   movement. Shots use terrain alone. The demonstration stays outside turn order, targets and rewards.
-  Main updates its posture when the live list changes. Planting hides it, frees its cell and
+  Main updates its posture when the live list changes, ignoring enemies above `NORMAL` tier. Planting hides it, frees its cell and
   adds a puff to AttackEffects. Each floor gets a fresh placement.
 - **Sanctifying:** The altar is the walkable center cell of `FloorData.altar_room`, drawn by
   `AltarView`. Main's interaction handler plants the cross when `Sanctification.can_plant()` allows it
   (knight on the altar, or facing it from the next cell). It marks the floor, heals the knight and
-  removes every enemy in `enemies` without `died`: each is unregistered, unwatched by `RunCurrency`,
+  removes every `NORMAL`-tier enemy without `died` (the Warden stays): each is unregistered, unwatched by `RunCurrency`,
   has its warning cancelled and leaves a `DustEffect` under `AttackEffects`. Only then does it submit
   the free `INTERACT` action, so no enemy acts. `Sanctification` survives the elevator and is
   replaced on restart.
+- **Miniboss state:** Main emits `miniboss_defeated` when the floor's Warden dies and sets
+  `is_miniboss_defeated`, which resets on floor entry. It is also true on a floor without a Warden.
 - **Elevator travel:** On floors 1–9 a move onto the elevator unregisters the old demons during
   `player_acted`. At `turn_ended`, Main advances the floor number and calls `_enter_floor()`.
   This rebuilds the grid, player position and facing, movement and combat bindings, and enemies,

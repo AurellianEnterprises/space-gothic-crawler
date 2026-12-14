@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <!-- North-facing slab that fills its tile: two huge fists in front, plated back behind. -->
+  <path fill="#14151c" d="M1 1h8v5h6V1h8v18h-3v4H4v-4H1z"/>
+  <path fill="#98a24a" d="M2 8h20v10h-3v4H5v-4H2z"/>
+  <path fill="#d9cfc1" d="M2 2h6v5H2zm14 0h6v5h-6z"/>
+  <path fill="#8a8fa0" d="M6 14h12v2H6zm0 4h12v2H6z"/>
+  <path fill="#14151c" d="M4 2h1v3H4zm15 0h1v3h-1zM9 8h6v4H9z"/>
+  <path fill="#d9cfc1" d="M10 9h1v2h-1zm3 0h1v2h-1z"/>
+</svg>
