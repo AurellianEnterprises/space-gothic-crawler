@@ -12,7 +12,7 @@ Godot 4.8, GDScript, Mobile renderer. Portrait 1080x1920 base size, stretch mode
 | Folder | Contents |
 |---|---|
 | `scenes/` | Scenes (empty so far) |
-| `scripts/` | GDScript code: game logic and shared services in `core/`, generation in `gen/`, input in `input/`, UI in `ui/` |
+| `scripts/` | GDScript code: game logic and shared services in `core/`, combat in `combat/`, generation in `gen/`, input in `input/`, UI in `ui/` |
 | `tests/` | GUT tests, mirroring the layout of `scripts/` |
 | `addons/gut/` | GUT 9.7.1 test framework, an unmodified copy of the release |
 | `assets/placeholder/` | Placeholder art |
@@ -101,6 +101,26 @@ reach every room before door interaction is implemented.
 rectangles identify two distinct intermediate rooms. For a debug view, call
 `print(FloorGenerator.generate(42, 1).to_ascii())`. S, E, A and U mark those four locations,
 respectively. A slash marks an open door and a plus marks a closed door.
+
+## Combat
+
+Pure logic in `scripts/combat/`, all plain `RefCounted` classes.
+
+- `CombatConfig` is the single config place for starting v0 balance numbers: `MELEE_DAMAGE = 4`,
+  `RANGED_DAMAGE = 1` (25% of melee), `RANGED_NOISE_LOUDNESS = 8`, `DUMMY_HP = 8`, plus owner-approved
+  placeholder constants for upcoming player half-heart health, enemy damage, sanctify healing, and
+  basic demon HP.
+- `DamageableEntity` is a minimal damageable target (used as a training dummy in v0) holding a grid
+  `cell`, `max_hp`, `hp`, `is_alive()`, `take_damage(amount)`, and `damaged` / `died` signals.
+- `PlayerAttacks` resolves the player's melee and ranged combat slots against registered
+  `DamageableEntity` targets and submits turn-consuming `TurnAction`s to `TurnManager`:
+  - `try_melee()` strikes front-left, front and front-right (never flanks or rear), is silent,
+    and consumes one turn.
+  - `try_ranged()` traces straight along `PlayerState.facing` until the first live entity, a
+    blocking cell (`WALL` or `DOOR_CLOSED`), or the grid edge, deals `RANGED_DAMAGE`, emits
+    `noise_emitted(cell, loudness)` at the player's cell, and consumes one turn.
+  - Damage and combat signals resolve before `TurnManager.submit_action()`, so turn signals and
+    actors see post-attack target state.
 
 ## Not built yet
 
