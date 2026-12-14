@@ -33,16 +33,22 @@ var _table: UpgradeTable
 var _currency: RunCurrency
 var _scroll: ScrollContainer
 var _rows_box: VBoxContainer
+var _tree_scroll: ScrollContainer
+var _tree_view: SkillTreeView
 var _basket_total_label: Label
 var _currency_total_label: Label
+var _toggle_button: TextureButton
 var _confirm_button: TextureButton
 var _close_button: TextureButton
 var _row_widgets: Dictionary[StringName, Dictionary] = {}
+var _showing_tree := false
 
 var _plus_texture: Texture2D
 var _minus_texture: Texture2D
 var _confirm_texture: Texture2D
 var _close_texture: Texture2D
+var _tree_texture: Texture2D
+var _list_texture: Texture2D
 var _currency_texture: Texture2D
 
 
@@ -57,6 +63,8 @@ func _ready() -> void:
 	_minus_texture = load(WorldConfig.BUTTON_MINUS_TEXTURE)
 	_confirm_texture = load(WorldConfig.BUTTON_CONFIRM_TEXTURE)
 	_close_texture = load(WorldConfig.BUTTON_CLOSE_TEXTURE)
+	_tree_texture = load(WorldConfig.BUTTON_TREE_TEXTURE)
+	_list_texture = load(WorldConfig.BUTTON_LIST_TEXTURE)
 	_currency_texture = load(WorldConfig.CURRENCY_ICON_TEXTURE)
 
 	var margin := MarginContainer.new()
@@ -91,6 +99,22 @@ func _ready() -> void:
 	_rows_box.add_theme_constant_override(&"separation", _ROW_SPACING)
 	_scroll.add_child(_rows_box)
 
+	_tree_scroll = ScrollContainer.new()
+	_tree_scroll.name = "TreeScroll"
+	_tree_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_tree_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_tree_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tree_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_tree_scroll.hide()
+	column.add_child(_tree_scroll)
+
+	_tree_view = SkillTreeView.new()
+	_tree_view.name = "SkillTreeView"
+	_tree_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tree_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_tree_view.basket_changed.connect(_refresh)
+	_tree_scroll.add_child(_tree_view)
+
 	var footer := VBoxContainer.new()
 	footer.name = "Footer"
 	footer.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -98,12 +122,24 @@ func _ready() -> void:
 	footer.add_theme_constant_override(&"separation", _SECTION_SPACING)
 	column.add_child(footer)
 
+	var totals_bar := HBoxContainer.new()
+	totals_bar.name = "TotalsBar"
+	totals_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	totals_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	totals_bar.add_theme_constant_override(&"separation", _ROW_ITEM_SPACING)
+	footer.add_child(totals_bar)
+
+	var left_spacer := Control.new()
+	left_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	left_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	totals_bar.add_child(left_spacer)
+
 	var totals := HBoxContainer.new()
 	totals.name = "Totals"
 	totals.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	totals.alignment = BoxContainer.ALIGNMENT_CENTER
 	totals.add_theme_constant_override(&"separation", _ROW_ITEM_SPACING)
-	footer.add_child(totals)
+	totals_bar.add_child(totals)
 
 	var currency_icon := _make_icon(_currency_texture, _ICON_SIZE)
 	currency_icon.name = "CurrencyIcon"
@@ -121,6 +157,15 @@ func _ready() -> void:
 	_currency_total_label.name = "CurrencyTotal"
 	totals.add_child(_currency_total_label)
 
+	var right_spacer := Control.new()
+	right_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	right_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	totals_bar.add_child(right_spacer)
+
+	_toggle_button = _make_touch_button("TreeToggleButton", _tree_texture)
+	_toggle_button.pressed.connect(_on_toggle_view_pressed)
+	totals_bar.add_child(_toggle_button)
+
 	var buttons := HBoxContainer.new()
 	buttons.name = "Buttons"
 	buttons.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -137,10 +182,22 @@ func _ready() -> void:
 	buttons.add_child(_confirm_button)
 
 
+func is_showing_tree() -> bool:
+	return _showing_tree
+
+
+func get_tree_view() -> SkillTreeView:
+	return _tree_view
+
+
 func open(table: UpgradeTable, currency: RunCurrency) -> void:
 	_table = table
 	_currency = currency
+	_showing_tree = false
 	_scroll.scroll_vertical = 0
+	_tree_scroll.scroll_vertical = 0
+	_tree_view.show_table(_table, false)
+	_apply_view_mode()
 	_refresh()
 	show()
 
@@ -268,6 +325,19 @@ func _refresh() -> void:
 		&"font_color", _NUMBER_COLOR if affordable else _UNAFFORDABLE_COLOR
 	)
 	_set_button_enabled(_confirm_button, _table.can_confirm(available))
+	_tree_view.refresh()
+
+
+func _apply_view_mode() -> void:
+	_scroll.visible = not _showing_tree
+	_tree_scroll.visible = _showing_tree
+	_toggle_button.texture_normal = _list_texture if _showing_tree else _tree_texture
+
+
+func _on_toggle_view_pressed() -> void:
+	_showing_tree = not _showing_tree
+	_apply_view_mode()
+	_refresh()
 
 
 func _on_plus_pressed(id: StringName) -> void:
@@ -283,6 +353,7 @@ func _on_minus_pressed(id: StringName) -> void:
 func _on_close_pressed() -> void:
 	if _table != null:
 		_table.cancel()
+		_tree_view.refresh()
 	hide()
 	closed.emit()
 
@@ -291,6 +362,7 @@ func _on_confirm_pressed() -> void:
 	if _table == null or _currency == null:
 		return
 	if _table.confirm(_currency):
+		_tree_view.refresh()
 		hide()
 		closed.emit()
 	else:

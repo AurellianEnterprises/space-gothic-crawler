@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <!-- Tree view button: Wall fill, Brass border, 3-branch tree symbol. -->
+  <path fill="#14151c" d="M0 0h24v24H0z"/>
+  <path fill="#b9a06a" d="M1 1h22v22H1z"/>
+  <path fill="#1d1f29" d="M2 2h20v20H2z"/>
+  <path fill="#88cfff" d="M5 5h4v4H5zm5 0h4v4h-4zm5 0h4v4h-4z"/>
+  <path fill="#b9a06a" d="M6 9h2v6H6zm5 0h2v6h-2zm5 0h2v6h-2z"/>
+  <path fill="#c9ccd6" d="M5 15h4v4H5zm5 0h4v4h-4zm5 0h4v4h-4z"/>
+</svg>

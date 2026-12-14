@@ -39,6 +39,8 @@ const BUTTON_PLUS_TEXTURE := "res://assets/placeholder/button_plus_placeholder.s
 const BUTTON_MINUS_TEXTURE := "res://assets/placeholder/button_minus_placeholder.svg"
 const BUTTON_CONFIRM_TEXTURE := "res://assets/placeholder/button_confirm_placeholder.svg"
 const BUTTON_CLOSE_TEXTURE := "res://assets/placeholder/button_close_placeholder.svg"
+const BUTTON_TREE_TEXTURE := "res://assets/placeholder/button_tree_placeholder.svg"
+const BUTTON_LIST_TEXTURE := "res://assets/placeholder/button_list_placeholder.svg"
 
 
 ## Center of a grid cell in art pixels, relative to the floor's top-left corner.

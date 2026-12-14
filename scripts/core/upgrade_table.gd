@@ -30,6 +30,18 @@ func pending_count(id: StringName) -> int:
 	return _basket.count(id)
 
 
+func owned_levels() -> Dictionary[StringName, int]:
+	return _upgrades.owned_levels()
+
+
+func basket() -> Array[StringName]:
+	return _basket.duplicate()
+
+
+func cost_of_next(id: StringName) -> int:
+	return _upgrades.cost_of_next(id, _basket.count(id))
+
+
 ## Snapshot for the UI, without exposing UpgradeConfig directly: every pick that can be added
 ## now, plus those already in the basket. Changing the basket can add or remove rows.
 func rows() -> Array[Dictionary]:
