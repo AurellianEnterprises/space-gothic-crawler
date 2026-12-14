@@ -317,9 +317,14 @@ Main
   first, then opening an `OPEN` table as a free `INTERACT` action (standing on or facing it).
   Opening disables `PlayerInput` and shows `UpgradeScreen`, a full-rect modal `ColorRect` that
   blocks touches behind it, lists rows from `UpgradeTable.rows()` with `+`/`-` touch buttons in a
-  scrolling area above a fixed footer,
-  confirms purchases (updating `HeartsHud` and `CurrencyCounter` through existing signals and
-  marking the table `USED`), or cancels on Close and re-enables input.
+  scrolling area above a fixed footer (default view), and toggles to `SkillTreeView` via the
+  footer's tree/list button without losing the basket. `SkillTreeView` (`scripts/ui/skill_tree_view.gd`)
+  is a reusable `MarginContainer` that lays out implemented picks across the three branches using
+  each pick's `tree_position`, draws prerequisite edges, and distinguishes owned, reachable and
+  locked states; in interactive table mode tapping a reachable pick toggles it in the shared
+  basket, and in read-only mode (`show_owned`/`show_upgrades`) it renders state with no table or
+  purchasing. `UpgradeScreen` confirms purchases (updating `HeartsHud`, `CurrencyCounter` and
+  `SkillTreeView`, and marking the table `USED`), or cancels on Close and re-enables input.
 - **Elevator travel:** On floors 1–9 a move onto the elevator unregisters the old demons during
   `player_acted`. At `turn_ended`, Main advances the floor number and calls `_enter_floor()`.
   This rebuilds the grid, player position and facing, movement and combat bindings, and enemies,
