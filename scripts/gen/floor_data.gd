@@ -1,0 +1,35 @@
+class_name FloorData
+extends RefCounted
+## Room rectangles contain floor cells only. Doors sit just outside them.
+
+var grid: GridMapData
+var rooms: Array[Rect2i] = []
+var start_cell: Vector2i
+var elevator_cell: Vector2i
+var altar_room: Rect2i
+var upgrade_table_room: Rect2i
+
+
+## Print with print(FloorGenerator.generate(42, 1).to_ascii()).
+func to_ascii() -> String:
+	var markers := {
+		start_cell: "S",
+		elevator_cell: "E",
+		altar_room.get_center(): "A",
+		upgrade_table_room.get_center(): "U",
+	}
+	var lines := PackedStringArray()
+	for y in grid.size.y:
+		var line := ""
+		for x in grid.size.x:
+			var cell := Vector2i(x, y)
+			if markers.has(cell):
+				line += markers[cell]
+			else:
+				match grid.get_cell(cell):
+					GridMapData.Cell.WALL: line += "#"
+					GridMapData.Cell.FLOOR: line += "."
+					GridMapData.Cell.DOOR_OPEN: line += "/"
+					GridMapData.Cell.DOOR_CLOSED: line += "+"
+		lines.append(line)
+	return "\n".join(lines)
