@@ -7,6 +7,17 @@ How the code is put together today. The approved design is in `docs/design/GAME_
 Godot 4.8, GDScript, Mobile renderer. Portrait 1080x1920 base size, stretch mode
 `canvas_items`, aspect `expand`.
 
+### Web build
+
+`.github/workflows/web-build.yml` exports the `Web` preset from `export_presets.cfg` on every push to
+`main` and publishes it to https://aurellianenterprises.github.io/space-gothic-crawler/.
+
+- The web build uses the Compatibility renderer and no threads. GitHub Pages can't send the
+  COOP/COEP headers that threaded builds need.
+- On the web the stretch aspect is `keep_width`: wide windows get black bars beside the portrait view.
+- To export locally, install the matching export templates, create `build/web/`, and run
+  `godot_console --headless --path . --export-release Web build/web/index.html`.
+
 ## Folders
 
 | Folder | Contents |

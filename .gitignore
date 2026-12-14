@@ -3,3 +3,7 @@
 
 # Local check output
 import.log
+
+# Exported builds. The .gdignore stays, so Godot never imports its own output.
+build/*
+!build/.gdignore

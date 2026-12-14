@@ -1,0 +1,65 @@
+name: web-build
+
+# Publishes the latest main as a browser build on GitHub Pages. Not a required check.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Only the newest deploy matters, so a newer push cancels an older run.
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+env:
+  # Keep in step with GODOT_VERSION in ci.yml.
+  GODOT_VERSION: '4.8'
+
+jobs:
+  web-build:
+    name: web-build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Godot ${{ env.GODOT_VERSION }} and its web export templates
+        run: |
+          V="$GODOT_VERSION"
+          BASE="https://github.com/godotengine/godot/releases/download/${V}-stable"
+          TEMPLATES="$HOME/.local/share/godot/export_templates/${V}.stable"
+          cd "$RUNNER_TEMP"
+          curl -fsSL -o godot.zip "${BASE}/Godot_v${V}-stable_linux.x86_64.zip"
+          unzip -q godot.zip
+          sudo mv "Godot_v${V}-stable_linux.x86_64" /usr/local/bin/godot
+          curl -fsSL -o templates.tpz "${BASE}/Godot_v${V}-stable_export_templates.tpz"
+          mkdir -p "$TEMPLATES"
+          unzip -q -j templates.tpz 'templates/version.txt' 'templates/web_nothreads_*.zip' -d "$TEMPLATES"
+          rm godot.zip templates.tpz
+          godot --version
+
+      - name: Import project
+        run: godot --headless --path . --import
+
+      - name: Export the web build
+        run: |
+          mkdir -p build/web
+          godot --headless --path . --export-release "Web" build/web/index.html
+          # Don't publish a partial build if Godot reported success without writing everything.
+          for f in index.html index.js index.wasm index.pck; do
+            test -s "build/web/$f" || { echo "::error::Missing build/web/$f"; exit 1; }
+          done
+
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: build/web
+      - id: deploy
+        uses: actions/deploy-pages@v5
