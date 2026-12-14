@@ -11,8 +11,8 @@ Godot 4.8, GDScript, Mobile renderer. Portrait 1080x1920 base size, stretch mode
 
 | Folder | Contents |
 |---|---|
-| `scenes/` | Scenes (empty so far) |
-| `scripts/` | GDScript code: game logic and shared services in `core/`, combat in `combat/`, generation in `gen/`, input in `input/`, UI in `ui/` |
+| `scenes/` | Scenes; `main.tscn` is the main scene |
+| `scripts/` | GDScript code: game logic and shared services in `core/`, combat in `combat/`, generation in `gen/`, input in `input/`, UI in `ui/`, the main scene and drawing the dungeon in `world/` |
 | `tests/` | GUT tests, mirroring the layout of `scripts/` |
 | `addons/gut/` | GUT 9.7.1 test framework, an unmodified copy of the release |
 | `assets/placeholder/` | Placeholder art |
@@ -121,6 +121,33 @@ Pure logic in `scripts/combat/`, all plain `RefCounted` classes.
     `noise_emitted(cell, loudness)` at the player's cell, and consumes one turn.
   - Damage and combat signals resolve before `TurnManager.submit_action()`, so turn signals and
     actors see post-attack target state.
+
+## Main scene
+
+`scenes/main.tscn` is where the systems above meet. `scripts/world/main.gd` starts the run, generates
+one floor, creates `PlayerState` and `TurnManager`, and connects `PlayerInput` and `TouchGestures`.
+
+```
+Main
+|- World (scaled by WorldConfig.PIXEL_SCALE, nearest-neighbor filtering)
+|  |- FloorView
+|  `- Knight
+|     `- Camera
+|- PlayerInput
+|- TouchGestures
+`- Hud (CanvasLayer)
+   |- ActionButtons
+   `- DebugOverlay
+```
+
+- Views only draw. `FloorView` fills a `TileMapLayer` from a `GridMapData`, and `KnightView` shows the
+  player's cell and facing. Main redraws the knight and overlay on `TurnManager.player_acted`, so
+  nothing runs per frame.
+- `WorldConfig` is the one place for tile size (24 px), scale (5x, so 9 tiles fit across the portrait
+  width) and the art paths. The tile sheet has one tile per `GridMapData.Cell`, in enum order.
+- `DebugOverlay` shows seed, turn and facing. The `toggle_debug` action (F3) shows or hides it. It
+  starts hidden in release builds.
+- `run_seed` and `floor_index` are exported on Main until there is a way to start a run.
 
 ## Not built yet
 

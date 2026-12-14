@@ -1,0 +1,167 @@
+extends GutTest
+## Runs the real main scene in a portrait viewport and drives it with key events.
+
+const MAIN_SCENE := "res://scenes/main.tscn"
+const SCREEN := Vector2i(1080, 1920)
+const MOVE_KEYS: Dictionary[Facing.Dir, Key] = {
+	Facing.Dir.NORTH: KEY_UP,
+	Facing.Dir.EAST: KEY_RIGHT,
+	Facing.Dir.SOUTH: KEY_DOWN,
+	Facing.Dir.WEST: KEY_LEFT,
+}
+
+var viewport: SubViewport
+var main: Node2D
+var knight: KnightView
+var overlay: DebugOverlay
+
+
+func before_each() -> void:
+	viewport = SubViewport.new()
+	viewport.size = SCREEN
+	add_child_autofree(viewport)
+	main = load(MAIN_SCENE).instantiate()
+	viewport.add_child(main)
+	knight = main.get_node("World/Knight")
+	overlay = main.get_node("Hud/DebugOverlay")
+	await wait_process_frames(2)
+
+
+func _key(physical_keycode: Key) -> void:
+	for pressed: bool in [true, false]:
+		var event := InputEventKey.new()
+		event.physical_keycode = physical_keycode
+		event.pressed = pressed
+		viewport.push_input(event)
+
+
+func _assert_knight_matches_player() -> void:
+	assert_eq(knight.position, WorldConfig.cell_center(main.player.cell))
+	var points_to := Vector2.UP.rotated(knight.rotation)
+	assert_almost_eq(points_to, Vector2(Facing.offset(main.player.facing)), Vector2.ONE * 0.001)
+
+
+func _overlay_text() -> String:
+	return (overlay.find_child("Label", true, false) as Label).text
+
+
+func test_is_the_main_scene() -> void:
+	# The editor may store the path as a uid:// reference.
+	var path: String = ProjectSettings.get_setting("application/run/main_scene")
+	assert_eq(ResourceUID.ensure_path(path), MAIN_SCENE)
+
+
+func test_art_matches_the_configured_tile_size() -> void:
+	var tile := Vector2.ONE * WorldConfig.TILE_SIZE
+	assert_eq(knight.texture.get_size(), tile)
+	var tiles: Texture2D = load(WorldConfig.TILES_TEXTURE)
+	assert_eq(tiles.get_size(), tile * Vector2(GridMapData.Cell.size(), 1))
+
+
+func test_every_cell_is_drawn_with_the_tile_of_its_type() -> void:
+	var view: FloorView = main.get_node("World/FloorView")
+	var grid: GridMapData = main.floor_data.grid
+	assert_eq(view.get_used_rect(), Rect2i(Vector2i.ZERO, grid.size))
+	var wrong: Array[Vector2i] = []
+	for cell: Vector2i in view.get_used_cells():
+		if view.get_cell_atlas_coords(cell) != Vector2i(grid.get_cell(cell), 0):
+			wrong.append(cell)
+	assert_eq(wrong, [] as Array[Vector2i])
+
+
+func test_showing_another_grid_replaces_the_old_one() -> void:
+	var view: FloorView = main.get_node("World/FloorView")
+	view.show_grid(GridMapData.new(Vector2i(2, 3), GridMapData.Cell.DOOR_CLOSED))
+	assert_eq(view.get_used_cells().size(), 6)
+	assert_eq(view.get_cell_atlas_coords(Vector2i(1, 2)), Vector2i(GridMapData.Cell.DOOR_CLOSED, 0))
+
+
+func test_knight_starts_on_the_start_cell() -> void:
+	assert_eq(main.player.cell, main.floor_data.start_cell)
+	assert_eq(main.turns.get_turn(), 0)
+	_assert_knight_matches_player()
+
+
+func test_moving_in_every_direction_takes_one_turn_and_moves_the_knight() -> void:
+	# Rooms are at least 3x3, so the start cell always has room on every side.
+	var turn := 0
+	for dir: Facing.Dir in MOVE_KEYS:
+		var before: Vector2i = main.player.cell
+		_key(MOVE_KEYS[dir])
+		turn += 1
+		assert_eq(main.player.cell, Facing.cell_front(before, dir))
+		assert_eq(main.turns.get_turn(), turn)
+		_assert_knight_matches_player()
+		_key(MOVE_KEYS[Facing.opposite(dir)])
+		turn += 1
+		assert_eq(main.player.cell, before)
+
+
+func test_turning_rotates_the_knight_in_place() -> void:
+	for turn in range(1, 5):
+		_key(KEY_E)
+		assert_eq(main.player.cell, main.floor_data.start_cell)
+		assert_eq(main.turns.get_turn(), turn)
+		_assert_knight_matches_player()
+
+
+func test_walls_stop_the_knight() -> void:
+	# The start room is the top-left one, so north always ends at a wall.
+	for step in main.floor_data.grid.size.y:
+		_key(KEY_UP)
+	var turn: int = main.turns.get_turn()
+	assert_false(main.floor_data.grid.is_walkable(Facing.cell_front(main.player.cell, Facing.Dir.NORTH)))
+	_key(KEY_UP)
+	assert_eq(main.turns.get_turn(), turn)
+	_assert_knight_matches_player()
+
+
+func test_camera_keeps_the_knight_centered() -> void:
+	for key: Key in [KEY_RIGHT, KEY_DOWN]:
+		_key(key)
+		await wait_process_frames(2)
+		var on_screen := knight.get_global_transform_with_canvas().origin
+		assert_almost_eq(on_screen, Vector2(SCREEN) / 2.0, Vector2.ONE * 0.01)
+
+
+func test_nine_crisp_tiles_fit_across_the_screen() -> void:
+	var view: FloorView = main.get_node("World/FloorView")
+	var tile_on_screen := view.get_global_transform_with_canvas().get_scale() * WorldConfig.TILE_SIZE
+	assert_almost_eq(tile_on_screen, Vector2(120, 120), Vector2.ONE * 0.001)
+	assert_eq(floori(SCREEN.x / tile_on_screen.x), 9)
+	assert_eq(main.get_node("World").texture_filter, CanvasItem.TEXTURE_FILTER_NEAREST)
+
+
+func test_taps_are_measured_from_the_knight() -> void:
+	assert_eq(main.get_node("TouchGestures").player_node, knight)
+
+
+func test_overlay_shows_seed_turn_and_facing() -> void:
+	assert_eq(_overlay_text(), "seed %d\nturn 0\nfacing NORTH" % main.run_seed)
+	_key(KEY_E)
+	assert_eq(_overlay_text(), "seed %d\nturn 1\nfacing EAST" % main.run_seed)
+
+
+func test_toggling_the_overlay_is_not_a_turn() -> void:
+	var was_visible := overlay.visible
+	_key(KEY_F3)
+	assert_eq(overlay.visible, not was_visible)
+	_key(KEY_F3)
+	assert_eq(overlay.visible, was_visible)
+	assert_eq(main.turns.get_turn(), 0)
+
+
+func test_same_seed_and_keys_give_the_same_result() -> void:
+	var other: Node2D = load(MAIN_SCENE).instantiate()
+	var first_map: String = main.floor_data.to_ascii()
+	var keys: Array[Key] = [KEY_RIGHT, KEY_DOWN, KEY_E, KEY_LEFT, KEY_SPACE]
+	for key: Key in keys:
+		_key(key)
+	var first := [main.player.cell, main.player.facing, main.turns.get_turn()]
+	main.free()
+	main = other
+	viewport.add_child(main)
+	for key: Key in keys:
+		_key(key)
+	assert_eq(main.floor_data.to_ascii(), first_map)
+	assert_eq([main.player.cell, main.player.facing, main.turns.get_turn()], first)

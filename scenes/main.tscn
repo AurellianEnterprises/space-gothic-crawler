@@ -1,0 +1,37 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/world/main.gd" id="1_main"]
+[ext_resource type="Script" path="res://scripts/world/floor_view.gd" id="2_floor"]
+[ext_resource type="Script" path="res://scripts/world/knight_view.gd" id="3_knight"]
+[ext_resource type="Script" path="res://scripts/input/player_input.gd" id="4_input"]
+[ext_resource type="Script" path="res://scripts/input/touch_gestures.gd" id="5_touch"]
+[ext_resource type="Script" path="res://scripts/ui/action_buttons.gd" id="6_buttons"]
+[ext_resource type="Script" path="res://scripts/ui/debug_overlay.gd" id="7_debug"]
+
+[node name="Main" type="Node2D"]
+script = ExtResource("1_main")
+
+[node name="World" type="Node2D" parent="."]
+texture_filter = 1
+
+[node name="FloorView" type="TileMapLayer" parent="World"]
+script = ExtResource("2_floor")
+
+[node name="Knight" type="Sprite2D" parent="World"]
+script = ExtResource("3_knight")
+
+[node name="Camera" type="Camera2D" parent="World/Knight"]
+
+[node name="PlayerInput" type="Node" parent="."]
+script = ExtResource("4_input")
+
+[node name="TouchGestures" type="Node" parent="."]
+script = ExtResource("5_touch")
+
+[node name="Hud" type="CanvasLayer" parent="."]
+
+[node name="ActionButtons" type="MarginContainer" parent="Hud"]
+script = ExtResource("6_buttons")
+
+[node name="DebugOverlay" type="MarginContainer" parent="Hud"]
+script = ExtResource("7_debug")
