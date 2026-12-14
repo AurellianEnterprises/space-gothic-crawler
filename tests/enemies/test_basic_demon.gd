@@ -223,6 +223,50 @@ func test_demon_never_enters_wall_closed_door_player_or_other_demon() -> void:
 	assert_eq(rear.cell, Vector2i(3, 1))
 
 
+func _setup_blocked_ring() -> void:
+	grid = GridMapData.new(Vector2i(9, 7), GridMapData.Cell.WALL)
+	for x in range(1, 8):
+		for y in range(1, 6):
+			if x in [1, 7] or y in [1, 5]:
+				grid.set_cell(Vector2i(x, y), GridMapData.Cell.FLOOR)
+	player = PlayerState.new(Vector2i(1, 1))
+	_make_demon(Vector2i(2, 1), true)
+
+
+func test_rear_demon_closes_gap_before_waiting_on_ring() -> void:
+	_setup_blocked_ring()
+	var rear := _make_demon(Vector2i(5, 1), true)
+	for x in [4, 3, 3]:
+		turns.submit_action(TurnAction.wait())
+		assert_eq(rear.cell, Vector2i(x, 1))
+
+
+func test_rear_demon_waits_instead_of_circling_the_ring() -> void:
+	_setup_blocked_ring()
+	var rear := _make_demon(Vector2i(3, 1), true)
+	watch_signals(rear)
+	for _turn in 6:
+		turns.submit_action(TurnAction.wait())
+		assert_eq(rear.cell, Vector2i(3, 1))
+	assert_signal_not_emitted(rear, "moved")
+
+
+func test_room_detour_allows_two_extra_cells_but_rejects_four() -> void:
+	_make_demon(Vector2i(5, 4), true)
+	var rear := _make_demon(Vector2i(6, 4), true)
+	for y in [3, 5]:
+		grid.set_cell(Vector2i(5, y), GridMapData.Cell.WALL)
+	# Six steps around the blocker versus two through it.
+	turns.submit_action(TurnAction.wait())
+	assert_eq(rear.cell, Vector2i(6, 4))
+
+	# Opening the north route reduces the path to four steps.
+	grid.set_cell(Vector2i(5, 3), GridMapData.Cell.FLOOR)
+	for _turn in 3:
+		turns.submit_action(TurnAction.wait())
+	assert_eq(rear.cell, Vector2i(4, 3))
+
+
 func test_knight_cannot_walk_onto_live_demon_but_can_after_it_dies() -> void:
 	var demon := _make_demon(Vector2i(5, 4), false)
 	watch_signals(turns)
