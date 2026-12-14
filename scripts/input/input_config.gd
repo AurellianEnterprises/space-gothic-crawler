@@ -1,0 +1,39 @@
+class_name InputConfig
+extends RefCounted
+## The one place for touch tuning: swipe and tap rules, and the on-screen buttons.
+##
+## All distances are viewport units. The base viewport is 1080 units wide, so on a
+## phone in portrait 100 units are a bit more than 9% of the screen width.
+
+## A finger that travels at least this far is a swipe.
+const SWIPE_MIN_DISTANCE := 80.0
+
+## A finger that travels at most this far is a tap. Anything between a tap and a
+## swipe is ambiguous and ignored, because a wrong guess would cost a turn.
+const TAP_MAX_DISTANCE := 40.0
+
+## Taps this close to the player's center have no clear side and are ignored.
+const TAP_DEAD_ZONE := 48.0
+
+## On-screen buttons, left to right: InputMap action and icon.
+const BUTTONS: Array[Dictionary] = [
+	{"action": GameActions.MELEE, "icon": "res://assets/placeholder/button_melee_placeholder.svg"},
+	{"action": GameActions.RANGED, "icon": "res://assets/placeholder/button_ranged_placeholder.svg"},
+	{"action": GameActions.UTILITY, "icon": "res://assets/placeholder/button_utility_placeholder.svg"},
+	{
+		"action": GameActions.WAIT_INTERACT,
+		"icon": "res://assets/placeholder/button_wait_interact_placeholder.svg",
+	},
+]
+
+## Square button side. Four buttons plus gaps must fit in 1080 units.
+const BUTTON_SIZE := 220
+
+## Gap between neighboring buttons.
+const BUTTON_SPACING := 32
+
+## Space below the buttons; keeps them clear of the phone's home indicator.
+const BUTTON_BOTTOM_MARGIN := 120
+
+## Tint while a button is held down.
+const BUTTON_PRESSED_TINT := Color(0.6, 0.6, 0.6)

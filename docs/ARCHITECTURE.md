@@ -12,10 +12,10 @@ Godot 4.8, GDScript, Mobile renderer. Portrait 1080x1920 base size, stretch mode
 | Folder | Contents |
 |---|---|
 | `scenes/` | Scenes (empty so far) |
-| `scripts/` | GDScript code; shared services are in `scripts/core/` |
+| `scripts/` | GDScript code: game logic and shared services in `core/`, input in `input/`, UI in `ui/` |
 | `tests/` | GUT tests, mirroring the layout of `scripts/` |
 | `addons/gut/` | GUT 9.7.1 test framework, an unmodified copy of the release |
-| `assets/placeholder/` | Placeholder art (empty so far) |
+| `assets/placeholder/` | Placeholder art |
 | `docs/changelog/` | One entry per PR |
 
 ## Deterministic RNG
@@ -63,7 +63,29 @@ Pure logic in `scripts/core/`, all plain `RefCounted` classes.
 - `PlayerState` changes before the action is submitted, so every turn signal and actor sees the
   player's new cell and facing.
 
+## Input
+
+Keys, gestures and on-screen buttons all fire InputMap actions, and one node turns those into
+gameplay. Gameplay code never sees which input was used.
+
+```
+keyboard -------------------------------+
+TouchGestures (via GestureClassifier) --+--> InputMap action --> PlayerInput --> PlayerMovement / TurnManager
+ActionButtons --------------------------+
+```
+
+- `GameActions` names the InputMap actions, which are defined in `project.godot`. `fire()` triggers
+  one from code.
+- `InputConfig` is the one place for swipe and tap thresholds and the button layout, sizes and icons.
+- A swipe fires `move_*`. A tap fires `face_*`, an absolute turn toward the tapped side of
+  `TouchGestures.player_node` (the screen center if unset). `turn_left` and `turn_right` are relative
+  to the current facing.
+- `TouchGestures` and `PlayerInput` use `_unhandled_input`, so touches on UI never become gestures.
+  Buttons can't take keyboard focus, so keys never operate them.
+- `PlayerInput.setup(player, movement, turns)` connects it to the current floor. `pause` isn't a turn;
+  it emits `pause_requested`.
+
 ## Not built yet
 
 Door interaction, dungeon generation, saves, challenge-mode isolation, skill tree, enemy AI,
-UI state, input abstraction and monetization extension points.
+UI state and monetization extension points.
