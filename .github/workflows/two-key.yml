@@ -26,6 +26,15 @@ jobs:
         with:
           script: |
             const FAMILIES = ['claude', 'codex', 'gemini'];
+            // The repo is public: only comments from these accounts can affect two-key.
+            const TRUSTED_COMMENTERS = ['AurellianEnterprises'];
+            const isTrusted = c => TRUSTED_COMMENTERS.includes(c.user?.login);
+
+            if (context.eventName === 'issue_comment' && !isTrusted(context.payload.comment)) {
+              core.info('Ignoring comment event: author is not a trusted commenter.');
+              return;
+            }
+
             const { owner, repo } = context.repo;
             const number = context.payload.pull_request
               ? context.payload.pull_request.number
@@ -62,11 +71,12 @@ jobs:
             const last = commits[commits.length - 1];
             const headTime = new Date(last.commit.committer.date);
 
-            // Latest verdict per family, counting only comments after the latest commit.
+            // Latest verdict per family, counting only trusted comments after the latest commit.
             const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number: number });
             const verdicts = {};
             const re = /^REVIEW:\s*(APPROVE|CHANGES)\s+by\s+(claude|codex|gemini)\s*$/im;
             for (const c of comments) {
+              if (!isTrusted(c)) continue;
               if (new Date(c.created_at) <= headTime) continue;
               const m = (c.body || '').match(re);
               if (!m) continue;
