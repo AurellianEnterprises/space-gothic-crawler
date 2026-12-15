@@ -303,7 +303,7 @@ Main
 |  |- DemonstrationDemon (DemonstrationDemonView)
 |  |- Enemies (DemonView, SwarmView, RangedView, MinibossView and BossView children for live enemies)
 |  |- Knight
-|  |  `- Camera
+|  |  `- Camera (ScreenShake)
 |  |- AttackEffects
 |  `- NoiseEffects
 |- PlayerInput
@@ -351,6 +351,17 @@ Main
   ranged warnings use `apply_hit_to_player`. A hit that costs health flashes the knight red, and
   `HeartsHud` redraws on `health_changed`. `CurrencyCounter` shows the placeholder icon plus the run
   total and updates only when `RunCurrency.total_changed` fires.
+- **Hit feedback.** `FeedbackConfig` (`scripts/core/feedback_config.gd`) holds the shake strengths,
+  durations, pulse lengths and the `reduce_motion` / `haptics_enabled` defaults (shake and vibration
+  both on). A hit that costs health also calls `Main.haptics.pulse(ms)` (`Haptics`,
+  `scripts/core/haptics.gd`, a wrapper around `Input.vibrate_handheld` with an `enabled` flag that is
+  a no-op on desktop) and shakes `World/Knight/Camera` (`ScreenShake`, `scripts/world/screen_shake.gd`).
+  A hit of a whole heart or more uses the stronger shake and longer pulse. A killing hit vibrates but
+  doesn't shake over the game-over screen. The Warden's or the final boss's death gives one strong
+  shake. `ScreenShake` offsets the camera with a fixed two-sine wobble that decays to zero. It runs
+  `_process` only while a shake is active and always ends at the exact offset it started from. It
+  never uses the gameplay RNG, so shake and vibration can't change a seeded run.
+  `ScreenShake.reduce_motion` turns shaking off.
 - **Utility:** Each floor equips Shove or the purchased Dash. Buying Dash immediately replaces
   Shove until restart. Dash checks each step for walkability, live targets and the elevator.
   A blocked first step is free. A successful dash draws a blue streak and uses one turn.
