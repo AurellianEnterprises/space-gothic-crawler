@@ -2,34 +2,56 @@
 
 ## Current milestone
 
-The first playable run spans ten floors. The knight can fight basic, swarm, ranged and Warden miniboss enemies, use the shove utility, earn kill currency, sanctify floors at altars, descend, die and restart.
-Floor 10 has no final boss or victory sequence yet, and the upgrade table cannot be used yet.
+At `main` commit `493ebfa`, a seeded run spans ten floors and can end in death or either
+of two victories. See the [roadmap](ROADMAP.md) for upcoming work and
+[architecture](ARCHITECTURE.md) for system details.
 
 ## Works
 
-- Godot 4.8 launches `scenes/main.tscn` in portrait with placeholder art guided by [art direction](ART_DIRECTION.md). Pushes to main publish a single-threaded [web build](https://aurellianenterprises.github.io/space-gothic-crawler/).
-- `RngService` provides seeded, independent streams. The first run defaults to seed 42. The same seed and floor reproduce connected rooms, corridors, enemy placement and altar tutorial placement.
-- The knight moves and faces in four directions via keys, swipes and taps. Blocked steps cost nothing. After a turn-consuming action, enemies act in registration order. Nothing advances while idle.
-- Four enemy types are live: basic demons wake on sight, pursue (queuing when a detour around another demon would add more than two cells) and attack from adjacent cells; swarm units spawn in groups of three from floor 2 and wake their group together; ranged units spawn from floor 3 (with one more on floors 6 and 9), keep distance and warn a cardinal lane one turn ahead through the reusable `TelegraphedAttack` / `TelegraphBoard` system; and the Warden miniboss guards each floor's upgrade-table room, is immune to shove, moves every second turn, and telegraphs a three-cell whole-heart slam one turn ahead.
-- Melee sweeps three cells ahead. Shots stop at the first live target or obstruction. The utility slot (`PlayerUtility`, `ShoveAbility`, utility button or `L`) pushes the enemy directly ahead one cell, spends a turn and starts a three-turn cooldown (a failed press is free, and shoving interrupts a ranged unit's warning). Flashes, shot lines and danger tile markers show attacks, shoves, warnings and hits.
-- Kills award run currency (`RunCurrency`, `RewardConfig`) displayed on the HUD counter (including 5 currency for defeating the Warden). Currency can be spent (`RunCurrency.spend`), persists across floors and resets on restart.
-- Run upgrade rules (`UpgradeConfig`, `RunUpgrades`, `UpgradeTable`) support single-use rising-price purchases for extra whole hearts, melee damage and ranged damage; bonuses persist across floors and reset on restart.
-- Each floor includes an altar room and a caged tutorial demon that cowers once normal enemies are cleared (ignoring the Warden). Wait/interact on or facing the altar plants the cross (`Main._try_plant_cross`) for free: it sanctifies the floor, heals half of max health (rounded up to a whole heart), turns remaining normal enemies and the caged demon to dust without awarding currency (leaving the Warden), and cancels their active warnings.
-- Hearts track damage in half-heart units. Death stops play and offers a fresh run with full health and a new seed.
-- Stepping onto the elevator on floors 1–9 preserves health, seed, currency, sanctification records and turn count while loading the next floor. The HUD shows the floor number. F3 toggles the debug overlay.
-- GUT tests cover the game systems and scene integration. See the [test commands](../README.md#run-and-test).
+- **Start and resume.** Godot 4.8 opens `scenes/start.tscn` in portrait. Three local slots
+  support new runs and mid-floor saves. Autosaves cover completed turns, upgrade screen
+  closure, descent, pauses from the operating system and focus loss. Resuming consumes
+  the save. Death and victory clear the active slot.
+- **Exploration.** Independent seeded streams reproduce rooms, corridors, landmarks and
+  enemy placements. Each sector has a palette and HUD icon. Keys, swipes, taps and buttons
+  control movement and facing. Blocked steps are free and enemies stay still while idle.
+  Wordless hints introduce controls on floor 1. Wait/interact lights up near usable targets.
+- **Combat.** Melee sweeps three cells. Shots hit the first target and show a noise bubble
+  that can wake nearby swarms. Shove pushes an enemy one cell and can interrupt a warning.
+  Basic demons pursue, ranged enemies mark firing lanes, rush crawlers telegraph jumps
+  and carriers burst and leave acid. The Warden and final boss have health pips.
+- **Upgrades.** Defeating the Warden unlocks that floor's upgrade table. Switch between
+  the list and tree, then confirm the basket to spend kill currency once per floor.
+  Blade, Gun and Spirit use prerequisites. Wide Sweep adds both flanks, Piercing Shot
+  reaches a second target and Dash replaces Shove for the rest of the run.
+- **Progression.** Planting the cross at an altar heals the knight and clears normal
+  enemies without rewards. The Warden and boss survive. Elevators on floors 1–9 carry
+  health, currency, upgrades and sanctification progress forward.
+- **Victory.** Defeat the floor 10 boss to light the beacon, then interact on or facing
+  it. Sanctifying all ten floors gives **Shepherd**. All other victories give **Call of Aid**.
+- **Pause and feedback.** Pause to resume, inspect the skill tree or confirm a restart.
+  Sound effects have visual cues. Sound, vibration and screen shake preferences persist
+  separately from saves.
+- **Development.** F3 shows debug information. F4 opens the tunables table in debug builds.
+  `scripts/tools/balance_sim.gd` simulates seeded runs and writes a per-floor report to
+  `build/balance_report.txt`. See the [test commands](../README.md#run-and-test).
+- **Deployment.** Pushes to main publish the single-threaded [web build](https://aurellianenterprises.github.io/space-gothic-crawler/).
+  Failed Pages deployments retry the same upload after 5, 20 and 60 seconds.
 
 ## Partially implemented
 
-- All four action buttons are wired (melee, ranged, utility shove with cooldown, and wait/interact to plant the cross at an altar or wait). Doors start open. Pause emits a signal only.
-- Generation reserves altar and upgrade rooms. Sanctification, the Warden miniboss guard (`Main.miniboss_defeated` / `is_miniboss_defeated`) and the core upgrade rules (`RunUpgrades`, `UpgradeTable`) are implemented; placing the interactive upgrade table in the world and its buy screen are pending (#56).
-- Shots emit noise, but enemies only wake on sight.
-- The floor 10 elevator behaves like ordinary floor; the final boss and victory screen are pending (#61, #62).
+- Doors start open. Players cannot toggle them and enemies cannot break them.
+- Electric plates cycle through safe, warning and live phases when placed manually.
+  Generated floors do not place them yet.
+- [Art](ART_DIRECTION.md) and [sound](SOUND_DIRECTION.md) still use placeholders.
 
 ## Known issues
 
-- Browser touch has been tested with emulation. Android Chrome on a physical phone still needs verification.
+- Closing immediately after loading a slot can lose the run before the next autosave (#116).
+- The [Chrome reload retest](changelog/66-slot-screen.md) passed at `e1aa800`.
+  Touch controls still need verification in Chrome on a physical Android phone.
 
 ## Next recommended task
 
-Place the interactive upgrade table and confirm screen in the world (#56), then build out the skill tree (#57–#59).
+Finish door interaction (#92) so generated electric floors and enemy door breaking can proceed.
+The pause restart popup (#115) can proceed independently.
