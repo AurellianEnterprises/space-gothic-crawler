@@ -15,6 +15,9 @@ Getting hit was easy to miss on a phone, because only the knight flashed.
   heart or more gives a bigger shake and an 80 ms pulse. A blocked (0-damage) hit does neither. A
   killing hit vibrates but doesn't shake over the game-over screen. The Warden's or the boss's death
   gives one strong shake (no vibration).
+- Dying stops any shake already running (e.g. a non-lethal hit then a lethal one in the same turn),
+  and starting or restarting a run stops it too, so the camera never wobbles behind game over or
+  into a new run.
 
 ## Affected systems
 - `scripts/core/feedback_config.gd`, `scripts/core/haptics.gd`, `scripts/world/screen_shake.gd`
@@ -24,7 +27,7 @@ Getting hit was easy to miss on a phone, because only the knight flashed.
 
 ## Tests run
 - `godot_console --headless --path . --import` → no `SCRIPT ERROR|Parse Error|Failed to load script`
-- `godot_console --headless --path . -s addons/gut/gut_cmdln.gd -gdir=res://tests -ginclude_subdirs -gexit` → 372/372 passing, 13645 asserts
+- `godot_console --headless --path . -s addons/gut/gut_cmdln.gd -gdir=res://tests -ginclude_subdirs -gexit` → 374/374 passing, 13654 asserts
 
 ## Risks and follow-ups
 - The flags live on the objects (`Main.haptics.enabled`, the camera's `reduce_motion`), with defaults

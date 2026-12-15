@@ -206,6 +206,7 @@ func _connect_run_systems() -> void:
 	_upgrade_screen.hide()
 	_game_over.hide()
 	_ending.hide()
+	_camera.stop()
 
 	turns.player_acted.connect(_on_player_acted)
 	turns.turn_ended.connect(_on_turn_ended)
@@ -521,6 +522,8 @@ func _on_player_died() -> void:
 	# that haven't acted yet this turn.
 	_unregister_enemies()
 	_player_input.set_process_unhandled_input(false)
+	# A shake from an earlier hit this turn must not keep moving the camera behind game over.
+	_camera.stop()
 	_game_over.show()
 
 

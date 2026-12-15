@@ -69,6 +69,30 @@ func test_killing_hit_pulses_but_does_not_shake_over_game_over() -> void:
 	assert_eq(main.haptics.pulse_count, 1, "hits on a dead knight do nothing")
 
 
+func test_lethal_hit_after_a_shaking_hit_stops_the_shake() -> void:
+	_load_main()
+	_hit(1)
+	camera.advance(0.05)
+	assert_true(camera.is_shaking())
+	assert_ne(camera.offset, Vector2.ZERO)
+	_hit(main.health.half_hearts)
+	assert_false(main.health.is_alive())
+	assert_false(camera.is_shaking(), "game over stops the shake")
+	assert_eq(camera.offset, Vector2.ZERO)
+	camera.advance(0.05)
+	assert_eq(camera.offset, Vector2.ZERO, "camera stays at rest behind game over")
+
+
+func test_restart_stops_a_running_shake() -> void:
+	_load_main()
+	_hit(1)
+	camera.advance(0.05)
+	assert_true(camera.is_shaking())
+	main.restart()
+	assert_false(camera.is_shaking())
+	assert_eq(camera.offset, Vector2.ZERO)
+
+
 func test_hit_shake_returns_camera_to_rest() -> void:
 	_load_main()
 	_hit(2)
