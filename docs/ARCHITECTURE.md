@@ -354,6 +354,14 @@ Main
   turns off `PlayerInput`'s input handling, and shows `GameOverScreen`, which catches all touches.
 - **Restart:** `Main.restart()` takes a new seed from the system clock and begins a fresh run on floor 1.
   This is the only place a seed comes from outside the run.
+- **Run snapshot:** `RunSnapshot` (`scripts/core/run_snapshot.gd`) captures the run's long-lived state
+  (`format_version`, `run_seed`, `floor_index`, `turn`, `health`, `currency`, `sanctified_floors`,
+  `upgrades`, `utility`, `boss_defeated`, `run_won`) into a JSON-safe `Dictionary` without storing
+  terrain or spawns. `RunSnapshot.restore(main, data)` and `Main.resume_from(data)` validate every
+  field first (returning `ERR_INVALID_DATA` with no side effects on bad data) and then rebuild the
+  saved floor deterministically at its start (fresh knight position, enemies, table and beacon, while
+  keeping sanctified floors sanctified). Calling `Main.resume_from(data)` before `_ready()` skips
+  `_start_run()`'s defaults.
 - `run_seed` and `floor_index` are exported on Main and set up the first run of each launch.
 
 ## Balance tools

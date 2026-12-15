@@ -32,7 +32,10 @@ var enemies: Array[DamageableEntity] = []
 var is_miniboss_defeated := false
 ## True once the final boss is dead. False on every floor before the boss floor.
 var is_boss_defeated := false
+## True once the knight has activated the floor-10 beacon to end the run.
+var is_run_won := false
 var _descending := false
+var _pending_resume: Dictionary = {}
 var _enemy_tiers: Dictionary[DamageableEntity, RewardConfig.Tier] = {}
 var _enemy_views: Dictionary[DamageableEntity, Sprite2D] = {}
 
@@ -65,14 +68,60 @@ func _ready() -> void:
 	_upgrade_screen.closed.connect(_on_upgrade_screen_closed)
 	_game_over.restart_requested.connect(restart)
 	_ending.restart_requested.connect(restart)
-	_start_run()
+	if not _pending_resume.is_empty():
+		var pending := _pending_resume
+		_pending_resume = {}
+		apply_run_snapshot(pending)
+	else:
+		_start_run()
 
 
 ## Begins a new run on floor 1 with full health and a new seed.
 func restart() -> void:
+	_pending_resume = {}
 	run_seed = _new_seed()
 	floor_index = 1
 	_start_run()
+
+
+## Restores a run snapshot to the start of its saved floor. Safe to call before or after _ready.
+func resume_from(data: Variant) -> Error:
+	return RunSnapshot.restore(self, data)
+
+
+## Applies validated snapshot state from RunSnapshot.restore.
+func apply_run_snapshot(state: Dictionary) -> void:
+	if not is_node_ready():
+		_pending_resume = state
+		return
+	run_seed = state["run_seed"]
+	floor_index = state["floor_index"]
+	RngService.start_run(run_seed)
+	turns = TurnManager.new()
+	turns.set_turn(state["turn"])
+	health = PlayerHealth.new()
+	health.restore(state["health_current"], state["health_max"], state["directional_defense"])
+	upgrades = RunUpgrades.new(health)
+	upgrades.restore_levels(state["upgrades"])
+	currency.reset()
+	currency.set_total(state["currency"])
+	sanctification = Sanctification.new()
+	for depth: int in state["sanctified_floors"]:
+		sanctification.plant(depth)
+	is_run_won = false
+	_descending = false
+
+	_connect_run_systems()
+	_enter_floor()
+
+	var utility_id: StringName = state["utility_id"]
+	if utility_id == &"dash" and not utility.ability is DashAbility:
+		_equip_dash()
+	elif utility_id == &"shove" and not utility.ability is ShoveAbility:
+		_equip_shove()
+	utility.set_cooldown(state["utility_cooldown"])
+	if not health.is_alive():
+		_on_player_died()
 
 
 ## The one entry point for enemies hurting the knight. from_cell is the attacker's cell.
@@ -88,7 +137,14 @@ func _start_run() -> void:
 	upgrades = RunUpgrades.new(health)
 	currency.reset()
 	sanctification = Sanctification.new()
+	is_run_won = false
+	_descending = false
 
+	_connect_run_systems()
+	_enter_floor()
+
+
+func _connect_run_systems() -> void:
 	_player_input.set_process_unhandled_input(true)
 	_upgrade_screen.hide()
 	_game_over.hide()
@@ -99,7 +155,7 @@ func _start_run() -> void:
 	health.health_changed.connect(_hearts.show_health)
 	health.died.connect(_on_player_died)
 	_hearts.show_health(health.half_hearts, health.max_half_hearts)
-	_enter_floor()
+	_currency_counter.show_total(currency.total)
 
 
 func _enter_floor() -> void:
@@ -125,14 +181,14 @@ func _enter_floor() -> void:
 	_upgrade_table_view.show_table(_upgrade_table_cell(), upgrade_table.state)
 	_upgrade_screen.hide()
 	demonstration = DemonstrationDemon.place(floor_data, run_seed, floor_index, enemies)
+	if demonstration != null and sanctification.is_sanctified(floor_index):
+		demonstration.sanctify(floor_data.grid)
 	_demo_view.refresh(demonstration)
 	utility = PlayerUtility.new(floor_data.grid, player, turns, attacks)
 	if upgrades.level(&"dash") > 0:
 		_equip_dash()
 	else:
-		var shove := ShoveAbility.new(upgrades)
-		shove.shoved.connect(_attack_effects.show_shove)
-		utility.equip(shove)
+		_equip_shove()
 	_player_input.set_utility(utility)
 	$Hud/ActionButtons.set_utility(utility)
 	_player_input.setup(
@@ -238,13 +294,14 @@ func _try_interact() -> bool:
 
 
 func _try_light_beacon() -> bool:
-	if floor_index != LAST_FLOOR or not is_boss_defeated or not turns.is_waiting_for_player():
+	if floor_index != LAST_FLOOR or not is_boss_defeated or is_run_won or not turns.is_waiting_for_player():
 		return false
 	var beacon := floor_data.elevator_cell
 	if player.cell != beacon and Facing.cell_front(player.cell, player.facing) != beacon:
 		return false
 	if not turns.submit_action(TurnAction.interact()):
 		return false
+	is_run_won = true
 	_player_input.set_process_unhandled_input(false)
 	var count := sanctification.sanctified_count()
 	var kind := EndingRules.kind_for(count)
@@ -266,6 +323,12 @@ func _equip_dash() -> void:
 	var dash := DashAbility.new(floor_data.elevator_cell)
 	dash.dashed.connect(_attack_effects.show_dash)
 	utility.equip(dash)
+
+
+func _equip_shove() -> void:
+	var shove := ShoveAbility.new(upgrades)
+	shove.shoved.connect(_attack_effects.show_shove)
+	utility.equip(shove)
 
 
 func _on_upgrade_screen_closed() -> void:
