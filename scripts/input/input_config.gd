@@ -37,3 +37,7 @@ const BUTTON_BOTTOM_MARGIN := 120
 
 ## Tint while a button is held down.
 const BUTTON_PRESSED_TINT := Color(0.6, 0.6, 0.6)
+
+## Active tint for the wait/interact button when an interaction is available.
+## Warm gold-white: readable on the dark HUD and distinct from red (danger) and blue (intent).
+const INTERACT_ACTIVE_TINT := Color(1.0, 0.9, 0.55)

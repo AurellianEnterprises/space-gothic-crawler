@@ -51,6 +51,7 @@ var _enemy_views: Dictionary[DamageableEntity, Sprite2D] = {}
 @onready var _attack_effects: AttackEffects = $World/AttackEffects
 @onready var _player_input: PlayerInput = $PlayerInput
 @onready var _gestures: TouchGestures = $TouchGestures
+@onready var _action_buttons: ActionButtons = $Hud/ActionButtons
 @onready var _hearts: HeartsHud = $Hud/Hearts
 @onready var _currency_counter: CurrencyCounter = $Hud/CurrencyCounter
 @onready var _debug_overlay: DebugOverlay = $Hud/DebugOverlay
@@ -117,6 +118,7 @@ func apply_run_snapshot(state: Dictionary) -> void:
 		is_run_won = true
 		_player_input.set_process_unhandled_input(false)
 		_ending.open(EndingRules.kind_for(sanctification.sanctified_count()), sanctification)
+		_action_buttons.set_interact_available(can_interact())
 
 	var utility_id: StringName = state["utility_id"]
 	if utility_id == &"dash" and not utility.ability is DashAbility:
@@ -203,7 +205,7 @@ func _enter_floor(state: Dictionary = {}) -> void:
 	else:
 		_equip_shove()
 	_player_input.set_utility(utility)
-	$Hud/ActionButtons.set_utility(utility)
+	_action_buttons.set_utility(utility)
 	_player_input.setup(
 		player, PlayerMovement.new(floor_data.grid, player, turns), turns, attacks
 	)
@@ -315,15 +317,25 @@ func _show_exit() -> void:
 	_elevator.modulate = Color(0.45, 0.45, 0.55) if beacon and not is_boss_defeated else Color.WHITE
 
 
+## Returns true when pressing wait/interact right now would perform an interaction
+## (plant the cross, open the upgrade table, or light the beacon) rather than waiting.
+func can_interact() -> bool:
+	return _can_plant_cross() or _can_open_upgrade_table() or _can_light_beacon()
+
+
 func _try_interact() -> bool:
 	return _try_plant_cross() or _try_open_upgrade_table() or _try_light_beacon()
 
 
-func _try_light_beacon() -> bool:
-	if floor_index != LAST_FLOOR or not is_boss_defeated or is_run_won or not turns.is_waiting_for_player():
+func _can_light_beacon() -> bool:
+	if floor_index != LAST_FLOOR or not is_boss_defeated or is_run_won:
 		return false
 	var beacon := floor_data.elevator_cell
-	if player.cell != beacon and Facing.cell_front(player.cell, player.facing) != beacon:
+	return player.cell == beacon or Facing.cell_front(player.cell, player.facing) == beacon
+
+
+func _try_light_beacon() -> bool:
+	if not turns.is_waiting_for_player() or not _can_light_beacon():
 		return false
 	if not turns.submit_action(TurnAction.interact()):
 		return false
@@ -333,12 +345,19 @@ func _try_light_beacon() -> bool:
 	var kind := EndingRules.kind_for(count)
 	_ending.open(kind, sanctification)
 	run_won.emit(kind, count)
+	_action_buttons.set_interact_available(can_interact())
 	return true
 
 
+func _can_open_upgrade_table() -> bool:
+	return (
+		upgrade_table != null
+		and upgrade_table.can_open(player.cell, player.facing, _upgrade_table_cell())
+	)
+
+
 func _try_open_upgrade_table() -> bool:
-	if (not turns.is_waiting_for_player()
-			or not upgrade_table.can_open(player.cell, player.facing, _upgrade_table_cell())):
+	if not turns.is_waiting_for_player() or not _can_open_upgrade_table():
 		return false
 	_player_input.set_process_unhandled_input(false)
 	_upgrade_screen.open(upgrade_table, currency)
@@ -363,12 +382,19 @@ func _on_upgrade_screen_closed() -> void:
 	_upgrade_table_view.show_table(_upgrade_table_cell(), upgrade_table.state)
 	if health.is_alive():
 		_player_input.set_process_unhandled_input(true)
+	_action_buttons.set_interact_available(can_interact())
+
+
+func _can_plant_cross() -> bool:
+	return (
+		sanctification != null
+		and sanctification.can_plant(player.cell, player.facing, _altar_cell(), floor_index)
+	)
 
 
 ## Returns false when the cross can't be planted, so wait/interact can try other targets or wait.
 func _try_plant_cross() -> bool:
-	if (not turns.is_waiting_for_player()
-			or not sanctification.can_plant(player.cell, player.facing, _altar_cell(), floor_index)):
+	if not turns.is_waiting_for_player() or not _can_plant_cross():
 		return false
 	sanctification.plant(floor_index)
 	health.heal(Sanctification.heal_amount_half_hearts(health.max_half_hearts))
@@ -473,12 +499,14 @@ func _on_miniboss_died() -> void:
 	if upgrade_table != null:
 		upgrade_table.unlock()
 		_upgrade_table_view.show_table(_upgrade_table_cell(), upgrade_table.state)
+	_action_buttons.set_interact_available(can_interact())
 	miniboss_defeated.emit()
 
 
 func _on_boss_died() -> void:
 	is_boss_defeated = true
 	_show_exit()
+	_action_buttons.set_interact_available(can_interact())
 	boss_defeated.emit()
 
 
@@ -508,4 +536,5 @@ func _refresh() -> void:
 			(view as MinibossView).show_miniboss(enemy as Miniboss)
 		elif view is BossView:
 			(view as BossView).show_boss(enemy as FinalBoss)
+	_action_buttons.set_interact_available(can_interact())
 	_debug_overlay.show_state(run_seed, turns.get_turn(), player.facing)

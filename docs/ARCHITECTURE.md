@@ -110,6 +110,12 @@ ActionButtons --------------------------+
   slot, utility still submits a plain turn.
 - `PlayerInput.set_interaction_handler(handler)` sets what `wait_interact` tries first. If the handler
   returns false, or none is set, the press is a wait.
+- `ActionButtons.set_interact_available(available)` tints the wait/interact button's `self_modulate`
+  with `InputConfig.INTERACT_ACTIVE_TINT` (composing cleanly with the pressed `modulate` tint).
+  `Main.can_interact()` shares the same predicates as `_try_plant_cross`, `_try_open_upgrade_table`
+  and `_try_light_beacon`, and refreshes the button on floor entry, after turns and interactions,
+  when the upgrade screen closes, when the Warden or boss dies, and on restart/resume without
+  polling in `_process`.
 
 ## Floor generation
 
