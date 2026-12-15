@@ -8,6 +8,8 @@ signal miniboss_defeated
 ## Emitted once when the final boss on the last floor dies.
 signal boss_defeated
 signal run_won(kind: EndingRules.Kind, sanctified_count: int)
+## Emitted when a run started from the slot screen ends and the player asks to go back.
+signal exit_requested
 
 const LAST_FLOOR := CombatConfig.BOSS_FLOOR
 
@@ -38,6 +40,10 @@ var is_miniboss_defeated := false
 var is_boss_defeated := false
 ## True once the knight has activated the floor-10 beacon to end the run.
 var is_run_won := false
+## The save slot (1..3) this session plays in, or 0 when Main runs on its own (no saving).
+var active_slot := 0
+## Slot storage, set together with active_slot by the slot screen.
+var save_slots: SaveSlots
 var _descending := false
 var _pending_resume: Dictionary = {}
 var _enemy_tiers: Dictionary[DamageableEntity, RewardConfig.Tier] = {}
@@ -83,14 +89,51 @@ func _ready() -> void:
 	_pause_menu.resume_requested.connect(_resume_play)
 	_pause_menu.restart_requested.connect(restart)
 	_upgrade_screen.closed.connect(_on_upgrade_screen_closed)
-	_game_over.restart_requested.connect(restart)
-	_ending.restart_requested.connect(restart)
+	_game_over.restart_requested.connect(_on_restart_requested)
+	_ending.restart_requested.connect(_on_restart_requested)
 	if not _pending_resume.is_empty():
 		var pending := _pending_resume
 		_pending_resume = {}
 		apply_run_snapshot(pending)
 	else:
+		if _is_saving():
+			run_seed = _new_seed()
 		_start_run()
+		autosave()
+
+
+func _notification(what: int) -> void:
+	if (what == NOTIFICATION_APPLICATION_PAUSED
+			or what == NOTIFICATION_APPLICATION_FOCUS_OUT
+			or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT):
+		autosave()
+
+
+## Writes a suspend save of the current turn to the active slot. Does nothing (returns false)
+## without a slot, before the run is set up, or once the knight is dead or the run is won.
+func autosave() -> bool:
+	if not _is_saving() or not is_node_ready() or health == null:
+		return false
+	if not health.is_alive() or is_run_won:
+		return false
+	return save_slots.write(active_slot, RunSnapshot.capture(self))
+
+
+func _is_saving() -> bool:
+	return active_slot > 0 and save_slots != null
+
+
+## A finished run can't be resumed, so dying or winning empties the active slot.
+func _clear_active_slot() -> void:
+	if _is_saving():
+		save_slots.delete(active_slot)
+
+
+func _on_restart_requested() -> void:
+	if _is_saving():
+		exit_requested.emit()
+	else:
+		restart()
 
 
 ## Begins a new run on floor 1 with full health and a new seed.
@@ -410,6 +453,7 @@ func _try_light_beacon() -> bool:
 		return false
 	is_run_won = true
 	_player_input.set_process_unhandled_input(false)
+	_clear_active_slot()
 	var count := sanctification.sanctified_count()
 	var kind := EndingRules.kind_for(count)
 	_ending.open(kind, sanctification)
@@ -508,6 +552,7 @@ func _on_turn_ended(_turn: int) -> void:
 		_descending = false
 		floor_index += 1
 		_enter_floor()
+		autosave()
 	else:
 		_refresh()
 
@@ -528,6 +573,7 @@ func _on_player_died() -> void:
 	_player_input.set_process_unhandled_input(false)
 	# A shake from an earlier hit this turn must not keep moving the camera behind game over.
 	_camera.stop()
+	_clear_active_slot()
 	_game_over.show()
 
 

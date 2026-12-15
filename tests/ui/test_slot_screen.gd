@@ -1,0 +1,180 @@
+extends GutTest
+
+var _temp_dir: String
+var _viewport: SubViewport
+
+
+func before_each() -> void:
+	_temp_dir = "user://".path_join("test_slot_screen_%d_%d" % [Time.get_ticks_usec(), get_instance_id()])
+	DirAccess.make_dir_recursive_absolute(_temp_dir)
+	_viewport = SubViewport.new()
+	_viewport.size = Vector2i(1080, 1920)
+	add_child_autofree(_viewport)
+
+
+func after_each() -> void:
+	var dir := DirAccess.open(_temp_dir)
+	if dir != null:
+		for file: String in dir.get_files():
+			DirAccess.remove_absolute(_temp_dir.path_join(file))
+	DirAccess.remove_absolute(_temp_dir)
+
+
+func _screen() -> SlotScreen:
+	var screen: SlotScreen = load("res://scenes/start.tscn").instantiate()
+	screen.save_dir = _temp_dir
+	_viewport.add_child(screen)
+	return screen
+
+
+func _number(screen: SlotScreen, index: int) -> Label:
+	return screen.card(index).get_node("Row/Number")
+
+
+func _icon_path(screen: SlotScreen, index: int) -> String:
+	var icon: TextureRect = screen.card(index).get_node("Row/Icon")
+	return icon.texture.resource_path
+
+
+func _snapshot_on_floor(depth: int) -> Dictionary:
+	var main: Node2D = load("res://scenes/main.tscn").instantiate()
+	main.run_seed = 500 + depth
+	main.floor_index = depth
+	_viewport.add_child(main)
+	var snap := RunSnapshot.capture(main)
+	main.free()
+	return snap
+
+
+func test_project_opens_on_the_slot_screen() -> void:
+	assert_eq(ProjectSettings.get_setting("application/run/main_scene"), "res://scenes/start.tscn")
+
+
+func test_cards_show_empty_or_floor_number() -> void:
+	var slots := SaveSlots.new(_temp_dir)
+	assert_true(slots.write(2, _snapshot_on_floor(4)))
+	var screen := _screen()
+	for index in [1, 3]:
+		assert_eq(_icon_path(screen, index), SlotScreen.EMPTY_ICON)
+		assert_false(_number(screen, index).visible)
+		assert_eq(screen.card(index).text, "", "cards carry no text")
+	assert_eq(_icon_path(screen, 2), SlotScreen.RUN_ICON)
+	assert_true(_number(screen, 2).visible)
+	assert_eq(_number(screen, 2).text, "4")
+	assert_gte(screen.card(1).custom_minimum_size.y, float(InputConfig.BUTTON_SIZE))
+
+
+func test_empty_slot_starts_new_run_and_saves_at_floor_start() -> void:
+	var screen := _screen()
+	screen.card(1).pressed.emit()
+	assert_not_null(screen.main)
+	assert_eq(screen.main.active_slot, 1)
+	assert_eq(screen.main.floor_index, 1)
+	assert_false(screen.get_node("Cards").visible)
+	var summary := screen.slots.summary(1)
+	assert_false(summary["is_empty"], "floor start writes the slot")
+	assert_eq(summary["floor_index"], 1)
+	assert_true(screen.slots.summary(2)["is_empty"])
+
+
+func test_suspend_notifications_save_and_tapping_resumes_and_consumes() -> void:
+	for what: int in [
+		Node.NOTIFICATION_APPLICATION_PAUSED,
+		Node.NOTIFICATION_APPLICATION_FOCUS_OUT,
+		Node.NOTIFICATION_WM_WINDOW_FOCUS_OUT,
+	]:
+		var screen := _screen()
+		screen.open_slot(2)
+		var main: Node = screen.main
+		main.turns.submit_action(TurnAction.wait())
+		main.turns.submit_action(TurnAction.wait())
+		var expected := RunSnapshot.capture(main)
+		main.notification(what)
+		assert_eq(screen.slots.read(2)["snapshot"], expected, "notification %d saves" % what)
+		screen.free()
+
+		# Reopen: the card shows the floor; tapping resumes exactly and consumes the save.
+		var reopened := _screen()
+		assert_eq(_number(reopened, 2).text, "1")
+		reopened.card(2).pressed.emit()
+		assert_eq(RunSnapshot.capture(reopened.main), expected)
+		assert_eq(reopened.slots.read(2)["error"], ERR_FILE_NOT_FOUND, "loaded save is consumed")
+		reopened.free()
+
+		# Clean up for the next notification so each case starts from an empty slot.
+		SaveSlots.new(_temp_dir).delete(2)
+
+
+func test_descending_autosaves_the_new_floor() -> void:
+	var screen := _screen()
+	screen.open_slot(3)
+	var main: Node = screen.main
+	main._unregister_enemies()
+	main._descending = true
+	main._on_turn_ended(main.turns.get_turn())
+	assert_eq(main.floor_index, 2)
+	assert_eq(screen.slots.summary(3)["floor_index"], 2)
+
+
+func test_death_clears_slot_and_restart_returns_to_cards() -> void:
+	var screen := _screen()
+	screen.open_slot(1)
+	var main: Node = screen.main
+	assert_false(screen.slots.summary(1)["is_empty"])
+	main.apply_hit_to_player(main.health.half_hearts, main.player.cell + Vector2i.UP)
+	assert_true(screen.slots.summary(1)["is_empty"], "dying clears the slot")
+	assert_false(main.autosave(), "no saving once dead")
+	main.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	assert_true(screen.slots.summary(1)["is_empty"])
+
+	main.get_node("Hud/GameOver").restart_requested.emit()
+	assert_null(screen.main)
+	assert_true(screen.get_node("Cards").visible)
+	assert_eq(_icon_path(screen, 1), SlotScreen.EMPTY_ICON)
+
+
+func test_winning_clears_slot() -> void:
+	var slots := SaveSlots.new(_temp_dir)
+	var main: Node2D = load("res://scenes/main.tscn").instantiate()
+	main.active_slot = 1
+	main.save_slots = slots
+	main.floor_index = CombatConfig.BOSS_FLOOR
+	_viewport.add_child(main)
+	assert_eq(slots.summary(1)["floor_index"], CombatConfig.BOSS_FLOOR)
+	for enemy: DamageableEntity in main.enemies.duplicate():
+		if enemy is FinalBoss:
+			enemy.take_damage(enemy.hp)
+	main.player.cell = main.floor_data.elevator_cell
+	assert_true(main._try_interact())
+	assert_true(main.is_run_won)
+	assert_true(slots.summary(1)["is_empty"], "winning clears the slot")
+	assert_false(main.autosave())
+	main.free()
+
+
+func test_corrupt_slot_shows_empty_and_other_slots_work() -> void:
+	var slots := SaveSlots.new(_temp_dir)
+	assert_true(slots.write(3, _snapshot_on_floor(6)))
+	var file := FileAccess.open(slots.slot_path(1), FileAccess.WRITE)
+	file.store_string("{broken")
+	file.close()
+
+	var screen := _screen()
+	assert_eq(_icon_path(screen, 1), SlotScreen.EMPTY_ICON)
+	assert_eq(_number(screen, 3).text, "6")
+	screen.card(1).pressed.emit()
+	assert_not_null(screen.main)
+	assert_eq(screen.main.floor_index, 1)
+	# The new run's floor-start save replaced the broken file; slot 3 is untouched.
+	assert_eq(screen.slots.read(1)["error"], OK)
+	assert_eq(screen.slots.summary(3)["floor_index"], 6)
+
+
+func test_main_without_slot_never_saves() -> void:
+	var main: Node2D = load("res://scenes/main.tscn").instantiate()
+	_viewport.add_child(main)
+	assert_eq(main.active_slot, 0)
+	assert_false(main.autosave())
+	main.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	assert_true(SaveSlots.new(_temp_dir).summary(1)["is_empty"])
+	main.free()
