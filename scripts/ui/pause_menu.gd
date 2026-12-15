@@ -18,7 +18,8 @@ var _sound_on := true
 var _vibration_on := true
 var _shake_on := true
 var _restart: TextureButton
-var _confirming := false
+## Dimmed popup over the menu holding the confirm check and the close X side by side.
+var _restart_popup := ColorRect.new()
 @onready var _corner: MarginContainer = $"../PauseCorner"
 
 
@@ -67,7 +68,29 @@ func _ready() -> void:
 	_tree.read_only = true
 	scroll.add_child(_tree)
 	_button(_details, "Close", WorldConfig.BUTTON_CLOSE_TEXTURE, _show_tree.bind(false))
+	_build_restart_popup()
+	hidden.connect(_close_restart_popup)
 	_refresh_toggle_icons()
+
+
+## Added last so it draws above the menu. Its backdrop stops taps from reaching the
+## buttons underneath; a tap outside the two buttons does nothing.
+func _build_restart_popup() -> void:
+	_restart_popup.name = "RestartPopup"
+	_restart_popup.color = Color(0.0, 0.0, 0.0, 0.6)
+	_restart_popup.mouse_filter = Control.MOUSE_FILTER_STOP
+	_restart_popup.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_restart_popup.hide()
+	add_child(_restart_popup)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_restart_popup.add_child(center)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override(&"separation", InputConfig.BUTTON_SPACING)
+	center.add_child(row)
+	_button(row, "ConfirmRestart", WorldConfig.BUTTON_CONFIRM_TEXTURE, _confirm_restart)
+	_button(row, "CancelRestart", WorldConfig.BUTTON_CLOSE_TEXTURE, _close_restart_popup)
 
 
 func open(upgrades: RunUpgrades) -> void:
@@ -121,19 +144,28 @@ func _refresh_toggle_icons() -> void:
 
 
 func _show_tree(enabled: bool) -> void:
-	_confirming = false
-	_restart.texture_normal = load(WorldConfig.RESTART_TEXTURE)
+	_close_restart_popup()
 	_buttons.visible = not enabled
 	_corner.visible = not enabled
 	_details.visible = enabled
 
 
+## The Restart button keeps its icon; the first tap only opens the popup.
 func _request_restart() -> void:
-	if _confirming:
-		restart_requested.emit()
-	else:
-		_confirming = true
-		_restart.texture_normal = load(WorldConfig.BUTTON_CONFIRM_TEXTURE)
+	_restart_popup.show()
+
+
+func _confirm_restart() -> void:
+	_close_restart_popup()
+	restart_requested.emit()
+
+
+func _close_restart_popup() -> void:
+	_restart_popup.hide()
+
+
+func is_restart_popup_open() -> bool:
+	return _restart_popup.visible
 
 
 # PlayerInput is disabled while the overlay is open.

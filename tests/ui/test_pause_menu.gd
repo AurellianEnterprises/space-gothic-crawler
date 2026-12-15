@@ -99,17 +99,70 @@ func test_restart_needs_a_fresh_confirmation() -> void:
 	_press(pause_button)
 	var restart: TextureButton = menu.find_child("Restart", true, false)
 	_press(restart)
-	assert_eq(restart.texture_normal.resource_path, WorldConfig.BUTTON_CONFIRM_TEXTURE)
+	assert_true(menu.is_restart_popup_open())
+	assert_eq(restart.texture_normal.resource_path, WorldConfig.RESTART_TEXTURE)
 	assert_eq(main.run_seed, seed_before)
 	_key(KEY_ESCAPE)
+	assert_false(menu.is_restart_popup_open(), "leaving the pause menu cancels")
 	_press(pause_button)
+	assert_false(menu.is_restart_popup_open())
 	_press(restart)
-	assert_eq(main.turns.get_turn(), 1)
-	_press(restart)
+	assert_eq(main.turns.get_turn(), 1, "a second Restart tap only reopens the popup")
+	assert_eq(main.run_seed, seed_before)
+	_press(menu.find_child("ConfirmRestart", true, false))
 	assert_ne(main.run_seed, seed_before)
 	assert_eq(main.turns.get_turn(), 0)
 	assert_false(menu.visible)
+	assert_false(menu.is_restart_popup_open())
 	assert_true(main.turns.is_waiting_for_player())
+
+
+func test_restart_popup_shows_check_and_x_with_big_targets() -> void:
+	_press(pause_button)
+	_press(menu.find_child("Restart", true, false))
+	await wait_process_frames(2)
+	var popup: Control = menu.find_child("RestartPopup", true, false)
+	assert_true(popup.is_visible_in_tree())
+	var check: TextureButton = popup.find_child("ConfirmRestart", true, false)
+	var cross: TextureButton = popup.find_child("CancelRestart", true, false)
+	assert_eq(check.texture_normal.resource_path, WorldConfig.BUTTON_CONFIRM_TEXTURE)
+	assert_eq(cross.texture_normal.resource_path, WorldConfig.BUTTON_CLOSE_TEXTURE)
+	assert_eq(check.get_parent(), cross.get_parent(), "side by side in one row")
+	assert_lt(check.global_position.x, cross.global_position.x)
+	assert_almost_eq(check.global_position.y, cross.global_position.y, 0.5)
+	for button: TextureButton in [check, cross]:
+		assert_gte(button.size.x, float(InputConfig.BUTTON_SIZE), button.name)
+		assert_gte(button.size.y, float(InputConfig.BUTTON_SIZE), button.name)
+	assert_eq(popup.mouse_filter, Control.MOUSE_FILTER_STOP, "backdrop swallows outside taps")
+
+
+func test_restart_popup_x_cancels_without_restarting() -> void:
+	_key(KEY_Q)
+	var seed_before: int = main.run_seed
+	_press(pause_button)
+	var before := RunSnapshot.capture(main)
+	_press(menu.find_child("Restart", true, false))
+	assert_eq(RunSnapshot.capture(main), before, "opening the popup changes nothing")
+	_press(menu.find_child("CancelRestart", true, false))
+	assert_false(menu.is_restart_popup_open())
+	assert_true(menu.visible, "the pause menu stays open")
+	assert_eq(main.run_seed, seed_before)
+	assert_eq(main.turns.get_turn(), 1)
+	assert_eq(RunSnapshot.capture(main), before)
+
+
+func test_tree_and_resume_cancel_the_restart_popup() -> void:
+	var seed_before: int = main.run_seed
+	_press(pause_button)
+	_press(menu.find_child("Restart", true, false))
+	_press(menu.find_child("Tree", true, false))
+	assert_false(menu.is_restart_popup_open(), "opening the tree cancels")
+	_press(menu.find_child("Close", true, false))
+	_press(menu.find_child("Restart", true, false))
+	_press(menu.find_child("Resume", true, false))
+	assert_false(menu.visible)
+	assert_false(menu.is_restart_popup_open(), "resuming cancels")
+	assert_eq(main.run_seed, seed_before)
 
 
 func test_other_screens_block_pause() -> void:
