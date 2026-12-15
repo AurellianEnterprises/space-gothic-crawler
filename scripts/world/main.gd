@@ -27,6 +27,7 @@ var currency := RunCurrency.new()
 var sanctification: Sanctification
 var demonstration: DemonstrationDemon
 var telegraph_board := TelegraphBoard.new()
+var noise_bus := NoiseBus.new()
 var enemies: Array[DamageableEntity] = []
 ## True once this floor's Warden is dead, or if the floor has none.
 var is_miniboss_defeated := false
@@ -49,6 +50,7 @@ var _enemy_views: Dictionary[DamageableEntity, Sprite2D] = {}
 @onready var _enemies_node: Node2D = $World/Enemies
 @onready var _knight: KnightView = $World/Knight
 @onready var _attack_effects: AttackEffects = $World/AttackEffects
+@onready var _noise_effects: Node2D = $World/NoiseEffects
 @onready var _player_input: PlayerInput = $PlayerInput
 @onready var _gestures: TouchGestures = $TouchGestures
 @onready var _action_buttons: ActionButtons = $Hud/ActionButtons
@@ -63,6 +65,7 @@ var _enemy_views: Dictionary[DamageableEntity, Sprite2D] = {}
 
 func _ready() -> void:
 	$World/TelegraphView.setup(telegraph_board)
+	noise_bus.noise.connect(_on_noise_emitted)
 	_world.scale = Vector2.ONE * WorldConfig.PIXEL_SCALE
 	_gestures.player_node = _knight
 	currency.total_changed.connect(_currency_counter.show_total)
@@ -187,6 +190,7 @@ func _connect_run_systems() -> void:
 
 func _enter_floor(state: Dictionary = {}) -> void:
 	telegraph_board.clear()
+	noise_bus.clear()
 	floor_data = FloorGenerator.generate(run_seed, floor_index) if state.is_empty() else state.floor
 	player = PlayerState.new(floor_data.start_cell)
 	if not state.is_empty():
@@ -197,11 +201,13 @@ func _enter_floor(state: Dictionary = {}) -> void:
 	_altar.show_altar(_altar_cell(), sanctification.is_sanctified(floor_index))
 	_floor_number.text = str(floor_index)
 	_attack_effects.clear()
+	_clear_noise_effects()
 	attacks = PlayerAttacks.new(floor_data.grid, player, turns)
 	attacks.set_upgrades(upgrades)
 	attacks.melee_resolved.connect(_on_melee_resolved)
 	attacks.ranged_hit.connect(_flash_hit_target)
 	attacks.ranged_resolved.connect(_on_ranged_resolved)
+	attacks.noise_emitted.connect(noise_bus.emit_noise)
 	demonstration = null
 	_spawn_enemies(state)
 	_show_exit()
@@ -304,6 +310,7 @@ func register_enemy(
 	_update_fear()
 	enemy.call(&"register_with", turns)
 	attacks.add_target(enemy)
+	noise_bus.register_listener(enemy)
 	currency.watch(enemy, tier)
 	_enemies_node.add_child(view)
 	_enemy_views[enemy] = view
@@ -501,6 +508,15 @@ func _on_ranged_resolved(
 	_attack_effects.show_ranged(player.cell, player.facing, path, stop_cell, stop_reason)
 
 
+func _on_noise_emitted(cell: Vector2i, loudness: int) -> void:
+	_noise_effects.add_child(NoiseBubble.new(cell, loudness))
+
+
+func _clear_noise_effects() -> void:
+	for i in range(_noise_effects.get_child_count() - 1, -1, -1):
+		_noise_effects.get_child(i).free()
+
+
 func _flash_hit_target(target: DamageableEntity) -> void:
 	if target == null or not target.is_alive():
 		return
@@ -537,6 +553,7 @@ func _remove_enemy(enemy: DamageableEntity) -> void:
 	_enemy_tiers.erase(enemy)
 	_update_fear()
 	attacks.remove_target(enemy)
+	noise_bus.unregister_listener(enemy)
 	var view: Sprite2D = _enemy_views.get(enemy)
 	if view != null:
 		_enemy_views.erase(enemy)

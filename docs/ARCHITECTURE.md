@@ -180,6 +180,10 @@ Pure logic in `scripts/combat/`, all plain `RefCounted` classes.
     `ranged_hit` for visual feedback. The shot emits noise once and consumes one turn.
   - Damage and combat signals resolve before `TurnManager.submit_action()`, so turn signals and
     actors see post-attack target state.
+- `NoiseBus` (`scripts/core/noise_bus.gd`) routes noise events (`emit_noise(cell, loudness)`) to
+  registered listeners within Manhattan distance `<= loudness` (ignoring walls in v1), emitting
+  `noise(cell, loudness)` and returning the reached listeners. `Main` connects
+  `PlayerAttacks.noise_emitted` to `NoiseBus` so future noise sources (doors, hazards) share it.
 
 ## Enemies
 
@@ -214,8 +218,8 @@ Pure logic in `scripts/enemies/`, all plain `RefCounted` classes.
   `CombatConfig.SWARM_UNIT_DAMAGE_HALF_HEARTS` (1) through the same `attacked_player` signal shape,
   `blocks_cell`, line-of-sight wake check (`BasicDemon.has_line_of_sight`), and one-action-per-turn
   BFS movement/attack rule as `BasicDemon` (no telegraphs). Members of a group link via weak
-  references (`set_group`); calling `wake()` (on sight or from a future noise listener) wakes every
-  living member of that group.
+  references (`set_group`); calling `wake()` (on sight or via `on_noise` from `NoiseBus`) wakes every
+  living member of that group. Other enemy types ignore noise in v1.
 - `SwarmSpawner` places groups of `CombatConfig.SWARM_GROUP_SIZE` (3) starting on floor 2 using
   `CombatConfig.swarm_group_count_for_floor(floor_index)` (`0` on floor 1; `1 + (floor_index - 2) / 3`
   from floor 2) and a private `RngService` instance seeded from `(run_seed, floor_index)` on the
@@ -272,7 +276,8 @@ Main
 |  |- Enemies (DemonView, SwarmView, RangedView, MinibossView and BossView children for live enemies)
 |  |- Knight
 |  |  `- Camera
-|  `- AttackEffects
+|  |- AttackEffects
+|  `- NoiseEffects
 |- PlayerInput
 |- TouchGestures
 `- Hud (CanvasLayer)
@@ -318,8 +323,10 @@ Main
   `turns` and spawned enemies, and hands it to `PlayerInput`. `melee_resolved` and
   `ranged_resolved` trigger brief placeholder visuals on `AttackEffects` (three-cell arc flash for
   melee; shot line along the path for ranged, including misses into walls) and `DemonView.flash_hit()`
-  on surviving hit enemies. On `died`, dead demons are removed from `enemies`, `PlayerAttacks`,
-  `TurnManager` and `World/Enemies` before enemy turns run.
+  on surviving hit enemies. `noise_emitted` routes through `NoiseBus`, waking in-range `SwarmUnit`
+  groups and spawning a fading neutral `NoiseBubble` (`scripts/world/noise_bubble.gd`) under
+  `World/NoiseEffects`. On `died`, dead enemies are removed from `enemies`, `PlayerAttacks`,
+  `TurnManager`, `NoiseBus` and `World/Enemies` before enemy turns run.
 - **Altar tutorial.** After normal enemies spawn, `DemonstrationDemon.place` takes the first
   unoccupied altar-room corner in a private seeded `tutorial` stream order. Four occupied corners
   leave the room without a cage. The cage sets `GridMapData.movement_blocker` for pathfinding and

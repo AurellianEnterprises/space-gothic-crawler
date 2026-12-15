@@ -54,6 +54,8 @@ script = ExtResource("3_knight")
 [node name="AttackEffects" type="Node2D" parent="World"]
 script = ExtResource("10_effects")
 
+[node name="NoiseEffects" type="Node2D" parent="World"]
+
 [node name="PlayerInput" type="Node" parent="."]
 script = ExtResource("4_input")
 
