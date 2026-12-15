@@ -56,6 +56,7 @@ var _enemy_views: Dictionary[DamageableEntity, Sprite2D] = {}
 @onready var _player_input: PlayerInput = $PlayerInput
 @onready var _gestures: TouchGestures = $TouchGestures
 @onready var _action_buttons: ActionButtons = $Hud/ActionButtons
+@onready var _control_hints: ControlHints = $Hud/ControlHints
 @onready var _hearts: HeartsHud = $Hud/Hearts
 @onready var _currency_counter: CurrencyCounter = $Hud/CurrencyCounter
 @onready var _debug_overlay: DebugOverlay = $Hud/DebugOverlay
@@ -72,6 +73,7 @@ func _ready() -> void:
 	_world.scale = Vector2.ONE * WorldConfig.PIXEL_SCALE
 	_gestures.player_node = _knight
 	currency.total_changed.connect(_currency_counter.show_total)
+	_control_hints.set_melee_button(_action_buttons.get_button(GameActions.MELEE))
 	_player_input.set_interaction_handler(_try_interact)
 	_player_input.pause_requested.connect(_open_pause)
 	_pause_menu.resume_requested.connect(_resume_play)
@@ -187,6 +189,7 @@ func _connect_run_systems() -> void:
 	turns.turn_ended.connect(_on_turn_ended)
 	health.health_changed.connect(_hearts.show_health)
 	health.died.connect(_on_player_died)
+	_control_hints.watch(turns)
 	_hearts.show_health(health.half_hearts, health.max_half_hearts)
 	_currency_counter.show_total(currency.total)
 
@@ -210,6 +213,7 @@ func _enter_floor(state: Dictionary = {}) -> void:
 	_elevator.position = WorldConfig.cell_center(floor_data.elevator_cell)
 	_altar.show_altar(_altar_cell(), sanctification.is_sanctified(floor_index))
 	_floor_number.text = str(floor_index)
+	_control_hints.set_floor(floor_index)
 	_attack_effects.clear()
 	_clear_noise_effects()
 	attacks = PlayerAttacks.new(floor_data.grid, player, turns)
@@ -594,4 +598,14 @@ func _refresh() -> void:
 		elif view is BossView:
 			(view as BossView).show_boss(enemy as FinalBoss)
 	_action_buttons.set_interact_available(can_interact())
+	_control_hints.set_enemy_adjacent(_awake_enemy_adjacent())
 	_debug_overlay.show_state(run_seed, turns.get_turn(), player.facing)
+
+
+## Whether an awake enemy stands on a cell next to the knight (not diagonal).
+func _awake_enemy_adjacent() -> bool:
+	for enemy: DamageableEntity in enemies:
+		var gap: Vector2i = (enemy.cell - player.cell).abs()
+		if gap.x + gap.y == 1 and enemy.get(&"awake") == true and enemy.is_alive():
+			return true
+	return false
