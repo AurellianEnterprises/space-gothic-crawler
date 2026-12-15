@@ -1,13 +1,12 @@
 class_name SlotScreen
 extends Node
-## The start screen: three save slot cards. Tapping a card with a suspended run takes the
-## save (read and delete) and resumes it; tapping an empty or unreadable card starts a new
-## run in that slot. Main runs as a child of this node and hands control back when its
-## restart buttons are pressed.
+## Saved cards resume without removing the save. Empty or unreadable cards start a
+## fresh run. Only a confirmed trash button press deletes a save from this screen.
 
 const MAIN_SCENE := "res://scenes/main.tscn"
 const RUN_ICON := "res://assets/placeholder/slot_saved_floppy_placeholder.svg"
 const EMPTY_ICON := "res://assets/placeholder/button_plus_placeholder.svg"
+const DELETE_ICON := "res://assets/placeholder/button_delete_placeholder.svg"
 const _BACKGROUND := Color(0.05, 0.02, 0.04)
 const _SPACING := 60
 const _CARD_SIZE := Vector2(600, 260)
@@ -19,6 +18,9 @@ var slots: SaveSlots
 ## The running Main, or null while the cards are shown.
 var main: Node
 
+var _delete_popup := ConfirmPopup.new("Delete")
+var _pending_slot := 0
+var _delete_buttons: Array[TextureButton] = []
 var _cards_root: ColorRect
 var _cards: Array[Button] = []
 
@@ -31,21 +33,33 @@ func _ready() -> void:
 
 ## Redraws every card from the slot files on disk.
 func refresh() -> void:
-	var summaries := slots.list()
 	for i in _cards.size():
-		_show_card(_cards[i], summaries[i])
+		# A valid wrapper can still contain an unreadable snapshot.
+		var result := slots.read(i + 1)
+		_show_card(i, result)
+
+
+func _request_delete(index: int) -> void:
+	if main == null and not _delete_popup.visible:
+		_pending_slot = index
+		_delete_popup.show()
+
+
+func _confirm_delete() -> void:
+	if slots.delete(_pending_slot):
+		_show_card(_pending_slot - 1, slots.read(_pending_slot))
 
 
 ## Opens slot `index`: resumes its suspended run, or starts a new run there.
 func open_slot(index: int) -> void:
-	if main != null or not SaveSlots.is_valid_index(index):
+	if main != null or _delete_popup.visible or not SaveSlots.is_valid_index(index):
 		return
 	var next: Node = load(MAIN_SCENE).instantiate()
 	next.active_slot = index
 	next.save_slots = slots
-	var taken := slots.take(index)
-	if taken["error"] == OK:
-		next.resume_from(taken["snapshot"])
+	var saved := slots.read(index)
+	if saved["error"] == OK:
+		next.resume_from(saved["snapshot"])
 	next.exit_requested.connect(_on_main_exit_requested)
 	_cards_root.hide()
 	main = next
@@ -120,18 +134,32 @@ func _build_cards() -> void:
 		number.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(number)
 
-		column.add_child(button)
+		var line := HBoxContainer.new()
+		line.alignment = BoxContainer.ALIGNMENT_CENTER
+		line.add_theme_constant_override(&"separation", InputConfig.BUTTON_SPACING)
+		column.add_child(line)
+		line.add_child(button)
+		var trash := ConfirmPopup.add_icon(
+			line, "Delete%d" % index, DELETE_ICON, _request_delete.bind(index)
+		)
+		trash.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_delete_buttons.append(trash)
 		_cards.append(button)
 
+	_cards_root.add_child(_delete_popup)
+	_delete_popup.confirmed.connect(_confirm_delete)
 
-func _show_card(button: Button, summary: Dictionary) -> void:
+
+func _show_card(i: int, result: Dictionary) -> void:
+	var button := _cards[i]
+	_delete_buttons[i].visible = result["error"] == OK
 	var icon: TextureRect = button.get_node("Row/Icon")
 	var number: Label = button.get_node("Row/Number")
-	if summary["is_empty"]:
+	if result["error"] != OK:
 		icon.texture = load(EMPTY_ICON)
 		number.text = ""
 		number.hide()
 	else:
 		icon.texture = load(RUN_ICON)
-		number.text = str(summary["floor_index"])
+		number.text = str(result["floor_index"])
 		number.show()

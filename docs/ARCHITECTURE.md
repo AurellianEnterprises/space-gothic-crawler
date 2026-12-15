@@ -487,8 +487,9 @@ Main
 - **Slot screen** (`scenes/start.tscn`, `scripts/ui/slot_screen.gd`, `SlotScreen`) — the project's
   main scene. A plain `Node` that builds three card buttons (floppy-disk icon plus floor number, or a
   plus for an empty or unreadable slot). Opening a slot instantiates `main.tscn` as its own child,
-  sets `Main.active_slot` and `Main.save_slots`, and `take()`s the slot to resume it (a failed take
-  starts a new run with a fresh seed). When the run's game-over or victory restart button is pressed,
+  sets `Main.active_slot` and `Main.save_slots`, and resumes via `read()`. A failed read starts a fresh run.
+  Only validated saves show a trash button. The shared `ConfirmPopup` check deletes that slot
+  and restores the plus on success. The X leaves it unchanged. When the run's game-over or victory restart button is pressed,
   Main emits `exit_requested`; the slot screen frees Main and shows the refreshed cards again.
 - **Autosave** lives in Main and is active only when `active_slot > 0` (Main loaded on its own, as in
   scene tests, never touches disk; its restart buttons still call `restart()`). `Main.autosave()`
@@ -499,8 +500,8 @@ Main
   `NOTIFICATION_WM_WINDOW_FOCUS_OUT`, at the start of a new run (including the pause menu's in-game
   `restart()`, which replaces the slot's old save) and after each descent. The per-turn save is what
   makes web reloads work: on web, `user://` writes reach IndexedDB only on a later frame, and a hidden
-  tab stops running frames, so a save made only on focus loss may never be flushed. Resuming does
-  not re-save, so a loaded save stays consumed until the next finished turn. Dying or winning deletes the slot, and `autosave()` refuses while dead or won.
+  tab stops running frames, so a save made only on focus loss may never be flushed. Resuming keeps
+  the file intact until the next autosave. Dying or winning deletes the slot, and `autosave()` refuses while dead or won.
 - **Audio** (`scripts/audio/sound_config.gd`, `scripts/audio/sound_service.gd`) — `SoundConfig`
   maps the 13 v1 cue ids (`melee`, `shot`, `shove`, `player_hit`, `enemy_hit`, `enemy_death`,
   `warning`, `sanctify`, `upgrade_bought`, `elevator`, `boss_defeated`, `victory`, `game_over`)

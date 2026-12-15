@@ -1312,9 +1312,9 @@ Pausing freezes the game completely.
 
 The pause menu includes quicksave/resume.
 
-Quicksaves behave like suspend saves rather than rollback checkpoints.
+Loading a quicksave keeps it until the next autosave replaces it. Death or victory clears the slot.
 
-A loaded quicksave should be consumed so it cannot be repeatedly reused.
+To start over from the slot screen, tap the trash icon beside a saved run, confirm with the check, then tap the plus. The X cancels deletion.
 
 The game should also create an automatic emergency suspend save when:
 

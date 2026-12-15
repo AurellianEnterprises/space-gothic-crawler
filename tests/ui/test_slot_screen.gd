@@ -78,7 +78,7 @@ func test_empty_slot_starts_new_run_and_saves_at_floor_start() -> void:
 	assert_true(screen.slots.summary(2)["is_empty"])
 
 
-func test_suspend_notifications_save_and_tapping_resumes_and_consumes() -> void:
+func test_suspend_notifications_save_and_tapping_resumes_and_keeps() -> void:
 	for what: int in [
 		Node.NOTIFICATION_APPLICATION_PAUSED,
 		Node.NOTIFICATION_APPLICATION_FOCUS_OUT,
@@ -97,12 +97,15 @@ func test_suspend_notifications_save_and_tapping_resumes_and_consumes() -> void:
 		assert_eq(screen.slots.read(2)["snapshot"], expected, "notification %d saves" % what)
 		screen.free()
 
-		# Reopen: the card shows the floor; tapping resumes exactly and consumes the save.
+		# Reopen: the card shows the floor; tapping resumes exactly and keeps the save.
 		var reopened := _screen()
 		assert_eq(_number(reopened, 2).text, "1")
 		reopened.card(2).pressed.emit()
 		assert_eq(RunSnapshot.capture(reopened.main), expected)
-		assert_eq(reopened.slots.read(2)["error"], ERR_FILE_NOT_FOUND, "loaded save is consumed")
+		assert_eq(reopened.slots.read(2)["snapshot"], expected)
+		reopened.main.turns.submit_action(TurnAction.wait())
+		assert_eq(reopened.main.turns.get_turn(), 3)
+		assert_eq(reopened.slots.read(2)["snapshot"], RunSnapshot.capture(reopened.main))
 		reopened.free()
 
 		# Clean up for the next notification so each case starts from an empty slot.
@@ -248,6 +251,8 @@ func test_corrupt_slot_shows_empty_and_other_slots_work() -> void:
 	var screen := _screen()
 	assert_eq(_icon_path(screen, 1), SlotScreen.EMPTY_ICON)
 	assert_eq(_number(screen, 3).text, "6")
+	assert_false(screen.find_child("Delete1", true, false).visible)
+	assert_eq(FileAccess.get_file_as_string(slots.slot_path(1)), "{broken")
 	screen.card(1).pressed.emit()
 	assert_not_null(screen.main)
 	assert_eq(screen.main.floor_index, 1)
@@ -264,3 +269,57 @@ func test_main_without_slot_never_saves() -> void:
 	main.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
 	assert_true(SaveSlots.new(_temp_dir).summary(1)["is_empty"])
 	main.free()
+
+
+func test_delete_requires_confirmation_and_plus_reuses_only_that_slot() -> void:
+	var slots := SaveSlots.new(_temp_dir)
+	var other := _snapshot_on_floor(3)
+	assert_true(slots.write(1, other))
+	assert_true(slots.write(2, _snapshot_on_floor(4)))
+	var original := FileAccess.get_file_as_string(slots.slot_path(2))
+	var screen := _screen()
+	await wait_process_frames(2)
+	var trash: TextureButton = screen.find_child("Delete2", true, false)
+	assert_true(trash.is_visible_in_tree())
+	assert_false(screen.find_child("Delete3", true, false).visible)
+	assert_gte(trash.size.x, float(InputConfig.BUTTON_SIZE))
+	assert_gte(trash.size.y, float(InputConfig.BUTTON_SIZE))
+	assert_gte(trash.global_position.x, screen.card(2).get_global_rect().end.x)
+	var popup := screen.get_node("Cards/DeletePopup")
+	trash.pressed.emit()
+	assert_true(popup.visible)
+	assert_eq(FileAccess.get_file_as_string(slots.slot_path(2)), original)
+	popup.find_child("CancelDelete", true, false).pressed.emit()
+	assert_false(popup.visible)
+	assert_eq(FileAccess.get_file_as_string(slots.slot_path(2)), original)
+
+	trash.pressed.emit()
+	screen.find_child("Delete1", true, false).pressed.emit()
+	screen.card(1).pressed.emit()
+	assert_null(screen.main)
+	popup.find_child("ConfirmDelete", true, false).pressed.emit()
+	assert_false(popup.visible)
+	assert_false(trash.visible)
+	assert_false(FileAccess.file_exists(slots.slot_path(2)))
+	assert_eq(_icon_path(screen, 2), SlotScreen.EMPTY_ICON)
+	screen.card(2).pressed.emit()
+	assert_eq(screen.main.floor_index, 1)
+	assert_eq(slots.read(2)["snapshot"], RunSnapshot.capture(screen.main))
+	assert_eq(slots.read(1)["snapshot"], other)
+
+
+class FailedDeleteSlots extends SaveSlots:
+	func delete(_index: int) -> bool:
+		return false
+
+
+func test_failed_delete_keeps_saved_card() -> void:
+	var slots := FailedDeleteSlots.new(_temp_dir)
+	assert_true(slots.write(1, _snapshot_on_floor(2)))
+	var screen := _screen()
+	screen.slots = slots
+	screen.find_child("Delete1", true, false).pressed.emit()
+	screen.find_child("ConfirmDelete", true, false).pressed.emit()
+	assert_eq(_icon_path(screen, 1), SlotScreen.RUN_ICON)
+	assert_true(screen.find_child("Delete1", true, false).visible)
+	assert_eq(slots.read(1)["error"], OK)
