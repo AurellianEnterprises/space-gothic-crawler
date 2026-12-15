@@ -114,6 +114,12 @@ static func initial_roster(
 			BossSpawner.beacon_room(floor_data), floor_data.elevator_cell
 		)
 		result.append(boss)
+		occupied.append(boss_cell)
+	for crawler in RushCrawlerSpawner.spawn_pack(
+		floor_data, run_seed, floor_index, player, telegraph_board, null, occupied
+	):
+		occupied.append(crawler.cell)
+		result.append(crawler)
 	return result
 
 
@@ -128,6 +134,8 @@ static func from_dict(
 			enemy = BasicDemon.new(cell, grid, player)
 		"swarm":
 			enemy = SwarmUnit.new(cell, grid, player)
+		"rush":
+			enemy = RushCrawler.new(cell, grid, player, board)
 		"ranged":
 			enemy = RangedUnit.new(cell, grid, player, board)
 		"miniboss":
