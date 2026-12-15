@@ -1,0 +1,30 @@
+class_name BossView
+extends Sprite2D
+## Draws the FinalBoss's cell and facing. Holds no game state.
+
+const _HIT_TINT := Color(2.5, 2.2, 1.8)
+const _HIT_FLASH_SECONDS := 0.25
+
+var _flash: Tween
+
+
+func _ready() -> void:
+	texture = load(WorldConfig.BOSS_TEXTURE)
+
+
+func show_boss(boss: FinalBoss) -> void:
+	visible = boss.is_alive()
+	if not visible:
+		return
+	position = WorldConfig.cell_center(boss.cell)
+	# The art faces north, and Facing.Dir counts clockwise quarter turns from north.
+	rotation_degrees = 90.0 * boss.facing
+
+
+## Brightens briefly and fades back, to show the boss took a hit.
+func flash_hit() -> void:
+	if _flash != null:
+		_flash.kill()
+	modulate = _HIT_TINT
+	_flash = create_tween()
+	_flash.tween_property(self, ^"modulate", Color.WHITE, _HIT_FLASH_SECONDS)

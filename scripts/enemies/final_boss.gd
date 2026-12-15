@@ -1,0 +1,148 @@
+class_name FinalBoss
+extends DamageableEntity
+## The final boss on the last floor. It combines two attacks the knight already knows: the
+## Warden's arc slam and the ranged unit's lane shot. It never leaves the beacon room and
+## never stands on the beacon cell.
+##
+## Each turn it does one thing, in this order: resolve its warning, slam a knight in its
+## front arc, shoot a knight in a clear lane 2 to 5 cells away, turn to face an adjacent
+## knight, or step toward the knight.
+
+var facing := Facing.Dir.SOUTH
+var awake := false
+var attack: TelegraphedAttack
+
+var _grid: GridMapData
+var _player: PlayerState
+var _room: Rect2i
+var _beacon: Vector2i
+var _turns_ref: WeakRef
+
+
+func _init(
+	start: Vector2i,
+	grid: GridMapData,
+	player: PlayerState,
+	board: TelegraphBoard,
+	room: Rect2i,
+	beacon: Vector2i
+) -> void:
+	super(start, CombatConfig.BOSS_HP)
+	shove_immune = true
+	_grid = grid
+	_player = player
+	_room = room
+	_beacon = beacon
+	attack = TelegraphedAttack.new(board, self)
+	died.connect(_on_died)
+
+
+func register_with(turns: TurnManager) -> bool:
+	_turns_ref = weakref(turns)
+	return turns.register_actor(self)
+
+
+func blocks_cell(target: Vector2i) -> bool:
+	return is_alive() and cell == target
+
+
+func take_turn(turn: int) -> void:
+	if not is_alive():
+		return
+	if attack.is_active():
+		attack.advance(turn, _player.cell)
+		return
+	if not awake:
+		awake = BasicDemon.has_line_of_sight(_grid, cell, _player.cell)
+		if not awake:
+			return
+
+	var arc := PlayerAttacks.melee_cells_for(cell, facing)
+	if arc.has(_player.cell):
+		attack.begin(cell, arc, CombatConfig.BOSS_ARC_DAMAGE_HALF_HEARTS, turn)
+		return
+	var lane := lane_toward(_player.cell)
+	if not lane.is_empty():
+		_face((_player.cell - cell).sign())
+		attack.begin(cell, lane, CombatConfig.BOSS_LANE_DAMAGE_HALF_HEARTS, turn)
+		return
+	if _face(_player.cell - cell):
+		return
+
+	var next := _next_step()
+	if next != cell:
+		_face(next - cell)
+		cell = next
+
+
+## The cells it would warn for a lane shot at target, or none if target isn't in a clear
+## straight lane between BOSS_LANE_MIN_RANGE and BOSS_LANE_RANGE cells away.
+func lane_toward(target: Vector2i) -> Array[Vector2i]:
+	var lane: Array[Vector2i] = []
+	var delta := target - cell
+	var distance := absi(delta.x) + absi(delta.y)
+	if (delta.x != 0 and delta.y != 0) or distance < CombatConfig.BOSS_LANE_MIN_RANGE \
+			or distance > CombatConfig.BOSS_LANE_RANGE:
+		return lane
+	for i in range(1, CombatConfig.BOSS_LANE_RANGE + 1):
+		var lane_cell := cell + delta.sign() * i
+		if not _grid.is_open(lane_cell):
+			break
+		lane.append(lane_cell)
+	if not lane.has(target):
+		lane.clear()
+	return lane
+
+
+## Returns false, changing nothing, unless step is one cardinal cell.
+func _face(step: Vector2i) -> bool:
+	for dir: Facing.Dir in Facing.Dir.values():
+		if Facing.offset(dir) == step:
+			facing = dir
+			return true
+	return false
+
+
+## First cell of a shortest path to the knight, or the current cell if there is none or
+## it would leave the room. While the knight is in the room, only paths inside it count.
+func _next_step() -> Vector2i:
+	var knight_in_room := _room.has_point(_player.cell)
+	var queue: Array[Vector2i] = [cell]
+	var first: Dictionary[Vector2i, Vector2i] = {cell: cell}
+	var head := 0
+	while head < queue.size():
+		var current := queue[head]
+		head += 1
+		for neighbor in _grid.get_walkable_neighbors(current):
+			if neighbor == _player.cell:
+				return first[current] if _room.has_point(first[current]) else cell
+			if first.has(neighbor) or neighbor == _beacon:
+				continue
+			if _room.has_point(neighbor):
+				if _is_occupied(neighbor):
+					continue
+			elif knight_in_room:
+				continue
+			first[neighbor] = neighbor if current == cell else first[current]
+			queue.append(neighbor)
+	return cell
+
+
+func _is_occupied(target: Vector2i) -> bool:
+	var turns := _get_turn_manager()
+	if turns == null:
+		return false
+	for actor in turns.get_actors():
+		if actor != self and actor.has_method(&"blocks_cell") and actor.call(&"blocks_cell", target):
+			return true
+	return false
+
+
+func _get_turn_manager() -> TurnManager:
+	return null if _turns_ref == null else _turns_ref.get_ref() as TurnManager
+
+
+func _on_died() -> void:
+	var turns := _get_turn_manager()
+	if turns != null:
+		turns.unregister_actor(self)
