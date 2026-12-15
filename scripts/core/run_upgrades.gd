@@ -1,6 +1,9 @@
 class_name RunUpgrades
 extends RefCounted
 
+## Emitted when one or more upgrades are bought at an upgrade table.
+signal purchased(basket: Array[StringName])
+
 var _levels: Dictionary[StringName, int] = {}
 var _health: PlayerHealth
 
@@ -73,3 +76,5 @@ func apply_purchase(basket: Array[StringName]) -> void:
 	if _bonus(UpgradeDef.Effect.DIRECTIONAL_DEFENSE) > 0:
 		_health.directional_defense = true
 	_health.increase_max(bonus_half_hearts() - before)
+	if not basket.is_empty():
+		purchased.emit(basket.duplicate())
