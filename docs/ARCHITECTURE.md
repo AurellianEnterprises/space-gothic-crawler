@@ -455,18 +455,20 @@ Main
   semantics). Empty, truncated, corrupt, wrong-type or unknown-version files are reported as errors
   in summaries (`is_empty = true`, non-`OK` `error`) without crashing or mutating the broken file.
 - **Slot screen** (`scenes/start.tscn`, `scripts/ui/slot_screen.gd`, `SlotScreen`) — the project's
-  main scene. A plain `Node` that builds three card buttons (elevator icon plus floor number, or a
+  main scene. A plain `Node` that builds three card buttons (floppy-disk icon plus floor number, or a
   plus for an empty or unreadable slot). Opening a slot instantiates `main.tscn` as its own child,
   sets `Main.active_slot` and `Main.save_slots`, and `take()`s the slot to resume it (a failed take
   starts a new run with a fresh seed). When the run's game-over or victory restart button is pressed,
   Main emits `exit_requested`; the slot screen frees Main and shows the refreshed cards again.
 - **Autosave** lives in Main and is active only when `active_slot > 0` (Main loaded on its own, as in
   scene tests, never touches disk; its restart buttons still call `restart()`). `Main.autosave()`
-  writes a mid-floor `RunSnapshot` on `NOTIFICATION_APPLICATION_PAUSED`,
-  `NOTIFICATION_APPLICATION_FOCUS_OUT`, `NOTIFICATION_WM_WINDOW_FOCUS_OUT`, at the start of a new run
-  (including the pause menu's in-game `restart()`, which replaces the slot's old save) and after
-  each descent. Resuming does not re-save, so a loaded save stays consumed until the next
-  trigger. Dying or winning deletes the slot, and `autosave()` refuses while dead or won.
+  writes a mid-floor `RunSnapshot` after every finished turn (`TurnManager.turn_ended`), on
+  `NOTIFICATION_APPLICATION_PAUSED`, `NOTIFICATION_APPLICATION_FOCUS_OUT`,
+  `NOTIFICATION_WM_WINDOW_FOCUS_OUT`, at the start of a new run (including the pause menu's in-game
+  `restart()`, which replaces the slot's old save) and after each descent. The per-turn save is what
+  makes web reloads work: on web, `user://` writes reach IndexedDB only on a later frame, and a hidden
+  tab stops running frames, so a save made only on focus loss may never be flushed. Resuming does
+  not re-save, so a loaded save stays consumed until the next finished turn. Dying or winning deletes the slot, and `autosave()` refuses while dead or won.
 - `run_seed` and `floor_index` are exported on Main and set up the first run of each launch.
 
 ## Balance tools

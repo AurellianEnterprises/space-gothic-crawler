@@ -109,7 +109,8 @@ func _notification(what: int) -> void:
 		autosave()
 
 
-## Writes a suspend save of the current turn to the active slot. Does nothing (returns false)
+## Writes a suspend save of the current turn to the active slot. Called after every finished
+## turn, on each new floor and run, and on app pause / focus loss. Does nothing (returns false)
 ## without a slot, before the run is set up, or once the knight is dead or the run is won.
 func autosave() -> bool:
 	if not _is_saving() or not is_node_ready() or health == null:
@@ -557,6 +558,10 @@ func _on_turn_ended(_turn: int) -> void:
 		autosave()
 	else:
 		_refresh()
+		# Save every finished turn while the game is still running. On web, user:// writes
+		# reach IndexedDB only on a later frame, and a hidden tab stops running frames, so a
+		# save made only on focus loss can be lost on reload.
+		autosave()
 
 
 func _on_enemy_attacked_player(

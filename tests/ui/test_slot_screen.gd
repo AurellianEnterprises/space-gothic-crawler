@@ -59,6 +59,7 @@ func test_cards_show_empty_or_floor_number() -> void:
 		assert_false(_number(screen, index).visible)
 		assert_eq(screen.card(index).text, "", "cards carry no text")
 	assert_eq(_icon_path(screen, 2), SlotScreen.RUN_ICON)
+	assert_ne(SlotScreen.RUN_ICON, WorldConfig.ELEVATOR_TEXTURE, "saved slots use their own icon")
 	assert_true(_number(screen, 2).visible)
 	assert_eq(_number(screen, 2).text, "4")
 	assert_gte(screen.card(1).custom_minimum_size.y, float(InputConfig.BUTTON_SIZE))
@@ -103,6 +104,29 @@ func test_suspend_notifications_save_and_tapping_resumes_and_consumes() -> void:
 
 		# Clean up for the next notification so each case starts from an empty slot.
 		SaveSlots.new(_temp_dir).delete(2)
+
+
+func test_every_finished_turn_autosaves_turn_position_and_facing() -> void:
+	var screen := _screen()
+	screen.open_slot(1)
+	var main: Node = screen.main
+	main._unregister_enemies()
+	main.player.facing = Facing.Dir.EAST
+	main.turns.submit_action(TurnAction.wait())
+	main.turns.submit_action(TurnAction.wait())
+	main.turns.submit_action(TurnAction.wait())
+	assert_eq(main.turns.get_turn(), 3)
+	var saved: Dictionary = screen.slots.read(1)["snapshot"]
+	assert_eq(saved, RunSnapshot.capture(main), "the save matches the live run without any notification")
+	screen.free()
+
+	# Simulates a reload: a fresh slot screen resumes at the saved turn, cell and facing.
+	var reopened := _screen()
+	reopened.card(1).pressed.emit()
+	assert_eq(reopened.main.turns.get_turn(), 3)
+	assert_eq(reopened.main.player.facing, Facing.Dir.EAST)
+	assert_eq(RunSnapshot.capture(reopened.main), saved)
+	reopened.free()
 
 
 func test_descending_autosaves_the_new_floor() -> void:

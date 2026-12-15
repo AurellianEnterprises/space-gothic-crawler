@@ -6,7 +6,7 @@ extends Node
 ## restart buttons are pressed.
 
 const MAIN_SCENE := "res://scenes/main.tscn"
-const RUN_ICON := "res://assets/placeholder/elevator_placeholder.svg"
+const RUN_ICON := "res://assets/placeholder/slot_saved_floppy_placeholder.svg"
 const EMPTY_ICON := "res://assets/placeholder/button_plus_placeholder.svg"
 const _BACKGROUND := Color(0.05, 0.02, 0.04)
 const _SPACING := 60
