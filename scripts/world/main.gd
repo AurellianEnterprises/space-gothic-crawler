@@ -496,13 +496,64 @@ func _show_exit() -> void:
 
 
 ## Returns true when pressing wait/interact right now would perform an interaction
-## (plant the cross, open the upgrade table, or light the beacon) rather than waiting.
+## (plant the cross, open the upgrade table, light the beacon, or toggle a door) rather than waiting.
 func can_interact() -> bool:
-	return _can_plant_cross() or _can_open_upgrade_table() or _can_light_beacon()
+	return (
+		_can_plant_cross()
+		or _can_open_upgrade_table()
+		or _can_light_beacon()
+		or _can_toggle_door()
+	)
 
 
 func _try_interact() -> bool:
-	return _try_plant_cross() or _try_open_upgrade_table() or _try_light_beacon()
+	return (
+		_try_plant_cross()
+		or _try_open_upgrade_table()
+		or _try_light_beacon()
+		or _try_toggle_door()
+	)
+
+
+func _can_toggle_door() -> bool:
+	if floor_data == null or player == null or is_run_won:
+		return false
+	if health != null and not health.is_alive():
+		return false
+	var target := Facing.cell_front(player.cell, player.facing)
+	var cell_type := floor_data.grid.get_cell(target)
+	if cell_type != GridMapData.Cell.DOOR_OPEN and cell_type != GridMapData.Cell.DOOR_CLOSED:
+		return false
+	return not _is_door_occupied(target)
+
+
+func _is_door_occupied(cell: Vector2i) -> bool:
+	if player != null and player.cell == cell:
+		return true
+	if floor_data != null and floor_data.grid.movement_blocker == cell:
+		return true
+	for enemy: DamageableEntity in enemies:
+		if enemy.is_alive() and enemy.cell == cell:
+			return true
+	return false
+
+
+func _try_toggle_door() -> bool:
+	if not turns.is_waiting_for_player() or not _can_toggle_door():
+		return false
+	var target := Facing.cell_front(player.cell, player.facing)
+	var next_type := (
+		GridMapData.Cell.DOOR_CLOSED
+		if floor_data.grid.get_cell(target) == GridMapData.Cell.DOOR_OPEN
+		else GridMapData.Cell.DOOR_OPEN
+	)
+	floor_data.grid.set_cell(target, next_type)
+	_floor_view.update_cell(target, next_type)
+	var ok := turns.submit_action(
+		TurnAction.interact({"door": target, "open": next_type == GridMapData.Cell.DOOR_OPEN})
+	)
+	autosave()
+	return ok
 
 
 func _can_light_beacon() -> bool:

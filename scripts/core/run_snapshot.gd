@@ -54,12 +54,15 @@ static func capture(main: Node) -> Dictionary:
 			var tile := hazard.cells[0]
 			pools.append({"cell": [tile.x, tile.y], "remaining": hazard.remaining})
 
+	var doors := _capture_doors(main.floor_data.grid)
+
 	var snapshot := {
 		"cell": [main.player.cell.x, main.player.cell.y],
 		"facing": main.player.facing,
 		"table_state": main.upgrade_table.state,
 		"miniboss_defeated": main.is_miniboss_defeated,
 		"enemies": enemies,
+		"doors": doors,
 		"format_version": FORMAT_VERSION,
 		"run_seed": int(main.run_seed),
 		"floor_index": int(main.floor_index),
@@ -241,7 +244,7 @@ static func _parse(data: Variant) -> Dictionary:
 		if dict.has("acid_pools"):
 			return _fail()
 		# Preserve the floor-start contract without accepting a mislabelled mid-floor save.
-		for field in floor_fields:
+		for field in floor_fields + ["doors"]:
 			if dict.has(field):
 				return _fail()
 		state.run_won = false
@@ -257,9 +260,15 @@ static func _parse(data: Variant) -> Dictionary:
 	if (dict.run_won and not dict.boss_defeated) or (dict.boss_defeated and floor_index != CombatConfig.BOSS_FLOOR):
 		return _fail()
 
-	# Validate occupancy against a detached floor, including the original altar blocker.
+	# Validate occupancy against a detached floor, including the original altar blocker and door states.
 	var seed_value := int(dict.run_seed)
 	var terrain := FloorGenerator.generate(seed_value, floor_index)
+	if dict.has("doors"):
+		if not _apply_doors(dict.doors, terrain.grid):
+			return _fail()
+	else:
+		# Legacy pre-door v2 autosaves expect every generated doorway to be open.
+		_open_all_doors(terrain.grid)
 	var initial := EnemySpawner.initial_roster(terrain, seed_value, floor_index,
 			PlayerState.new(terrain.start_cell), TelegraphBoard.new())
 	var demo := DemonstrationDemon.place(terrain, seed_value, floor_index, initial)
@@ -390,6 +399,55 @@ static func _valid_warning(row: Dictionary, grid: GridMapData, turn: int) -> boo
 	for pair: Variant in warning.cells:
 		if not _pair(pair) or not grid.is_in_bounds(Vector2i(pair[0], pair[1])):
 			return false
+	return true
+
+
+static func _capture_doors(grid: GridMapData) -> Array:
+	var doors: Array = []
+	for y in grid.size.y:
+		for x in grid.size.x:
+			var cell := Vector2i(x, y)
+			var type := grid.get_cell(cell)
+			if type == GridMapData.Cell.DOOR_OPEN or type == GridMapData.Cell.DOOR_CLOSED:
+				doors.append({"cell": [x, y], "open": type == GridMapData.Cell.DOOR_OPEN})
+	return doors
+
+
+static func _open_all_doors(grid: GridMapData) -> void:
+	for y in grid.size.y:
+		for x in grid.size.x:
+			var cell := Vector2i(x, y)
+			if grid.get_cell(cell) == GridMapData.Cell.DOOR_CLOSED:
+				grid.set_cell(cell, GridMapData.Cell.DOOR_OPEN)
+
+
+static func _apply_doors(raw_doors: Variant, grid: GridMapData) -> bool:
+	if not raw_doors is Array:
+		return false
+	var expected: Dictionary[Vector2i, bool] = {}
+	for y in grid.size.y:
+		for x in grid.size.x:
+			var cell := Vector2i(x, y)
+			var type := grid.get_cell(cell)
+			if type == GridMapData.Cell.DOOR_OPEN or type == GridMapData.Cell.DOOR_CLOSED:
+				expected[cell] = true
+	var updates: Dictionary[Vector2i, bool] = {}
+	for entry: Variant in raw_doors:
+		if not entry is Dictionary:
+			return false
+		if not _pair(entry.get("cell")) or typeof(entry.get("open")) != TYPE_BOOL:
+			return false
+		var door_cell := Vector2i(entry.cell[0], entry.cell[1])
+		if not expected.has(door_cell) or updates.has(door_cell):
+			return false
+		updates[door_cell] = entry.open
+	if updates.size() != expected.size():
+		return false
+	for door_cell: Vector2i in updates:
+		grid.set_cell(
+			door_cell,
+			GridMapData.Cell.DOOR_OPEN if updates[door_cell] else GridMapData.Cell.DOOR_CLOSED
+		)
 	return true
 
 

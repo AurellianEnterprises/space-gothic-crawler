@@ -26,27 +26,55 @@ func _reachable(grid: GridMapData, start: Vector2i) -> int:
 	var seen := {start: true}
 	var pending: Array[Vector2i] = [start]
 	while not pending.is_empty():
-		for neighbor in grid.get_walkable_neighbors(pending.pop_back()):
+		for neighbor in grid.get_neighbors(pending.pop_back()):
+			if grid.get_cell(neighbor) == GridMapData.Cell.WALL or neighbor == grid.movement_blocker:
+				continue
 			if not seen.has(neighbor):
 				seen[neighbor] = true
 				pending.append(neighbor)
 	return seen.size()
 
 
+func _touches_room(cell: Vector2i, room: Rect2i) -> bool:
+	for dir: Facing.Dir in Facing.Dir.values():
+		if room.has_point(cell + Facing.offset(dir)):
+			return true
+	return false
+
+
 func test_all_cells_and_landmarks_reachable_across_200_seeds() -> void:
+	var total_eligible := 0
+	var total_closed := 0
 	for run_seed in 200:
 		var index := 1 + run_seed % 10
 		var data := FloorGenerator.generate(run_seed, index)
 		var context := "seed %d floor %d" % [run_seed, index]
 		var count := 0
 		var doors := 0
+		var special_rooms: Array[Rect2i] = [
+			data.rooms.front(), data.altar_room, data.upgrade_table_room,
+		]
+		if index == CombatConfig.BOSS_FLOOR:
+			special_rooms.append(data.rooms.back())
 		for y in data.grid.size.y:
 			for x in data.grid.size.x:
 				var cell := Vector2i(x, y)
-				if data.grid.get_cell(cell) != GridMapData.Cell.WALL:
+				var type := data.grid.get_cell(cell)
+				if type != GridMapData.Cell.WALL:
 					count += 1
-				if data.grid.get_cell(cell) == GridMapData.Cell.DOOR_OPEN:
+				if type == GridMapData.Cell.DOOR_OPEN or type == GridMapData.Cell.DOOR_CLOSED:
 					doors += 1
+					var touches_special := false
+					for room in special_rooms:
+						if _touches_room(cell, room):
+							touches_special = true
+							break
+					if touches_special:
+						assert_eq(type, GridMapData.Cell.DOOR_OPEN, "%s special room door stays open" % context)
+					else:
+						total_eligible += 1
+						if type == GridMapData.Cell.DOOR_CLOSED:
+							total_closed += 1
 		assert_gt(doors, 0, context)
 		assert_eq(_reachable(data.grid, data.start_cell), count, context)
 		assert_has(data.rooms, data.altar_room, context)
@@ -58,6 +86,10 @@ func test_all_cells_and_landmarks_reachable_across_200_seeds() -> void:
 		for point in landmarks:
 			assert_eq(landmarks.count(point), 1, context)
 			assert_eq(data.grid.get_cell(point), GridMapData.Cell.FLOOR, context)
+	assert_gt(total_closed, 0, "some eligible doors must start closed")
+	assert_lt(total_closed, total_eligible, "some eligible doors must stay open")
+	var ratio := float(total_closed) / float(total_eligible)
+	assert_between(ratio, 0.25, 0.42, "closed door share should stay near DOOR_CLOSED_CHANCE")
 
 
 func test_last_floor_has_more_walkable_space_on_average() -> void:

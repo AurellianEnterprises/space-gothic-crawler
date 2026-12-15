@@ -28,6 +28,11 @@ func show_grid(grid: GridMapData, sector: Dictionary = {}) -> void:
 			set_cell(cell, _SOURCE_ID, _atlas_coords(grid.get_cell(cell)))
 
 
+## Redraws a single tile (for example when opening or closing a door).
+func update_cell(cell: Vector2i, type: GridMapData.Cell) -> void:
+	set_cell(cell, _SOURCE_ID, _atlas_coords(type))
+
+
 ## The tint a tile type is drawn with right now (white when untinted).
 func tile_tint(type: GridMapData.Cell) -> Color:
 	return _tile_data(type).modulate
