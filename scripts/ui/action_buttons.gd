@@ -10,6 +10,12 @@ var _utility: PlayerUtility
 var _utility_button: TextureButton
 var _interact_button: TextureButton
 var _interact_available := false
+var _buttons := {}
+
+
+## The on-screen button for a GameActions action, or null.
+func get_button(action: StringName) -> TextureButton:
+	return _buttons.get(action)
 
 
 func set_interact_available(available: bool) -> void:
@@ -60,6 +66,7 @@ func _make_button(action: StringName, icon: Texture2D) -> TextureButton:
 		_utility_button = button
 	elif action == GameActions.WAIT_INTERACT:
 		_interact_button = button
+	_buttons[action] = button
 	button.name = action
 	button.texture_normal = icon
 	button.ignore_texture_size = true

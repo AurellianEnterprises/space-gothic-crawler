@@ -314,6 +314,7 @@ Main
    |- FloorCounter
    |  `- Number
    |     `- SectorIcon
+   |- ControlHints
    |- CurrencyCounter
    |- DebugOverlay
    |- PauseMenu
@@ -330,6 +331,15 @@ Main
   PlayerInput is off. Resume restores input, the tree shows a read-only snapshot of
   run upgrades, and a confirmed restart calls `Main.restart()`. The overlay leaves
   the scene tree running so UI and visual effects can finish.
+- **Control hints** (`scripts/ui/control_hints.gd`, `ControlHints`; tunables in `HintConfig`) — a
+  wordless ghost hand on floor 1: a looping swipe until the first `MOVE`, then a looping tap until
+  the first `TURN`. The melee button (`ActionButtons.get_button`) pulses its `self_modulate` while
+  `Main` reports an awake enemy orthogonally next to the knight, until the first `MELEE`. It learns
+  from `TurnManager.player_acted` (`watch(turns)` each run); `Main` calls `set_floor` on floor entry
+  and `set_enemy_adjacent` from `_refresh`. What's learned is a static, session-wide set, so a
+  restart doesn't repeat hints; nothing is saved. `enabled` (default `HintConfig.ENABLED`) turns it
+  all off. The node and hand use `MOUSE_FILTER_IGNORE`, and the hand sits above the screen center,
+  clear of the bottom buttons. Its loops are Tweens (visual only), not gameplay polling.
 - Views only draw. `FloorView` fills a `TileMapLayer` from a `GridMapData`, `KnightView` shows the
   player's cell and facing, and the five enemy views show each live enemy's cell and facing
   (dead enemies are removed on `died`). Main redraws on `TurnManager.player_acted` and
