@@ -210,3 +210,16 @@ func _on_died() -> void:
 	var turns := _get_turn_manager()
 	if turns != null:
 		turns.unregister_actor(self)
+
+
+func to_dict() -> Dictionary:
+	return {
+		"kind": "demon", "cell": [cell.x, cell.y], "hp": hp, "facing": facing,
+		"awake": awake, "warning": {},
+	}
+
+
+func restore_state(data: Dictionary, _turn: int) -> void:
+	hp = int(data.hp)
+	facing = int(data.facing) as Facing.Dir
+	awake = data.awake

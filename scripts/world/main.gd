@@ -84,7 +84,7 @@ func restart() -> void:
 	_start_run()
 
 
-## Restores a run snapshot to the start of its saved floor. Safe to call before or after _ready.
+## Restores a run snapshot at the saved turn. Safe to call before or after _ready.
 func resume_from(data: Variant) -> Error:
 	return RunSnapshot.restore(self, data)
 
@@ -112,7 +112,11 @@ func apply_run_snapshot(state: Dictionary) -> void:
 	_descending = false
 
 	_connect_run_systems()
-	_enter_floor()
+	_enter_floor(state if state.has("floor") else {})
+	if state.run_won:
+		is_run_won = true
+		_player_input.set_process_unhandled_input(false)
+		_ending.open(EndingRules.kind_for(sanctification.sanctified_count()), sanctification)
 
 	var utility_id: StringName = state["utility_id"]
 	if utility_id == &"dash" and not utility.ability is DashAbility:
@@ -158,10 +162,13 @@ func _connect_run_systems() -> void:
 	_currency_counter.show_total(currency.total)
 
 
-func _enter_floor() -> void:
+func _enter_floor(state: Dictionary = {}) -> void:
 	telegraph_board.clear()
-	floor_data = FloorGenerator.generate(run_seed, floor_index)
+	floor_data = FloorGenerator.generate(run_seed, floor_index) if state.is_empty() else state.floor
 	player = PlayerState.new(floor_data.start_cell)
+	if not state.is_empty():
+		player.cell = state.cell
+		player.facing = state.facing
 	_floor_view.show_grid(floor_data.grid)
 	_elevator.position = WorldConfig.cell_center(floor_data.elevator_cell)
 	_altar.show_altar(_altar_cell(), sanctification.is_sanctified(floor_index))
@@ -173,14 +180,20 @@ func _enter_floor() -> void:
 	attacks.ranged_hit.connect(_flash_hit_target)
 	attacks.ranged_resolved.connect(_on_ranged_resolved)
 	demonstration = null
-	_spawn_enemies()
+	_spawn_enemies(state)
 	_show_exit()
 	upgrade_table = UpgradeTable.new(upgrades)
-	if is_miniboss_defeated:
+	if not state.is_empty():
+		upgrade_table.state = state.table_state
+	elif is_miniboss_defeated:
 		upgrade_table.unlock()
 	_upgrade_table_view.show_table(_upgrade_table_cell(), upgrade_table.state)
 	_upgrade_screen.hide()
-	demonstration = DemonstrationDemon.place(floor_data, run_seed, floor_index, enemies)
+	if state.is_empty():
+		demonstration = DemonstrationDemon.place(floor_data, run_seed, floor_index, enemies)
+	else:
+		demonstration = state.demo
+		_update_fear()
 	if demonstration != null and sanctification.is_sanctified(floor_index):
 		demonstration.sanctify(floor_data.grid)
 	_demo_view.refresh(demonstration)
@@ -203,7 +216,7 @@ func _new_seed() -> int:
 	return new_seed if new_seed != run_seed else new_seed + 1
 
 
-func _spawn_enemies() -> void:
+func _spawn_enemies(state: Dictionary) -> void:
 	for enemy in enemies:
 		currency.unwatch(enemy)
 	for view: Sprite2D in _enemy_views.values():
@@ -211,36 +224,49 @@ func _spawn_enemies() -> void:
 	_enemy_views.clear()
 	_enemy_tiers.clear()
 	enemies.clear()
-	var occupied: Array[Vector2i] = []
-	for demon in EnemySpawner.spawn_basic_demons(floor_data, run_seed, floor_index, player, turns):
-		occupied.append(demon.cell)
-		register_enemy(demon, DemonView.new())
-	for unit in SwarmSpawner.spawn_swarm_groups(floor_data, run_seed, floor_index, player, turns, occupied):
-		occupied.append(unit.cell)
-		register_enemy(unit, SwarmView.new())
-	for cell in RangedUnitSpawner.choose_spawn_cells(floor_data, run_seed, floor_index, occupied):
-		var ranged := RangedUnit.new(cell, floor_data.grid, player, telegraph_board)
-		occupied.append(cell)
-		register_enemy(ranged, RangedView.new())
-	var warden_cell := MinibossSpawner.choose_spawn_cell(floor_data, run_seed, floor_index, occupied)
-	is_miniboss_defeated = warden_cell == MinibossSpawner.NO_CELL
-	if not is_miniboss_defeated:
-		var warden := Miniboss.new(
-			warden_cell, floor_data.grid, player, telegraph_board, floor_data.upgrade_table_room
-		)
-		register_enemy(warden, MinibossView.new(), RewardConfig.Tier.MINIBOSS)
-		warden.died.connect(_on_miniboss_died)
-		occupied.append(warden_cell)
-	var boss_cell := BossSpawner.choose_spawn_cell(floor_data, run_seed, floor_index, occupied)
-	# A boss floor with no room for the boss counts as won, so the run can still end.
-	is_boss_defeated = floor_index == CombatConfig.BOSS_FLOOR and boss_cell == BossSpawner.NO_CELL
-	if boss_cell != BossSpawner.NO_CELL:
-		var boss := FinalBoss.new(
-			boss_cell, floor_data.grid, player, telegraph_board,
-			BossSpawner.beacon_room(floor_data), floor_data.elevator_cell
-		)
-		register_enemy(boss, BossView.new(), RewardConfig.Tier.BOSS)
-		boss.died.connect(_on_boss_died)
+	if state.is_empty():
+		is_miniboss_defeated = true
+		is_boss_defeated = floor_index == LAST_FLOOR
+		for enemy in EnemySpawner.initial_roster(floor_data, run_seed, floor_index, player, telegraph_board):
+			var tier := RewardConfig.Tier.NORMAL
+			if enemy is Miniboss:
+				is_miniboss_defeated = false
+				tier = RewardConfig.Tier.MINIBOSS
+			elif enemy is FinalBoss:
+				is_boss_defeated = false
+				tier = RewardConfig.Tier.BOSS
+			_register_floor_enemy(enemy, tier)
+		return
+
+	is_miniboss_defeated = state.miniboss_defeated
+	is_boss_defeated = state.boss_defeated
+	var groups := {}
+	for row: Dictionary in state.enemies:
+		var enemy := EnemySpawner.from_dict(row, floor_data, player, telegraph_board, turns.get_turn())
+		_register_floor_enemy(enemy, int(row.tier) as RewardConfig.Tier)
+		if enemy is SwarmUnit:
+			var group: Array[SwarmUnit] = []
+			if not groups.has(row.group):
+				groups[row.group] = group
+			groups[row.group].append(enemy)
+	for group: Array[SwarmUnit] in groups.values():
+		for unit in group:
+			unit.set_group(group)
+
+
+func _register_floor_enemy(enemy: DamageableEntity, tier: RewardConfig.Tier) -> void:
+	if enemy is Miniboss:
+		register_enemy(enemy, MinibossView.new(), tier)
+		enemy.died.connect(_on_miniboss_died)
+	elif enemy is FinalBoss:
+		register_enemy(enemy, BossView.new(), tier)
+		enemy.died.connect(_on_boss_died)
+	elif enemy is RangedUnit:
+		register_enemy(enemy, RangedView.new(), tier)
+	elif enemy is SwarmUnit:
+		register_enemy(enemy, SwarmView.new(), tier)
+	else:
+		register_enemy(enemy, DemonView.new(), tier)
 
 
 ## Single registration entry point for floor enemies: turn order, player attack

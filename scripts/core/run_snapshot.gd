@@ -1,11 +1,11 @@
 class_name RunSnapshot
 extends RefCounted
-## Captures and restores a run's long-lived state at the start of a floor as JSON-safe data.
+## Captures and restores a run between turns as JSON-safe data.
 ##
-## Terrain and floor spawns are never stored; restore rebuilds them deterministically from
+## Terrain and initial spawns are never stored; restore rebuilds them deterministically from
 ## (run_seed, floor_index). Bad or incompatible data is rejected before mutating Main.
 
-const FORMAT_VERSION := 1
+const FORMAT_VERSION := 2
 const _MAX_JSON_SAFE_INT := 9007199254740992.0
 const _VALID_UTILITIES: Array[StringName] = [&"shove", &"dash"]
 
@@ -36,7 +36,24 @@ static func capture(main: Node) -> Dictionary:
 		if main.utility.ability != null:
 			utility_id = String(main.utility.ability.id)
 
+	var groups := {}
+	var enemies := []
+	for enemy: DamageableEntity in main.enemies:
+		if not enemy.is_alive():
+			continue
+		var row: Dictionary = enemy.call(&"to_dict")
+		row.tier = main._enemy_tiers[enemy]
+		if main.sanctification.is_sanctified(main.floor_index) and row.tier == RewardConfig.Tier.NORMAL:
+			continue
+		row.group = enemy.assign_group_id(groups) if enemy is SwarmUnit else -1
+		enemies.append(row)
+
 	return {
+		"cell": [main.player.cell.x, main.player.cell.y],
+		"facing": main.player.facing,
+		"table_state": main.upgrade_table.state,
+		"miniboss_defeated": main.is_miniboss_defeated,
+		"enemies": enemies,
 		"format_version": FORMAT_VERSION,
 		"run_seed": int(main.run_seed),
 		"floor_index": int(main.floor_index),
@@ -63,7 +80,7 @@ static func validate(data: Variant) -> Error:
 	return _parse(data)["error"]
 
 
-## Validates `data` and restores `main` to the start of the saved floor.
+## Validates `data` and restores `main` at the saved turn.
 ## Returns OK on success, or an error without modifying `main`.
 static func restore(main: Node, data: Variant) -> Error:
 	if main == null or not main.has_method(&"apply_run_snapshot"):
@@ -96,7 +113,7 @@ static func _parse(data: Variant) -> Dictionary:
 		if not dict.has(key):
 			return _fail()
 
-	if not _is_int(dict["format_version"]) or int(dict["format_version"]) != FORMAT_VERSION:
+	if not _is_int(dict["format_version"]) or int(dict["format_version"]) not in [1, FORMAT_VERSION]:
 		return _fail()
 	if not _is_int(dict["run_seed"]):
 		return _fail()
@@ -195,24 +212,63 @@ static func _parse(data: Variant) -> Dictionary:
 	if typeof(dict["boss_defeated"]) != TYPE_BOOL or typeof(dict["run_won"]) != TYPE_BOOL:
 		return _fail()
 
-	return {
-		"error": OK,
-		"state": {
-			"run_seed": int(dict["run_seed"]),
-			"floor_index": floor_index,
-			"turn": turn,
-			"health_current": health_current,
-			"health_max": health_max,
-			"directional_defense": bool(health_dict["directional_defense"]),
-			"currency": currency_total,
-			"sanctified_floors": sanctified_floors,
-			"upgrades": upgrades_levels,
-			"utility_id": utility_id,
-			"utility_cooldown": utility_cooldown,
-			"boss_defeated": bool(dict["boss_defeated"]),
-			"run_won": bool(dict["run_won"]),
-		},
+	var state := {
+		"run_seed": int(dict["run_seed"]),
+		"floor_index": floor_index,
+		"turn": turn,
+		"health_current": health_current,
+		"health_max": health_max,
+		"directional_defense": bool(health_dict["directional_defense"]),
+		"currency": currency_total,
+		"sanctified_floors": sanctified_floors,
+		"upgrades": upgrades_levels,
+		"utility_id": utility_id,
+		"utility_cooldown": utility_cooldown,
+		"boss_defeated": bool(dict["boss_defeated"]),
+		"run_won": bool(dict["run_won"]),
 	}
+	var floor_fields := ["cell", "facing", "table_state", "miniboss_defeated", "enemies"]
+	if int(dict.format_version) == 1:
+		# Preserve the floor-start contract without accepting a mislabelled mid-floor save.
+		for field in floor_fields:
+			if dict.has(field):
+				return _fail()
+		state.run_won = false
+		return {"error": OK, "state": state}
+	if not dict.has_all(floor_fields):
+		return _fail()
+	if not _pose_valid(dict) or not dict.enemies is Array or not dict.miniboss_defeated is bool:
+		return _fail()
+	if not _is_int(dict.table_state) or not UpgradeTable.State.values().has(int(dict.table_state)):
+		return _fail()
+	if dict.miniboss_defeated != (int(dict.table_state) != UpgradeTable.State.LOCKED):
+		return _fail()
+	if (dict.run_won and not dict.boss_defeated) or (dict.boss_defeated and floor_index != CombatConfig.BOSS_FLOOR):
+		return _fail()
+
+	# Validate occupancy against a detached floor, including the original altar blocker.
+	var seed_value := int(dict.run_seed)
+	var terrain := FloorGenerator.generate(seed_value, floor_index)
+	var initial := EnemySpawner.initial_roster(terrain, seed_value, floor_index,
+			PlayerState.new(terrain.start_cell), TelegraphBoard.new())
+	var demo := DemonstrationDemon.place(terrain, seed_value, floor_index, initial)
+	var sanctified := seen_floors.has(floor_index)
+	if demo != null and sanctified:
+		demo.sanctify(terrain.grid)
+	var cell := Vector2i(dict.cell[0], dict.cell[1])
+	if not terrain.grid.is_walkable(cell) or not _valid_roster(dict, terrain.grid, cell, sanctified):
+		return _fail()
+
+	state.merge({
+		"floor": terrain,
+		"demo": demo,
+		"cell": cell,
+		"facing": int(dict.facing),
+		"table_state": int(dict.table_state),
+		"miniboss_defeated": dict.miniboss_defeated,
+		"enemies": dict.enemies.duplicate(true),
+	})
+	return {"error": OK, "state": state}
 
 
 static func _is_int(value: Variant) -> bool:
@@ -226,3 +282,78 @@ static func _is_int(value: Variant) -> bool:
 
 static func _fail() -> Dictionary:
 	return {"error": ERR_INVALID_DATA}
+
+
+static func _pair(value: Variant) -> bool:
+	return value is Array and value.size() == 2 and _is_int(value[0]) and _is_int(value[1]) \
+			and absf(value[0]) <= 2147483647 and absf(value[1]) <= 2147483647
+
+
+static func _pose_valid(row: Dictionary) -> bool:
+	return _pair(row.get("cell")) and _is_int(row.get("facing")) \
+			and Facing.Dir.values().has(int(row.facing))
+
+
+static func _valid_roster(data: Dictionary, grid: GridMapData, player: Vector2i, sanctified: bool) -> bool:
+	var occupied := {player: true}
+	var max_hp := {
+		"demon": CombatConfig.BASIC_DEMON_HP, "swarm": CombatConfig.SWARM_UNIT_HP,
+		"ranged": CombatConfig.RANGED_UNIT_HP, "miniboss": CombatConfig.MINIBOSS_HP,
+		"boss": CombatConfig.BOSS_HP,
+	}
+	var wardens := 0
+	var bosses := 0
+	for row: Variant in data.enemies:
+		if not row is Dictionary or not _pose_valid(row) or not row.get("awake") is bool:
+			return false
+		if not row.get("kind") is String or not max_hp.has(row.kind):
+			return false
+		if not _is_int(row.get("hp")) or row.hp < 1 or row.hp > max_hp[row.kind]:
+			return false
+		if not _is_int(row.get("tier")) or not _is_int(row.get("group")):
+			return false
+		if row.kind == "swarm" and row.group < 0:
+			return false
+		if row.kind != "swarm" and row.group != -1:
+			return false
+		var cell := Vector2i(row.cell[0], row.cell[1])
+		if occupied.has(cell) or not grid.is_walkable(cell):
+			return false
+		occupied[cell] = true
+		var tier := RewardConfig.Tier.NORMAL
+		if row.kind == "miniboss":
+			wardens += 1
+			tier = RewardConfig.Tier.MINIBOSS
+			if not _is_int(row.get("next_move_turn")) or row.next_move_turn < 0:
+				return false
+		elif row.kind == "boss":
+			bosses += 1
+			tier = RewardConfig.Tier.BOSS
+		elif sanctified:
+			return false
+		if row.tier != tier or not _valid_warning(row, grid, int(data.turn)):
+			return false
+	var boss_alive: bool = data.floor_index == CombatConfig.BOSS_FLOOR and not data.boss_defeated
+	return wardens == int(not data.miniboss_defeated) and bosses == int(boss_alive)
+
+
+static func _valid_warning(row: Dictionary, grid: GridMapData, turn: int) -> bool:
+	if not row.get("warning") is Dictionary:
+		return false
+	var warning: Dictionary = row.warning
+	if warning.is_empty():
+		return true
+	if not row.awake or row.kind in ["demon", "swarm"]:
+		return false
+	if not _pair(warning.get("origin")) or warning.origin != row.cell:
+		return false
+	if not _is_int(warning.get("damage")) or warning.damage <= 0:
+		return false
+	if not _is_int(warning.get("due")) or warning.due <= turn:
+		return false
+	if not warning.get("cells") is Array or warning.cells.is_empty():
+		return false
+	for pair: Variant in warning.cells:
+		if not _pair(pair) or not grid.is_in_bounds(Vector2i(pair[0], pair[1])):
+			return false
+	return true

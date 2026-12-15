@@ -38,3 +38,7 @@ func clear() -> void:
 	if not _zones.is_empty():
 		_zones.clear()
 		changed.emit()
+
+
+func warning_cells(id: int) -> Array[Vector2i]:
+	return _zones[id].duplicate()

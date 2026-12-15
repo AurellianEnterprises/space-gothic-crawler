@@ -354,14 +354,18 @@ Main
   turns off `PlayerInput`'s input handling, and shows `GameOverScreen`, which catches all touches.
 - **Restart:** `Main.restart()` takes a new seed from the system clock and begins a fresh run on floor 1.
   This is the only place a seed comes from outside the run.
-- **Run snapshot:** `RunSnapshot` (`scripts/core/run_snapshot.gd`) captures the run's long-lived state
-  (`format_version`, `run_seed`, `floor_index`, `turn`, `health`, `currency`, `sanctified_floors`,
-  `upgrades`, `utility`, `boss_defeated`, `run_won`) into a JSON-safe `Dictionary` without storing
-  terrain or spawns. `RunSnapshot.restore(main, data)` and `Main.resume_from(data)` validate every
-  field first (returning `ERR_INVALID_DATA` with no side effects on bad data) and then rebuild the
-  saved floor deterministically at its start (fresh knight position, enemies, table and beacon, while
-  keeping sanctified floors sanctified). Calling `Main.resume_from(data)` before `_ready()` skips
-  `_start_run()`'s defaults.
+- **Run snapshot** — `RunSnapshot.capture(main)` writes a JSON-safe version 2 dictionary between
+  turns. It stores the seed, depth, turn, health, currency, sanctification, upgrades, utility,
+  knight pose, table state, defeat and victory flags, and live enemies in turn order. The basket
+  and transient effects are excluded. Version 1 snapshots retain their floor-start semantics.
+- `Main.resume_from(data)` works before or after scene readiness. `RunSnapshot.restore` validates
+  on a detached seeded floor. `EnemySpawner.initial_roster` reproduces the original occupied
+  altar corners so the demonstration demon keeps its position even after enemies move or die.
+  Invalid data returns `ERR_INVALID_DATA` before replacing live state.
+- `EnemySpawner.from_dict` constructs each survivor and applies its saved state, including the
+  Warden's move timer. `TelegraphedAttack` restores each warning on the shared board with its
+  remaining delay. `Main.register_enemy` reconnects turns, targets, rewards and views. Main
+  reconnects boss deaths and relinks surviving swarm peers by group.
 - `run_seed` and `floor_index` are exported on Main and set up the first run of each launch.
 
 ## Balance tools
