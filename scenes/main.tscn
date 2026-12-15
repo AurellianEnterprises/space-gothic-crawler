@@ -9,6 +9,7 @@
 [ext_resource type="Script" path="res://scripts/ui/debug_overlay.gd" id="7_debug"]
 [ext_resource type="Script" path="res://scripts/ui/hearts_hud.gd" id="8_hearts"]
 [ext_resource type="Script" path="res://scripts/ui/game_over_screen.gd" id="9_game_over"]
+[ext_resource type="Script" path="res://scripts/ui/ending_screen.gd" id="18_ending"]
 [ext_resource type="Script" path="res://scripts/world/attack_effects.gd" id="10_effects"]
 [ext_resource type="Script" path="res://scripts/world/telegraph_view.gd" id="11_warning"]
 [ext_resource type="Script" path="res://scripts/ui/currency_counter.gd" id="12_currency"]
@@ -95,3 +96,6 @@ script = ExtResource("9_game_over")
 
 [node name="TunablesPanel" type="ColorRect" parent="Hud"]
 script = ExtResource("17_tunables")
+
+[node name="Ending" type="ColorRect" parent="Hud"]
+script = ExtResource("18_ending")
