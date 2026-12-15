@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 22 22" shape-rendering="crispEdges">
+  <!-- Research/Apothecarion: a flask. -->
+  <path fill="#14151c" d="M7 1h8v3h-1v4h2v2h2v2h1v8H3v-8h1v-2h2V8h2V4H7z"/>
+  <path fill="#c9ccd6" d="M8 2h6v1h-1v6h2v2h2v2h1v6H4v-6h1v-2h2V9h2V3H8z"/>
+  <rect x="4" y="14" width="14" height="5" fill="#98a24a"/>
+</svg>

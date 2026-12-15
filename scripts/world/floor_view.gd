@@ -17,13 +17,30 @@ func _ready() -> void:
 	tile_set = tiles
 
 
-## Replaces whatever was drawn before.
-func show_grid(grid: GridMapData) -> void:
+## Replaces whatever was drawn before. With a SectorConfig entry, the floor and wall
+## tiles take its tints; doors and everything drawn by other nodes keep their colors.
+func show_grid(grid: GridMapData, sector: Dictionary = {}) -> void:
+	_apply_sector(sector)
 	clear()
 	for y in grid.size.y:
 		for x in grid.size.x:
 			var cell := Vector2i(x, y)
 			set_cell(cell, _SOURCE_ID, _atlas_coords(grid.get_cell(cell)))
+
+
+## The tint a tile type is drawn with right now (white when untinted).
+func tile_tint(type: GridMapData.Cell) -> Color:
+	return _tile_data(type).modulate
+
+
+func _apply_sector(sector: Dictionary) -> void:
+	_tile_data(GridMapData.Cell.FLOOR).modulate = sector.get("floor_tint", Color.WHITE)
+	_tile_data(GridMapData.Cell.WALL).modulate = sector.get("wall_tint", Color.WHITE)
+
+
+func _tile_data(type: GridMapData.Cell) -> TileData:
+	var source := tile_set.get_source(_SOURCE_ID) as TileSetAtlasSource
+	return source.get_tile_data(_atlas_coords(type), 0)
 
 
 func _atlas_coords(type: GridMapData.Cell) -> Vector2i:

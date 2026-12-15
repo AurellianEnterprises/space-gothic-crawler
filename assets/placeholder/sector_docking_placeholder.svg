@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 22 22" shape-rendering="crispEdges">
+  <!-- Docking/Cargo: a strapped crate. -->
+  <rect x="2" y="4" width="18" height="15" fill="#14151c"/>
+  <rect x="3" y="5" width="16" height="13" fill="#7a5a34"/>
+  <rect x="3" y="10" width="16" height="2" fill="#b9a06a"/>
+  <rect x="10" y="5" width="2" height="13" fill="#b9a06a"/>
+</svg>

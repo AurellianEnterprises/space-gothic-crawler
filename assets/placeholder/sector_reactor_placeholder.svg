@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 22 22" shape-rendering="crispEdges">
+  <!-- Reactor/Engine Sanctum: a reactor ring with a core. -->
+  <path fill="#14151c" d="M7 1h8v2h2v2h2v2h2v8h-2v2h-2v2h-2v2H7v-2H5v-2H3v-2H1V7h2V5h2V3h2z"/>
+  <path fill="#8a8fa0" d="M8 2h6v2h2v2h2v2h2v6h-2v2h-2v2h-2v2H8v-2H6v-2H4v-2H2V8h2V6h2V4h2z"/>
+  <path fill="#14151c" d="M8 6h6v2h2v6h-2v2H8v-2H6V8h2z"/>
+  <rect x="9" y="9" width="4" height="4" fill="#d9cfc1"/>
+</svg>

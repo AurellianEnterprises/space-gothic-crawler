@@ -297,6 +297,8 @@ Main
    |- ActionButtons
    |- Hearts
    |- FloorCounter
+   |  `- Number
+   |     `- SectorIcon
    |- CurrencyCounter
    |- DebugOverlay
    |- PauseMenu
@@ -317,6 +319,13 @@ Main
   player's cell and facing, and the five enemy views show each live enemy's cell and facing
   (dead enemies are removed on `died`). Main redraws on `TurnManager.player_acted` and
   `TurnManager.turn_ended`, so nothing runs per frame.
+- **Sectors** (`scripts/world/sector_config.gd`, `SectorConfig`) — pure data: one entry per floor
+  1-10, in the design doc's fixed sector order, with an id, a floor tint, a wall tint and a HUD icon
+  path. On each `_enter_floor`, Main passes `SectorConfig.for_floor(floor_index)` to
+  `FloorView.show_grid(grid, sector)`, which sets the modulate of the floor and wall tiles in its
+  own tile set (door tiles and all other nodes are never tinted, so danger, player and effect colors
+  don't change), and sets `Hud/FloorCounter/Number/SectorIcon`, a `TextureRect` anchored to the
+  left of the floor number. Sectors don't touch generation, so seeds and layouts are unchanged.
 - `WorldConfig` is the one place for tile size (24 px), scale (5x, so 9 tiles fit across the portrait
   width) and the art paths. The tile sheet has one tile per `GridMapData.Cell`, in enum order.
 - `DebugOverlay` shows seed, turn and facing. The `toggle_debug` action (F3) shows or hides it. It
