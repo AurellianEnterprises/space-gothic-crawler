@@ -79,3 +79,61 @@ static func _collect_candidates(floor_data: FloorData) -> Array[Vector2i]:
 					seen[cell] = true
 					candidates.append(cell)
 	return candidates
+
+
+## Also used to reproduce the altar corner blocked at floor entry, before any actors move.
+static func initial_roster(
+	floor_data: FloorData, run_seed: int, floor_index: int, player: PlayerState,
+	telegraph_board: TelegraphBoard
+) -> Array[DamageableEntity]:
+	var result: Array[DamageableEntity] = []
+	var occupied: Array[Vector2i] = []
+	for demon in EnemySpawner.spawn_basic_demons(floor_data, run_seed, floor_index, player, null):
+		occupied.append(demon.cell)
+		result.append(demon)
+	for unit in SwarmSpawner.spawn_swarm_groups(floor_data, run_seed, floor_index, player, null, occupied):
+		occupied.append(unit.cell)
+		result.append(unit)
+	for cell in RangedUnitSpawner.choose_spawn_cells(floor_data, run_seed, floor_index, occupied):
+		var ranged := RangedUnit.new(cell, floor_data.grid, player, telegraph_board)
+		occupied.append(cell)
+		result.append(ranged)
+	var warden_cell := MinibossSpawner.choose_spawn_cell(floor_data, run_seed, floor_index, occupied)
+	var no_warden := warden_cell == MinibossSpawner.NO_CELL
+	if not no_warden:
+		var warden := Miniboss.new(
+			warden_cell, floor_data.grid, player, telegraph_board, floor_data.upgrade_table_room
+		)
+		result.append(warden)
+		occupied.append(warden_cell)
+	var boss_cell := BossSpawner.choose_spawn_cell(floor_data, run_seed, floor_index, occupied)
+
+	if boss_cell != BossSpawner.NO_CELL:
+		var boss := FinalBoss.new(
+			boss_cell, floor_data.grid, player, telegraph_board,
+			BossSpawner.beacon_room(floor_data), floor_data.elevator_cell
+		)
+		result.append(boss)
+	return result
+
+
+static func from_dict(
+	row: Dictionary, floor_data: FloorData, player: PlayerState, board: TelegraphBoard, turn: int
+) -> DamageableEntity:
+	var cell := Vector2i(row.cell[0], row.cell[1])
+	var grid := floor_data.grid
+	var enemy: DamageableEntity
+	match row.kind:
+		"demon":
+			enemy = BasicDemon.new(cell, grid, player)
+		"swarm":
+			enemy = SwarmUnit.new(cell, grid, player)
+		"ranged":
+			enemy = RangedUnit.new(cell, grid, player, board)
+		"miniboss":
+			enemy = Miniboss.new(cell, grid, player, board, floor_data.upgrade_table_room)
+		"boss":
+			enemy = FinalBoss.new(cell, grid, player, board, BossSpawner.beacon_room(floor_data),
+					floor_data.elevator_cell)
+	enemy.call(&"restore_state", row, turn)
+	return enemy

@@ -70,3 +70,21 @@ func _from_cell(player_cell: Vector2i) -> Vector2i:
 		if step.x * delta.x + step.y * delta.y == distance:
 			return player_cell + step
 	return player_cell
+
+
+func to_dict() -> Dictionary:
+	if not is_active():
+		return {}
+	var cells := []
+	for cell in _board.warning_cells(get_instance_id()):
+		cells.append([cell.x, cell.y])
+	return {"origin": [_origin.x, _origin.y], "cells": cells, "damage": _damage, "due": _due}
+
+
+func restore_warning(data: Dictionary, turn: int) -> void:
+	if data.is_empty():
+		return
+	var cells: Array[Vector2i] = []
+	for pair: Array in data.cells:
+		cells.append(Vector2i(pair[0], pair[1]))
+	begin(Vector2i(data.origin[0], data.origin[1]), cells, int(data.damage), turn, int(data.due) - turn)

@@ -190,3 +190,26 @@ func _on_died() -> void:
 	var turns := _get_turn_manager()
 	if turns != null:
 		turns.unregister_actor(self)
+
+
+func to_dict() -> Dictionary:
+	return {
+		"kind": "swarm", "cell": [cell.x, cell.y], "hp": hp, "facing": facing,
+		"awake": awake, "warning": {},
+	}
+
+
+func restore_state(data: Dictionary, _turn: int) -> void:
+	hp = int(data.hp)
+	facing = int(data.facing) as Facing.Dir
+	awake = data.awake
+
+
+func assign_group_id(ids: Dictionary) -> int:
+	if not ids.has(self):
+		ids[self] = ids.size()
+		for peer in _group_peers:
+			var member := peer.get_ref() as SwarmUnit
+			if member != null and member.is_alive():
+				ids[member] = ids[self]
+	return ids[self]

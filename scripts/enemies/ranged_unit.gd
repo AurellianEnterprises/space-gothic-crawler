@@ -120,3 +120,17 @@ func _occupied(target: Vector2i, actors: Array[Object]) -> bool:
 		if actor.has_method(&"blocks_cell") and actor.call(&"blocks_cell", target):
 			return true
 	return false
+
+
+func to_dict() -> Dictionary:
+	return {
+		"kind": "ranged", "cell": [cell.x, cell.y], "hp": hp, "facing": facing,
+		"awake": awake, "warning": attack.to_dict(),
+	}
+
+
+func restore_state(data: Dictionary, _turn: int) -> void:
+	hp = int(data.hp)
+	facing = int(data.facing) as Facing.Dir
+	awake = data.awake
+	attack.restore_warning(data.warning, _turn)

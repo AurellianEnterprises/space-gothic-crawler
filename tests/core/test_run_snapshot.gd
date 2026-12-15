@@ -197,7 +197,7 @@ func test_json_round_trip_with_large_seed_has_no_loss() -> void:
 	assert_eq(target.utility.cooldown_remaining, 1)
 
 
-func test_captures_boss_defeated_and_run_won_flags_and_restores_fresh_floor_10() -> void:
+func test_captures_boss_defeated_and_run_won_flags_without_respawning_the_boss() -> void:
 	var source := _spawn_main(42, 10)
 	var before := RunSnapshot.capture(source)
 	assert_false(before["boss_defeated"])
@@ -221,6 +221,18 @@ func test_captures_boss_defeated_and_run_won_flags_and_restores_fresh_floor_10()
 	var target := _spawn_main(1, 1)
 	assert_eq(target.resume_from(after_win), OK)
 	assert_eq(target.floor_index, 10)
+	assert_true(target.is_run_won)
+	assert_true(target.is_boss_defeated)
+	assert_true(target.get_node("Hud/Ending").visible)
+	assert_eq(RunSnapshot.capture(target), after_win)
+	assert_false(target.enemies.any(func(e: DamageableEntity) -> bool: return e is FinalBoss))
+
+	# Version 1 only knew how to rebuild a fresh floor, even after victory.
+	var legacy := after_win.duplicate(true)
+	legacy.format_version = 1
+	for field in ["cell", "facing", "table_state", "miniboss_defeated", "enemies"]:
+		legacy.erase(field)
+	assert_eq(target.resume_from(legacy), OK)
 	assert_false(target.is_run_won)
 	assert_false(target.is_boss_defeated)
 	assert_false(target.get_node("Hud/Ending").visible)
@@ -276,7 +288,7 @@ func test_bad_data_is_rejected_without_side_effects() -> void:
 	]
 
 	# Unknown or wrong-type format_version.
-	for bad_ver: Variant in [0, 2, "1", 1.5, true, null]:
+	for bad_ver: Variant in [0, 1, 3, "1", 1.5, true, null]:
 		var d := baseline.duplicate(true)
 		d["format_version"] = bad_ver
 		invalid_payloads.append(d)
@@ -361,3 +373,114 @@ func test_bad_data_is_rejected_without_side_effects() -> void:
 	assert_eq(RunSnapshot.capture(main), baseline)
 	assert_eq(main.player.cell, baseline_cell)
 	assert_eq(main.enemies.size(), baseline_enemy_count)
+
+
+func _round_trip(source: Node2D) -> Node2D:
+	var snap := RunSnapshot.capture(source)
+	var target := _spawn_main(100, 1)
+	assert_eq(target.resume_from(JSON.parse_string(JSON.stringify(snap))), OK)
+	assert_eq(RunSnapshot.capture(target), snap)
+	assert_eq(target.demonstration.cell, source.demonstration.cell)
+	return target
+
+
+func test_midfloor_replay_with_pending_lane_and_all_enemy_kinds() -> void:
+	var source := _spawn_main(42, 10)
+	var move := PlayerMovement.new(source.floor_data.grid, source.player, source.turns)
+	for dir: Facing.Dir in Facing.Dir.values():
+		if move.try_move(dir):
+			break
+	assert_ne(source.player.cell, source.floor_data.start_cell)
+	var kinds := {}
+	var shooter: RangedUnit
+	for enemy in source.enemies:
+		kinds[enemy.to_dict().kind] = true
+		if enemy is RangedUnit:
+			shooter = enemy
+		if enemy is Miniboss or enemy is FinalBoss or enemy is BasicDemon:
+			enemy.awake = true
+			enemy.take_damage(1)
+	assert_eq(kinds.size(), 5)
+	# Put a shooter beside the knight and let its regular AI aim.
+	shooter.cell = source.floor_data.start_cell
+	assert_true(source.turns.submit_action(TurnAction.wait()))
+	assert_true(shooter.attack.is_active())
+	var before: int = source.health.half_hearts
+	var target := _round_trip(source)
+	assert_eq(target.telegraph_board.active_cells(), source.telegraph_board.active_cells())
+	assert_has(target.telegraph_board.active_cells(), target.player.cell)
+	for step in 3:
+		for scene in [source, target]:
+			if step == 1:
+				var movement := PlayerMovement.new(scene.floor_data.grid, scene.player, scene.turns)
+				assert_true(movement.try_turn(Facing.opposite(scene.player.facing)))
+			else:
+				assert_true(scene.turns.submit_action(TurnAction.wait()))
+		assert_eq(RunSnapshot.capture(target), RunSnapshot.capture(source))
+		assert_eq(target.telegraph_board.active_cells(), source.telegraph_board.active_cells())
+		if step == 0:
+			assert_false(shooter.attack.is_active())
+			assert_eq(target.health.half_hearts, before - CombatConfig.RANGED_UNIT_DAMAGE_HALF_HEARTS)
+
+
+func test_swarm_peers_relinked_after_a_death() -> void:
+	var source := _spawn_main(42, 5)
+	var swarm: Array = source.enemies.filter(func(e): return e is SwarmUnit)
+	swarm[0].take_damage(1)
+	var target := _round_trip(source)
+	for scene in [source, target]:
+		var survivors: Array = scene.enemies.filter(func(e): return e is SwarmUnit)
+		survivors[0].wake()
+		assert_true(survivors[1].awake)
+		assert_false(survivors.back().awake)
+		survivors[1].take_damage(1)
+	assert_eq(RunSnapshot.capture(target), RunSnapshot.capture(source))
+
+
+func test_open_basket_used_table_and_sanctified_empty_floor() -> void:
+	var source := _spawn_main(42, 5)
+	for enemy in source.enemies.duplicate():
+		if enemy is Miniboss:
+			enemy.take_damage(enemy.hp)
+	source.currency.set_total(100)
+	source.player.cell = source.floor_data.upgrade_table_room.get_center()
+	assert_true(source._try_open_upgrade_table())
+	assert_true(source.upgrade_table.add(&"extra_heart"))
+	var target := _round_trip(source)
+	assert_true(target.upgrade_table.basket().is_empty())
+	assert_false(target.get_node("Hud/UpgradeScreen").visible)
+	assert_eq(target.upgrade_table.state, UpgradeTable.State.OPEN)
+	assert_true(target.upgrade_table.add(&"extra_heart"))
+	assert_true(target.upgrade_table.confirm(target.currency))
+	target.player.cell = target.floor_data.altar_room.get_center()
+	assert_true(target._try_plant_cross())
+	var resumed := _round_trip(target)
+	assert_true(resumed.is_miniboss_defeated)
+	assert_eq(resumed.upgrade_table.state, UpgradeTable.State.USED)
+	assert_true(resumed.enemies.is_empty())
+	assert_eq(resumed.demonstration.state, DemonstrationDemon.State.DUST)
+
+
+func test_invalid_actor_or_warning_does_not_replace_live_scene() -> void:
+	var source := _spawn_main(42, 5)
+	var snap := RunSnapshot.capture(source)
+	var original_turns: TurnManager = source.turns
+	for field in snap.enemies[0]:
+		var bad := snap.duplicate(true)
+		bad.enemies[0].erase(field)
+		assert_eq(source.resume_from(bad), ERR_INVALID_DATA)
+	for pair in [["hp", 0], ["kind", "unknown"], ["cell", snap.cell], ["cell", [0.5, 1]],
+			["facing", 99], ["tier", 3], ["awake", 1], ["group", 0]]:
+		var bad := snap.duplicate(true)
+		bad.enemies[0][pair[0]] = pair[1]
+		assert_eq(source.resume_from(bad), ERR_INVALID_DATA)
+	for field in ["origin", "cells", "damage", "due"]:
+		var bad := snap.duplicate(true)
+		for row in bad.enemies:
+			if row.kind == "ranged":
+				row.awake = true
+				row.warning = {"origin": row.cell, "cells": [snap.cell], "damage": 1, "due": 1}
+				row.warning.erase(field)
+		assert_eq(source.resume_from(bad), ERR_INVALID_DATA)
+	assert_same(source.turns, original_turns)
+	assert_eq(RunSnapshot.capture(source), snap)
