@@ -21,6 +21,7 @@ signal turn_started(turn: int)
 signal player_acted(action: TurnAction)
 signal turn_ended(turn: int)
 
+var paused := false
 var _turn: int = 0
 var _is_resolving: bool = false
 var _actors: Array[Object] = []
@@ -41,7 +42,7 @@ func set_turn(turn: int) -> bool:
 
 ## Returns true when idle and ready to accept the next player action.
 func is_waiting_for_player() -> bool:
-	return not _is_resolving
+	return not paused and not _is_resolving
 
 
 ## Registers an actor implementing take_turn(turn: int).
@@ -76,7 +77,7 @@ func get_actors() -> Array[Object]:
 ## Accepts one player action at a time and resolves it synchronously.
 ## Returns false if action is null or another action is currently resolving.
 func submit_action(action: TurnAction) -> bool:
-	if action == null or _is_resolving:
+	if action == null or not is_waiting_for_player():
 		return false
 
 	_is_resolving = true

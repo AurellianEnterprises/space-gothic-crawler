@@ -1,5 +1,7 @@
 [gd_scene format=3]
 
+[ext_resource type="Script" path="res://scripts/ui/pause_menu.gd" id="19_pause"]
+
 [ext_resource type="Script" path="res://scripts/world/main.gd" id="1_main"]
 [ext_resource type="Script" path="res://scripts/world/floor_view.gd" id="2_floor"]
 [ext_resource type="Script" path="res://scripts/world/knight_view.gd" id="3_knight"]
@@ -87,6 +89,14 @@ script = ExtResource("12_currency")
 
 [node name="DebugOverlay" type="MarginContainer" parent="Hud"]
 script = ExtResource("7_debug")
+
+[node name="PauseMenu" type="ColorRect" parent="Hud"]
+script = ExtResource("19_pause")
+
+[node name="PauseCorner" type="MarginContainer" parent="Hud"]
+mouse_filter = 2
+theme_override_constants/margin_top = 120
+theme_override_constants/margin_left = 40
 
 [node name="UpgradeScreen" type="ColorRect" parent="Hud"]
 script = ExtResource("16_upgrade_screen")
