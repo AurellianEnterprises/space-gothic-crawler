@@ -71,6 +71,16 @@ func spend(amount: int) -> bool:
 	return true
 
 
+## Replaces the run total when restoring a saved run and notifies listeners if it changed.
+func set_total(amount: int) -> bool:
+	if amount < 0:
+		return false
+	if total != amount:
+		total = amount
+		total_changed.emit(total)
+	return true
+
+
 func _on_entity_died(entity_id: int, amount: int) -> void:
 	if not _watched.has(entity_id):
 		return

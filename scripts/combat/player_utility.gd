@@ -23,6 +23,14 @@ func _init(grid: GridMapData, player: PlayerState, turns: TurnManager, attacks: 
 func equip(next: UtilityAbility) -> void:
 	ability = next
 	cooldown_remaining = 0
+	_used_on_turn = -1
+	changed.emit()
+
+
+## Restores a saved cooldown count; the next turn_ended will tick it down.
+func set_cooldown(remaining: int) -> void:
+	cooldown_remaining = maxi(0, remaining)
+	_used_on_turn = -1
 	changed.emit()
 
 

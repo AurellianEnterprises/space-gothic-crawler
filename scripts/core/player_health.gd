@@ -14,6 +14,14 @@ var half_hearts: int = max_half_hearts
 var directional_defense: bool = false
 
 
+## Restores saved health values without triggering healing or death side effects.
+func restore(current: int, maximum: int, has_directional_defense: bool) -> void:
+	max_half_hearts = maximum
+	half_hearts = clampi(current, 0, maximum)
+	directional_defense = has_directional_defense
+	health_changed.emit(half_hearts, max_half_hearts)
+
+
 func increase_max(amount_half_hearts: int) -> void:
 	if amount_half_hearts <= 0 or amount_half_hearts % 2 != 0 or not is_alive():
 		return

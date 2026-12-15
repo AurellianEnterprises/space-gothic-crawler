@@ -1,0 +1,363 @@
+extends GutTest
+
+var viewport: SubViewport
+
+
+func before_each() -> void:
+	viewport = SubViewport.new()
+	viewport.size = Vector2i(1080, 1920)
+	add_child_autofree(viewport)
+
+
+func _spawn_main(seed_value: int = 42, depth: int = 1) -> Node2D:
+	var main: Node2D = load("res://scenes/main.tscn").instantiate()
+	main.run_seed = seed_value
+	main.floor_index = depth
+	viewport.add_child(main)
+	return main
+
+
+func _key(physical_keycode: Key) -> void:
+	for pressed: bool in [true, false]:
+		var event := InputEventKey.new()
+		event.physical_keycode = physical_keycode
+		event.pressed = pressed
+		viewport.push_input(event)
+
+
+func _buy(main: Node2D, picks: Array[StringName]) -> void:
+	main.upgrades.apply_purchase(picks)
+
+
+func test_capture_and_restore_preserves_run_state_and_derived_stats() -> void:
+	var source := _spawn_main(777, 5)
+	source.turns.submit_action(TurnAction.wait())
+	source.turns.submit_action(TurnAction.wait())
+	source.turns.submit_action(TurnAction.wait())
+	_buy(source, [
+		&"extra_heart",
+		&"steadfast",
+		&"keen_edge",
+		&"keen_edge",
+		&"wide_sweep",
+		&"true_aim",
+		&"piercing_shot",
+		&"quick_shove",
+		&"dash",
+	])
+	source.health.take_hit(3, source.player.cell + Vector2i.DOWN, source.player)
+	source.currency.set_total(27)
+	source.sanctification.plant(1)
+	source.sanctification.plant(3)
+	source.sanctification.plant(4)
+	source._equip_dash()
+	source.utility.set_cooldown(2)
+
+	var snap := RunSnapshot.capture(source)
+	source.free()
+
+	var target := _spawn_main(111, 1)
+	assert_eq(RunSnapshot.restore(target, snap), OK)
+
+	assert_eq(target.run_seed, 777)
+	assert_eq(target.floor_index, 5)
+	assert_eq(target.turns.get_turn(), 3)
+	assert_eq(target.health.max_half_hearts, 8)
+	assert_eq(target.health.half_hearts, 5)
+	assert_true(target.health.directional_defense)
+	assert_eq(target.currency.total, 27)
+	assert_eq(target.get_node("Hud/CurrencyCounter").find_child("Number", true, false).text, "27")
+	assert_eq(target.sanctification.sanctified_floors(), [1, 3, 4])
+
+	assert_eq(target.upgrades.level(&"extra_heart"), 1)
+	assert_eq(target.upgrades.level(&"steadfast"), 1)
+	assert_eq(target.upgrades.level(&"keen_edge"), 2)
+	assert_eq(target.upgrades.level(&"wide_sweep"), 1)
+	assert_eq(target.upgrades.level(&"true_aim"), 1)
+	assert_eq(target.upgrades.level(&"piercing_shot"), 1)
+	assert_eq(target.upgrades.level(&"quick_shove"), 1)
+	assert_eq(target.upgrades.level(&"dash"), 1)
+	assert_eq(target.upgrades.melee_damage(), CombatConfig.MELEE_DAMAGE + 2)
+	assert_eq(target.upgrades.ranged_damage(), CombatConfig.RANGED_DAMAGE + 1)
+	assert_eq(target.upgrades.shove_cooldown_turns(), CombatConfig.SHOVE_COOLDOWN_TURNS - 1)
+	assert_eq(target.upgrades.bonus_half_hearts(), 2)
+	assert_eq(target.attacks.get_melee_cells().size(), 5)
+
+	assert_true(target.utility.ability is DashAbility)
+	assert_eq(target.utility.ability.id, &"dash")
+	assert_eq(target.utility.cooldown_remaining, 2)
+
+	# Cooldown ticks down on the next turn.
+	target.turns.submit_action(TurnAction.wait())
+	assert_eq(target.turns.get_turn(), 4)
+	assert_eq(target.utility.cooldown_remaining, 1)
+
+	# Directional defense still caps a frontal 2-damage hit to 1 half-heart.
+	var front := Facing.cell_front(target.player.cell, target.player.facing)
+	assert_eq(target.health.take_hit(2, front, target.player), 1)
+
+	# Buying another Extra Heart adds only the new delta (+2 half-hearts).
+	var max_before: int = target.health.max_half_hearts
+	_buy(target, [&"extra_heart"])
+	assert_eq(target.health.max_half_hearts, max_before + 2)
+
+
+func test_restored_floor_matches_fresh_floor_on_floors_1_5_and_10() -> void:
+	for depth: int in [1, 5, 10]:
+		var fresh := _spawn_main(12345, depth)
+		var expected_ascii: String = fresh.floor_data.to_ascii()
+		var expected_cell: Vector2i = fresh.player.cell
+		var expected_facing: Facing.Dir = fresh.player.facing
+		var expected_table_state: UpgradeTable.State = fresh.upgrade_table.state
+		var expected_miniboss: bool = fresh.is_miniboss_defeated
+		var expected_boss: bool = fresh.is_boss_defeated
+		var expected_enemies: Array[Dictionary] = []
+		for enemy: DamageableEntity in fresh.enemies:
+			expected_enemies.append({
+				"script": enemy.get_script(),
+				"cell": enemy.cell,
+				"hp": enemy.hp,
+			})
+		var snap := RunSnapshot.capture(fresh)
+		fresh.free()
+
+		var target := _spawn_main(999, 2)
+		assert_eq(RunSnapshot.restore(target, snap), OK, "floor %d should restore" % depth)
+		assert_eq(target.floor_data.to_ascii(), expected_ascii)
+		assert_eq(target.player.cell, expected_cell)
+		assert_eq(target.player.facing, expected_facing)
+		assert_eq(target.upgrade_table.state, expected_table_state)
+		assert_eq(target.is_miniboss_defeated, expected_miniboss)
+		assert_eq(target.is_boss_defeated, expected_boss)
+		assert_eq(target.enemies.size(), expected_enemies.size())
+		for i in expected_enemies.size():
+			assert_eq(target.enemies[i].get_script(), expected_enemies[i]["script"])
+			assert_eq(target.enemies[i].cell, expected_enemies[i]["cell"])
+			assert_eq(target.enemies[i].hp, expected_enemies[i]["hp"])
+
+		var exit_sprite: Sprite2D = target.get_node("World/Elevator")
+		if depth == CombatConfig.BOSS_FLOOR:
+			assert_eq(exit_sprite.texture.resource_path, WorldConfig.BEACON_TEXTURE)
+			if not expected_boss:
+				assert_ne(exit_sprite.modulate, Color.WHITE)
+		else:
+			assert_eq(exit_sprite.texture.resource_path, WorldConfig.ELEVATOR_TEXTURE)
+			assert_eq(exit_sprite.modulate, Color.WHITE)
+		target.free()
+
+
+func test_sanctified_current_floor_stays_sanctified_on_restore() -> void:
+	var source := _spawn_main(42, 5)
+	source.sanctification.plant(2)
+	source.sanctification.plant(5)
+	var snap := RunSnapshot.capture(source)
+	source.free()
+
+	var target := _spawn_main(99, 1)
+	assert_eq(target.resume_from(snap), OK)
+	assert_true(target.sanctification.is_sanctified(5))
+	assert_true(target.sanctification.is_sanctified(2))
+	assert_false(
+		target.sanctification.can_plant(
+			target.floor_data.altar_room.get_center(), Facing.Dir.NORTH,
+			target.floor_data.altar_room.get_center(), 5
+		)
+	)
+	var altar_sprite: Sprite2D = target.get_node("World/Altar")
+	assert_eq(altar_sprite.texture.resource_path, WorldConfig.ALTAR_SANCTIFIED_TEXTURE)
+	if target.demonstration != null:
+		assert_eq(target.demonstration.state, DemonstrationDemon.State.DUST)
+		assert_eq(target.floor_data.grid.movement_blocker, Vector2i(-1, -1))
+
+
+func test_json_round_trip_with_large_seed_has_no_loss() -> void:
+	var source := _spawn_main(1797290123456, 5)
+	source.turns.set_turn(42)
+	_buy(source, [&"extra_heart", &"quick_shove", &"keen_edge"])
+	source.health.take_hit(2, source.player.cell + Vector2i.UP, source.player)
+	source.currency.set_total(19)
+	source.sanctification.plant(4)
+	source.sanctification.plant(1)
+	source.utility.set_cooldown(1)
+
+	var snap := RunSnapshot.capture(source)
+	source.free()
+
+	var json_text := JSON.stringify(snap)
+	var decoded: Variant = JSON.parse_string(json_text)
+	assert_typeof(decoded, TYPE_DICTIONARY)
+
+	var target := _spawn_main(1, 1)
+	assert_eq(RunSnapshot.restore(target, decoded), OK)
+
+	var recaptured := RunSnapshot.capture(target)
+	assert_eq(recaptured, snap)
+	assert_eq(JSON.stringify(recaptured), json_text)
+	assert_true(target.utility.ability is ShoveAbility)
+	assert_eq(target.utility.cooldown_remaining, 1)
+
+
+func test_captures_boss_defeated_and_run_won_flags_and_restores_fresh_floor_10() -> void:
+	var source := _spawn_main(42, 10)
+	var before := RunSnapshot.capture(source)
+	assert_false(before["boss_defeated"])
+	assert_false(before["run_won"])
+
+	for enemy: DamageableEntity in source.enemies:
+		if enemy is FinalBoss:
+			enemy.take_damage(CombatConfig.BOSS_HP)
+			break
+	var after_boss := RunSnapshot.capture(source)
+	assert_true(after_boss["boss_defeated"])
+	assert_false(after_boss["run_won"])
+
+	source.player.cell = source.floor_data.elevator_cell
+	_key(KEY_SPACE)
+	var after_win := RunSnapshot.capture(source)
+	assert_true(after_win["boss_defeated"])
+	assert_true(after_win["run_won"])
+	source.free()
+
+	var target := _spawn_main(1, 1)
+	assert_eq(target.resume_from(after_win), OK)
+	assert_eq(target.floor_index, 10)
+	assert_false(target.is_run_won)
+	assert_false(target.is_boss_defeated)
+	assert_false(target.get_node("Hud/Ending").visible)
+	assert_true(target.enemies.any(func(e: DamageableEntity) -> bool: return e is FinalBoss))
+
+
+func test_pre_ready_resume_from_skips_default_start_run() -> void:
+	var source := _spawn_main(555, 5)
+	source.turns.set_turn(11)
+	source.currency.set_total(14)
+	source.sanctification.plant(3)
+	_buy(source, [&"extra_heart", &"dash"])
+	source._equip_dash()
+	source.utility.set_cooldown(3)
+	var snap := RunSnapshot.capture(source)
+	source.free()
+
+	var main: Node2D = load("res://scenes/main.tscn").instantiate()
+	assert_eq(main.resume_from({"format_version": 999}), ERR_INVALID_DATA)
+	assert_eq(main.resume_from(snap), OK)
+	# Bad data after a queued valid resume does not overwrite it.
+	assert_eq(main.resume_from("corrupt"), ERR_INVALID_DATA)
+	viewport.add_child(main)
+
+	assert_eq(main.run_seed, 555)
+	assert_eq(main.floor_index, 5)
+	assert_eq(main.turns.get_turn(), 11)
+	assert_eq(main.currency.total, 14)
+	assert_eq(main.health.max_half_hearts, 8)
+	assert_eq(main.sanctification.sanctified_floors(), [3])
+	assert_true(main.utility.ability is DashAbility)
+	assert_eq(main.utility.cooldown_remaining, 3)
+
+
+func test_bad_data_is_rejected_without_side_effects() -> void:
+	var main := _spawn_main(321, 3)
+	main.turns.set_turn(4)
+	main.currency.set_total(11)
+	main.health.take_hit(2, main.player.cell + Vector2i.UP, main.player)
+	main.sanctification.plant(1)
+	_buy(main, [&"keen_edge"])
+
+	var baseline := RunSnapshot.capture(main)
+	var baseline_cell: Vector2i = main.player.cell
+	var baseline_enemy_count: int = main.enemies.size()
+
+	var invalid_payloads: Array[Variant] = [
+		null,
+		42,
+		"not a dictionary",
+		[],
+		{},
+	]
+
+	# Unknown or wrong-type format_version.
+	for bad_ver: Variant in [0, 2, "1", 1.5, true, null]:
+		var d := baseline.duplicate(true)
+		d["format_version"] = bad_ver
+		invalid_payloads.append(d)
+
+	# Missing every required top-level key.
+	for key: String in baseline.keys():
+		var d := baseline.duplicate(true)
+		d.erase(key)
+		invalid_payloads.append(d)
+
+	# Missing sub-keys.
+	for sub_key: String in ["current", "max", "directional_defense"]:
+		var d := baseline.duplicate(true)
+		d["health"].erase(sub_key)
+		invalid_payloads.append(d)
+	for sub_key: String in ["id", "cooldown"]:
+		var d := baseline.duplicate(true)
+		d["utility"].erase(sub_key)
+		invalid_payloads.append(d)
+
+	# Wrong types and out-of-range values.
+	var mutations: Array[Array] = [
+		["run_seed", "321"],
+		["run_seed", 1.5],
+		["run_seed", true],
+		["floor_index", 0],
+		["floor_index", CombatConfig.BOSS_FLOOR + 1],
+		["floor_index", "3"],
+		["turn", -1],
+		["turn", 2.5],
+		["currency", -1],
+		["currency", "11"],
+		["health", "bad"],
+		["sanctified_floors", "bad"],
+		["sanctified_floors", [0]],
+		["sanctified_floors", [CombatConfig.BOSS_FLOOR + 1]],
+		["sanctified_floors", [2, 2]],
+		["sanctified_floors", ["1"]],
+		["upgrades", []],
+		["upgrades", {"unknown_upgrade": 1}],
+		["upgrades", {"keen_edge": -1}],
+		["upgrades", {"keen_edge": 99}],
+		["upgrades", {"keen_edge": "1"}],
+		["utility", "shove"],
+		["boss_defeated", 0],
+		["run_won", "false"],
+	]
+	for pair in mutations:
+		var d := baseline.duplicate(true)
+		d[pair[0]] = pair[1]
+		invalid_payloads.append(d)
+
+	var health_mutations: Array[Array] = [
+		["current", -1],
+		["current", 99],
+		["max", 0],
+		["max", 5],
+		["max", "6"],
+		["directional_defense", 1],
+	]
+	for pair in health_mutations:
+		var d := baseline.duplicate(true)
+		d["health"][pair[0]] = pair[1]
+		invalid_payloads.append(d)
+
+	var utility_mutations: Array[Array] = [
+		["id", "fireball"],
+		["id", 123],
+		["cooldown", -1],
+		["cooldown", 1.5],
+	]
+	for pair in utility_mutations:
+		var d := baseline.duplicate(true)
+		d["utility"][pair[0]] = pair[1]
+		invalid_payloads.append(d)
+
+	for bad: Variant in invalid_payloads:
+		assert_eq(RunSnapshot.validate(bad), ERR_INVALID_DATA)
+		assert_eq(RunSnapshot.restore(main, bad), ERR_INVALID_DATA)
+		assert_eq(main.resume_from(bad), ERR_INVALID_DATA)
+
+	assert_eq(RunSnapshot.capture(main), baseline)
+	assert_eq(main.player.cell, baseline_cell)
+	assert_eq(main.enemies.size(), baseline_enemy_count)

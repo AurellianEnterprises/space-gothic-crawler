@@ -31,6 +31,14 @@ func get_turn() -> int:
 	return _turn
 
 
+## Sets the turn counter when restoring a saved run. Fails while resolving or for negative turns.
+func set_turn(turn: int) -> bool:
+	if _is_resolving or turn < 0:
+		return false
+	_turn = turn
+	return true
+
+
 ## Returns true when idle and ready to accept the next player action.
 func is_waiting_for_player() -> bool:
 	return not _is_resolving

@@ -18,6 +18,15 @@ func owned_levels() -> Dictionary[StringName, int]:
 	return _levels.duplicate()
 
 
+## Replaces owned upgrade levels when restoring a saved run.
+## Derived stats read _levels dynamically; PlayerHealth is restored from the snapshot directly.
+func restore_levels(levels: Dictionary[StringName, int]) -> void:
+	_levels.clear()
+	for id: StringName in levels:
+		if levels[id] > 0:
+			_levels[id] = levels[id]
+
+
 func is_maxed(id: StringName, pending := 0) -> bool:
 	var def: UpgradeDef = UpgradeConfig.definitions.get(id)
 	return def == null or level(id) + pending >= def.max_level

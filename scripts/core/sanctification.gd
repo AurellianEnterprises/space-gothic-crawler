@@ -16,6 +16,13 @@ func sanctified_count() -> int:
 	return _sanctified_floors.size()
 
 
+## Returns the sanctified floor indices in ascending order.
+func sanctified_floors() -> Array[int]:
+	var floors: Array[int] = _sanctified_floors.keys()
+	floors.sort()
+	return floors
+
+
 ## The cross can be planted from the altar's own cell or the cell facing it.
 func can_plant(
 	player_cell: Vector2i,
