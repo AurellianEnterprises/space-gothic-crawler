@@ -366,6 +366,15 @@ Main
   Warden's move timer. `TelegraphedAttack` restores each warning on the shared board with its
   remaining delay. `Main.register_enemy` reconnects turns, targets, rewards and views. Main
   reconnects boss deaths and relinks surviving swarm peers by group.
+- **Save slots** (`scripts/core/save_slots.gd`, `SaveSlots`) — plain `RefCounted` local storage
+  managing three independent versioned JSON files (`slot_1.json`..`slot_3.json`, default base
+  directory `user://saves`, configurable for tests). Each file wraps `{format_version, saved_at,
+  floor_index, snapshot}` so `list()` reads slot summaries without validating or rebuilding floors.
+  `write()` validates via `RunSnapshot.validate()`, writes to a `.tmp` file, and renames it into
+  place so failed writes leave any previous save intact. `read()` validates the full snapshot and
+  checks `floor_index` agreement; `take()` reads and deletes the slot on success (suspend-save
+  semantics). Empty, truncated, corrupt, wrong-type or unknown-version files are reported as errors
+  in summaries (`is_empty = true`, non-`OK` `error`) without crashing or mutating the broken file.
 - `run_seed` and `floor_index` are exported on Main and set up the first run of each launch.
 
 ## Balance tools
@@ -383,6 +392,6 @@ For tuning by feel. Both only read the numbers, which stay in their config class
 
 ## Not built yet
 
-Door interaction, saves, challenge-mode
+Door interaction, slot screen and autosave triggers, challenge-mode
 isolation, skill tree, enemy hearing/additional archetypes, UI state and monetization
 extension points.
