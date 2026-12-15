@@ -293,8 +293,10 @@ func test_bad_data_is_rejected_without_side_effects() -> void:
 		d["format_version"] = bad_ver
 		invalid_payloads.append(d)
 
-	# Missing every required top-level key.
+	# Missing every required top-level key ("doors" is optional for pre-door v2 saves).
 	for key: String in baseline.keys():
+		if key == "doors":
+			continue
 		var d := baseline.duplicate(true)
 		d.erase(key)
 		invalid_payloads.append(d)

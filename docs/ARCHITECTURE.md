@@ -470,7 +470,8 @@ Main
   knight pose, table state, defeat and victory flags, door open/closed states (`doors`), and live enemies in turn order. The basket
   and transient effects are excluded. Version 1 snapshots retain their floor-start semantics.
 - `Main.resume_from(data)` works before or after scene readiness. `RunSnapshot.restore` validates
-  on a detached seeded floor (applying saved `doors` before validating player/enemy walkability). `EnemySpawner.initial_roster` reproduces the original occupied
+  on a detached seeded floor (applying saved `doors` — or opening all doors when a legacy v2
+  save omits `doors` — before validating player/enemy walkability). `EnemySpawner.initial_roster` reproduces the original occupied
   altar corners so the demonstration demon keeps its position even after enemies move or die.
   Invalid data returns `ERR_INVALID_DATA` before replacing live state.
 - `EnemySpawner.from_dict` constructs each survivor and applies its saved state, including the

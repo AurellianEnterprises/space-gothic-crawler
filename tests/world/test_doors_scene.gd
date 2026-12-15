@@ -277,6 +277,10 @@ func test_run_snapshot_round_trips_door_states_and_rejects_bad_door_data() -> vo
 	assert_eq(RunSnapshot.capture(target), snap)
 
 	# Invalid door payloads are rejected without mutating target.
+	var bad_null := snap.duplicate(true)
+	bad_null["doors"] = null
+	assert_eq(RunSnapshot.validate(bad_null), ERR_INVALID_DATA)
+
 	var bad_not_array := snap.duplicate(true)
 	bad_not_array["doors"] = "bad"
 	assert_eq(RunSnapshot.validate(bad_not_array), ERR_INVALID_DATA)
@@ -297,6 +301,13 @@ func test_run_snapshot_round_trips_door_states_and_rejects_bad_door_data() -> vo
 	bad_open_type["doors"][0]["open"] = 1
 	assert_eq(RunSnapshot.validate(bad_open_type), ERR_INVALID_DATA)
 
+	# Version 1 saves stay floor-start only and reject a doors field.
+	var bad_v1_doors := snap.duplicate(true)
+	bad_v1_doors["format_version"] = 1
+	for field in ["cell", "facing", "table_state", "miniboss_defeated", "enemies"]:
+		bad_v1_doors.erase(field)
+	assert_eq(RunSnapshot.validate(bad_v1_doors), ERR_INVALID_DATA)
+
 	# Standing inside a door marked closed in the snapshot is rejected.
 	var bad_standing_in_closed := snap.duplicate(true)
 	for entry: Dictionary in bad_standing_in_closed["doors"]:
@@ -305,6 +316,58 @@ func test_run_snapshot_round_trips_door_states_and_rejects_bad_door_data() -> vo
 	assert_eq(RunSnapshot.validate(bad_standing_in_closed), ERR_INVALID_DATA)
 	assert_eq(target.resume_from(bad_standing_in_closed), ERR_INVALID_DATA)
 	assert_eq(RunSnapshot.capture(target), snap, "rejected snapshot does not mutate live scene")
+
+
+func test_legacy_v2_snapshot_without_doors_restores_all_doors_open() -> void:
+	var chosen_seed := -1
+	var closed_doors: Array[Vector2i] = []
+	for s in range(1, 100):
+		var floor_data := FloorGenerator.generate(s, 4)
+		closed_doors.clear()
+		for y in floor_data.grid.size.y:
+			for x in floor_data.grid.size.x:
+				var cell := Vector2i(x, y)
+				if floor_data.grid.get_cell(cell) == GridMapData.Cell.DOOR_CLOSED:
+					closed_doors.append(cell)
+		if closed_doors.size() >= 2:
+			chosen_seed = s
+			break
+	assert_ne(chosen_seed, -1, "should find a floor with at least two generated-closed doors")
+
+	var source := _spawn_main(chosen_seed, 4)
+	var knight_door := closed_doors[0]
+	var enemy_door := closed_doors[1]
+	# Simulate pre-door gameplay where both doorways were open and occupied by actors.
+	source.floor_data.grid.set_cell(knight_door, GridMapData.Cell.DOOR_OPEN)
+	source.floor_data.grid.set_cell(enemy_door, GridMapData.Cell.DOOR_OPEN)
+	source.player.cell = knight_door
+	var occupant: DamageableEntity = source.enemies[0]
+	occupant.cell = enemy_door
+
+	var legacy_v2 := RunSnapshot.capture(source)
+	legacy_v2.erase("doors")
+	var decoded: Variant = JSON.parse_string(JSON.stringify(legacy_v2))
+
+	var target := _spawn_main(999, 1)
+	assert_eq(RunSnapshot.validate(decoded), OK)
+	assert_eq(target.resume_from(decoded), OK, "legacy v2 save without doors restores with actors in doorways")
+	assert_eq(target.player.cell, knight_door)
+	assert_eq(target.enemies[0].cell, enemy_door)
+	var target_view: FloorView = target.get_node("World/FloorView")
+	for y in target.floor_data.grid.size.y:
+		for x in target.floor_data.grid.size.x:
+			var cell := Vector2i(x, y)
+			assert_ne(
+				target.floor_data.grid.get_cell(cell),
+				GridMapData.Cell.DOOR_CLOSED,
+				"every door in a legacy v2 save restores open"
+			)
+	assert_eq(target_view.get_cell_atlas_coords(knight_door), Vector2i(GridMapData.Cell.DOOR_OPEN, 0))
+	assert_eq(target_view.get_cell_atlas_coords(enemy_door), Vector2i(GridMapData.Cell.DOOR_OPEN, 0))
+	var recaptured := RunSnapshot.capture(target)
+	assert_true(recaptured.has("doors"))
+	for entry: Dictionary in recaptured["doors"]:
+		assert_true(entry["open"])
 
 
 func test_same_seed_and_door_actions_are_deterministic() -> void:

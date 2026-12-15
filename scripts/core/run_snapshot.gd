@@ -239,12 +239,12 @@ static func _parse(data: Variant) -> Dictionary:
 		"boss_defeated": bool(dict["boss_defeated"]),
 		"run_won": bool(dict["run_won"]),
 	}
-	var floor_fields := ["cell", "facing", "table_state", "miniboss_defeated", "enemies", "doors"]
+	var floor_fields := ["cell", "facing", "table_state", "miniboss_defeated", "enemies"]
 	if int(dict.format_version) == 1:
 		if dict.has("acid_pools"):
 			return _fail()
 		# Preserve the floor-start contract without accepting a mislabelled mid-floor save.
-		for field in floor_fields:
+		for field in floor_fields + ["doors"]:
 			if dict.has(field):
 				return _fail()
 		state.run_won = false
@@ -263,8 +263,12 @@ static func _parse(data: Variant) -> Dictionary:
 	# Validate occupancy against a detached floor, including the original altar blocker and door states.
 	var seed_value := int(dict.run_seed)
 	var terrain := FloorGenerator.generate(seed_value, floor_index)
-	if not _apply_doors(dict.doors, terrain.grid):
-		return _fail()
+	if dict.has("doors"):
+		if not _apply_doors(dict.doors, terrain.grid):
+			return _fail()
+	else:
+		# Legacy pre-door v2 autosaves expect every generated doorway to be open.
+		_open_all_doors(terrain.grid)
 	var initial := EnemySpawner.initial_roster(terrain, seed_value, floor_index,
 			PlayerState.new(terrain.start_cell), TelegraphBoard.new())
 	var demo := DemonstrationDemon.place(terrain, seed_value, floor_index, initial)
@@ -407,6 +411,14 @@ static func _capture_doors(grid: GridMapData) -> Array:
 			if type == GridMapData.Cell.DOOR_OPEN or type == GridMapData.Cell.DOOR_CLOSED:
 				doors.append({"cell": [x, y], "open": type == GridMapData.Cell.DOOR_OPEN})
 	return doors
+
+
+static func _open_all_doors(grid: GridMapData) -> void:
+	for y in grid.size.y:
+		for x in grid.size.x:
+			var cell := Vector2i(x, y)
+			if grid.get_cell(cell) == GridMapData.Cell.DOOR_CLOSED:
+				grid.set_cell(cell, GridMapData.Cell.DOOR_OPEN)
 
 
 static func _apply_doors(raw_doors: Variant, grid: GridMapData) -> bool:
