@@ -301,6 +301,8 @@ func _register_floor_enemy(enemy: DamageableEntity, tier: RewardConfig.Tier) -> 
 		register_enemy(enemy, RangedView.new(), tier)
 	elif enemy is SwarmUnit:
 		register_enemy(enemy, SwarmView.new(), tier)
+	elif enemy is RushCrawler:
+		register_enemy(enemy, RushView.new(), tier)
 	else:
 		register_enemy(enemy, DemonView.new(), tier)
 
@@ -450,6 +452,8 @@ func _dust_normal_enemies() -> void:
 		currency.unwatch(enemy)
 		if enemy is RangedUnit:
 			enemy.attack.cancel()
+		elif enemy is RushCrawler:
+			enemy.cancel_pause()
 		_attack_effects.add_child(DustEffect.new(enemy.cell))
 		_remove_enemy(enemy)
 
@@ -580,6 +584,8 @@ func _refresh() -> void:
 			view.show_unit(enemy as RangedUnit)
 		elif view is SwarmView:
 			(view as SwarmView).show_unit(enemy as SwarmUnit)
+		elif view is RushView:
+			(view as RushView).show_crawler(enemy as RushCrawler)
 		elif view is MinibossView:
 			(view as MinibossView).show_miniboss(enemy as Miniboss)
 		elif view is BossView:

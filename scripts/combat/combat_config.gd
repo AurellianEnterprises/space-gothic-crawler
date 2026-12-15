@@ -84,6 +84,23 @@ const SWARM_FIRST_FLOOR: int = 2
 const SWARM_BASE_GROUP_COUNT: int = 1
 const SWARM_FLOORS_PER_EXTRA_GROUP: int = 3
 
+# --- Rush crawler ---
+
+## Rush crawler HP target (1 hit of any kind kills it).
+const RUSH_CRAWLER_HP: int = 1
+
+## Rush crawler attack damage (adjacent or jump hit), in half-heart units.
+const RUSH_CRAWLER_DAMAGE_HALF_HEARTS: int = 1
+
+## Empty walkable tiles between crawler and knight required to pause and jump.
+const RUSH_JUMP_GAP: int = 2
+
+## Number of rush crawlers spawned together in one pack.
+const RUSH_PACK_SIZE: int = 4
+
+## First floor that spawns a rush crawler pack.
+const RUSH_FIRST_FLOOR: int = 4
+
 # --- Miniboss (the Warden) ---
 
 ## 3 melee hits or 12 ranged shots.
@@ -137,3 +154,8 @@ static func swarm_group_count_for_floor(floor_index: int) -> int:
 	if floor_index < SWARM_FIRST_FLOOR:
 		return 0
 	return SWARM_BASE_GROUP_COUNT + (floor_index - SWARM_FIRST_FLOOR) / SWARM_FLOORS_PER_EXTRA_GROUP
+
+
+## Number of rush crawler packs to spawn on a floor (floors 1..3 -> 0; floors 4..10 -> 1).
+static func rush_pack_count_for_floor(floor_index: int) -> int:
+	return 1 if floor_index >= RUSH_FIRST_FLOOR else 0

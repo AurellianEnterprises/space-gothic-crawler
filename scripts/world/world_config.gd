@@ -30,6 +30,8 @@ const KNIGHT_TEXTURE := "res://assets/placeholder/knight_placeholder.svg"
 const BASIC_DEMON_TEXTURE := "res://assets/placeholder/basic_demon_placeholder.svg"
 const RANGED_UNIT_TEXTURE := "res://assets/placeholder/enemy_ranged_placeholder.svg"
 const SWARM_UNIT_TEXTURE := "res://assets/placeholder/enemy_swarm_placeholder.svg"
+const RUSH_CRAWLER_TEXTURE := "res://assets/placeholder/enemy_rush_placeholder.svg"
+const RUSH_CRAWLER_CROUCH_TEXTURE := "res://assets/placeholder/enemy_rush_crouch_placeholder.svg"
 const MINIBOSS_TEXTURE := "res://assets/placeholder/enemy_miniboss_placeholder.svg"
 const BOSS_TEXTURE := "res://assets/placeholder/enemy_boss_placeholder.svg"
 

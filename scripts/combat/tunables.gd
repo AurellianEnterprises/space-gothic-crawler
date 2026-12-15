@@ -46,6 +46,11 @@ const _COMBAT: Dictionary[String, Array] = {
 		&"RANGED_UNIT_MIN_DISTANCE",
 		&"RANGED_FIRST_FLOOR",
 		&"RANGED_FLOORS_PER_EXTRA",
+		&"RUSH_CRAWLER_HP",
+		&"RUSH_CRAWLER_DAMAGE_HALF_HEARTS",
+		&"RUSH_JUMP_GAP",
+		&"RUSH_PACK_SIZE",
+		&"RUSH_FIRST_FLOOR",
 	],
 	MINIBOSS: [
 		&"MINIBOSS_HP",
@@ -92,6 +97,7 @@ static func entries() -> Array[Dictionary]:
 	_add_counts(rows, "Basic demons", CombatConfig.basic_demon_count_for_floor)
 	_add_counts(rows, "Swarm groups", CombatConfig.swarm_group_count_for_floor)
 	_add_counts(rows, "Ranged units", CombatConfig.ranged_count_for_floor)
+	_add_counts(rows, "Rush packs", CombatConfig.rush_pack_count_for_floor)
 	_add_constants(rows, MINIBOSS, CombatConfig, _COMBAT[MINIBOSS])
 	_add_constants(rows, REWARDS, RewardConfig, _REWARDS)
 	_add_constants(rows, UPGRADES, UpgradeConfig, [&"COST_STEP_PER_PURCHASE"])

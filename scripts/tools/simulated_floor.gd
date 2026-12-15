@@ -73,10 +73,16 @@ func _spawn_enemies(run_seed: int, floor_index: int) -> void:
 		_register(RangedUnit.new(cell, _data.grid, _player, _board))
 	var warden_cell := MinibossSpawner.choose_spawn_cell(_data, run_seed, floor_index, occupied)
 	if warden_cell != MinibossSpawner.NO_CELL:
+		occupied.append(warden_cell)
 		_register(
 			Miniboss.new(warden_cell, _data.grid, _player, _board, _data.upgrade_table_room),
 			RewardConfig.Tier.MINIBOSS
 		)
+	for crawler in RushCrawlerSpawner.spawn_pack(
+		_data, run_seed, floor_index, _player, _board, _turns, occupied
+	):
+		occupied.append(crawler.cell)
+		_register(crawler)
 
 
 func _register(

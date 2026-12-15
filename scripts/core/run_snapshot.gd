@@ -298,6 +298,7 @@ static func _valid_roster(data: Dictionary, grid: GridMapData, player: Vector2i,
 	var occupied := {player: true}
 	var max_hp := {
 		"demon": CombatConfig.BASIC_DEMON_HP, "swarm": CombatConfig.SWARM_UNIT_HP,
+		"rush": CombatConfig.RUSH_CRAWLER_HP,
 		"ranged": CombatConfig.RANGED_UNIT_HP, "miniboss": CombatConfig.MINIBOSS_HP,
 		"boss": CombatConfig.BOSS_HP,
 	}
@@ -331,6 +332,8 @@ static func _valid_roster(data: Dictionary, grid: GridMapData, player: Vector2i,
 			tier = RewardConfig.Tier.BOSS
 		elif sanctified:
 			return false
+		if row.kind == "rush" and not _valid_rush_state(row, grid, cell):
+			return false
 		if row.tier != tier or not _valid_warning(row, grid, int(data.turn)):
 			return false
 	var boss_alive: bool = data.floor_index == CombatConfig.BOSS_FLOOR and not data.boss_defeated
@@ -343,7 +346,7 @@ static func _valid_warning(row: Dictionary, grid: GridMapData, turn: int) -> boo
 	var warning: Dictionary = row.warning
 	if warning.is_empty():
 		return true
-	if not row.awake or row.kind in ["demon", "swarm"]:
+	if not row.awake or row.kind in ["demon", "swarm", "rush"]:
 		return false
 	if not _pair(warning.get("origin")) or warning.origin != row.cell:
 		return false
@@ -355,5 +358,30 @@ static func _valid_warning(row: Dictionary, grid: GridMapData, turn: int) -> boo
 		return false
 	for pair: Variant in warning.cells:
 		if not _pair(pair) or not grid.is_in_bounds(Vector2i(pair[0], pair[1])):
+			return false
+	return true
+
+
+static func _valid_rush_state(row: Dictionary, grid: GridMapData, cell: Vector2i) -> bool:
+	if not row.get("paused") is bool or not row.get("jump") is Dictionary:
+		return false
+	var jump: Dictionary = row.jump
+	if not row.paused:
+		return jump.is_empty()
+	if not row.awake:
+		return false
+	if not _is_int(jump.get("dir")) or not Facing.Dir.values().has(int(jump.dir)):
+		return false
+	if not _pair(jump.get("landing")) or not _pair(jump.get("target")):
+		return false
+	var step := Facing.offset(int(jump.dir) as Facing.Dir)
+	var expected_landing := cell + step * CombatConfig.RUSH_JUMP_GAP
+	var expected_target := cell + step * (CombatConfig.RUSH_JUMP_GAP + 1)
+	if Vector2i(jump.landing[0], jump.landing[1]) != expected_landing:
+		return false
+	if Vector2i(jump.target[0], jump.target[1]) != expected_target:
+		return false
+	for i in range(1, CombatConfig.RUSH_JUMP_GAP + 2):
+		if not grid.is_in_bounds(cell + step * i):
 			return false
 	return true

@@ -241,6 +241,21 @@ Pure logic in `scripts/enemies/`, all plain `RefCounted` classes.
   face a cardinally adjacent knight, or step along a shortest path (every turn).
 - `BossSpawner` runs after `MinibossSpawner` and picks a free cell of the beacon room on a private
   `boss` stream. It returns `NO_CELL` on every other floor or if the room is full.
+- `RushCrawler` extends `DamageableEntity` with `CombatConfig.RUSH_CRAWLER_HP` (1) and wakes on
+  clear line of sight (`BasicDemon.has_line_of_sight`). Awake, it takes one action per turn:
+  cardinally adjacent attacks normally via `attacked_player` (cancelling any pause); if paused
+  from last turn, it jumps along the remembered line to the 2nd gap tile and hits if the knight is
+  still on the remembered cell (staying paused if another enemy occupies the landing tile, and
+  never entering the knight's cell); if lined up cardinally with `CombatConfig.RUSH_JUMP_GAP` (2)
+  empty walkable tiles between them, it pauses in place and marks the two gap tiles plus the
+  knight's cell red on `TelegraphBoard`; otherwise it steps one cell along a shortest BFS path
+  toward a tile where adjacent attack or jump setup applies. Killing, shoving, dusting or moving
+  the crawler cancels an active pause. `RunSnapshot` persists `paused` and the remembered jump line.
+- `RushCrawlerSpawner` runs after `BossSpawner` on a private `rush` stream (never altering earlier
+  enemy placements) and spawns one pack of `CombatConfig.RUSH_PACK_SIZE` (4) starting on
+  `CombatConfig.RUSH_FIRST_FLOOR` (4), avoiding the start, altar, upgrade-table and elevator/beacon
+  rooms and any occupied cells. `RushView` draws the crawler with idle and crouched placeholder
+  SVGs.
 
 ## Enemy telegraphs
 

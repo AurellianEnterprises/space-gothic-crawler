@@ -32,6 +32,7 @@ func test_floor_counts_match_the_count_functions() -> void:
 		CombatConfig.basic_demon_count_for_floor,
 		CombatConfig.swarm_group_count_for_floor,
 		CombatConfig.ranged_count_for_floor,
+		CombatConfig.rush_pack_count_for_floor,
 	]
 	for count in counts:
 		var values: Array = listed["combat_config.gd: %s()" % count.get_method()]

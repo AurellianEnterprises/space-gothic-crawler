@@ -400,7 +400,7 @@ func test_midfloor_replay_with_pending_lane_and_all_enemy_kinds() -> void:
 		if enemy is Miniboss or enemy is FinalBoss or enemy is BasicDemon:
 			enemy.awake = true
 			enemy.take_damage(1)
-	assert_eq(kinds.size(), 5)
+	assert_eq(kinds.size(), 6)
 	# Put a shooter beside the knight and let its regular AI aim.
 	shooter.cell = source.floor_data.start_cell
 	assert_true(source.turns.submit_action(TurnAction.wait()))
@@ -484,3 +484,93 @@ func test_invalid_actor_or_warning_does_not_replace_live_scene() -> void:
 		assert_eq(source.resume_from(bad), ERR_INVALID_DATA)
 	assert_same(source.turns, original_turns)
 	assert_eq(RunSnapshot.capture(source), snap)
+
+
+func test_paused_rush_crawler_round_trips_jump_line_and_telegraph() -> void:
+	var source := _spawn_main(42, CombatConfig.RUSH_FIRST_FLOOR)
+	var crawler: RushCrawler
+	for enemy in source.enemies:
+		if enemy is RushCrawler:
+			crawler = enemy
+			break
+	assert_not_null(crawler)
+	# Find a real 4-cell straight walkable line on the generated floor with no other enemies.
+	var occupied: Dictionary[Vector2i, bool] = {}
+	for other in source.enemies:
+		if other != crawler:
+			occupied[other.cell] = true
+			other.awake = false
+	var line_start := Vector2i(-1, -1)
+	var line_step := Vector2i.RIGHT
+	for room: Rect2i in source.floor_data.rooms:
+		for y in range(room.position.y, room.end.y):
+			for x in range(room.position.x, room.end.x):
+				var candidate := Vector2i(x, y)
+				for step: Vector2i in [Vector2i.RIGHT, Vector2i.DOWN]:
+					var ok := true
+					for i in 4:
+						var c := candidate + step * i
+						if not source.floor_data.grid.is_walkable(c) or occupied.has(c):
+							ok = false
+							break
+					if ok:
+						line_start = candidate
+						line_step = step
+						break
+				if line_start != Vector2i(-1, -1):
+					break
+			if line_start != Vector2i(-1, -1):
+				break
+		if line_start != Vector2i(-1, -1):
+			break
+	assert_ne(line_start, Vector2i(-1, -1), "floor must have a clear 4-cell line")
+	source.player.cell = line_start + line_step * 3
+	crawler.cell = line_start
+	crawler.awake = true
+	# Turn 1: crawler pauses and marks the 2 gap tiles + knight tile red.
+	assert_true(source.turns.submit_action(TurnAction.wait()))
+	assert_true(crawler.paused)
+	assert_eq(crawler.cell, line_start)
+	assert_eq(crawler.jump_landing_cell(), line_start + line_step * 2)
+	assert_eq(crawler.jump_target_cell(), line_start + line_step * 3)
+	for i in range(1, 4):
+		assert_has(source.telegraph_board.active_cells(), line_start + line_step * i)
+
+	# Round-trip through JSON while paused.
+	var snap := RunSnapshot.capture(source)
+	var decoded: Variant = JSON.parse_string(JSON.stringify(snap))
+	var target := _spawn_main(1, 1)
+	assert_eq(target.resume_from(decoded), OK)
+	assert_eq(RunSnapshot.capture(target), snap)
+	assert_eq(target.telegraph_board.active_cells(), source.telegraph_board.active_cells())
+
+	var restored: RushCrawler
+	for enemy in target.enemies:
+		if enemy is RushCrawler and enemy.paused:
+			restored = enemy
+			break
+	assert_not_null(restored)
+	assert_eq(restored.jump_landing_cell(), line_start + line_step * 2)
+	assert_eq(restored.jump_target_cell(), line_start + line_step * 3)
+
+	# Validate bad rush snapshot payloads are rejected.
+	var bad_paused_asleep := snap.duplicate(true)
+	for row in bad_paused_asleep.enemies:
+		if row.kind == "rush" and row.paused:
+			row.awake = false
+	assert_eq(RunSnapshot.validate(bad_paused_asleep), ERR_INVALID_DATA)
+
+	var bad_jump_target := snap.duplicate(true)
+	for row in bad_jump_target.enemies:
+		if row.kind == "rush" and row.paused:
+			row.jump.target = [row.cell[0], row.cell[1]]
+	assert_eq(RunSnapshot.validate(bad_jump_target), ERR_INVALID_DATA)
+
+	# Turn 2: both original and restored crawlers jump and hit identically.
+	var hearts_before: int = target.health.half_hearts
+	assert_true(source.turns.submit_action(TurnAction.wait()))
+	assert_true(target.turns.submit_action(TurnAction.wait()))
+	assert_false(restored.paused)
+	assert_eq(restored.cell, line_start + line_step * 2)
+	assert_eq(target.health.half_hearts, hearts_before - CombatConfig.RUSH_CRAWLER_DAMAGE_HALF_HEARTS)
+	assert_eq(RunSnapshot.capture(target), RunSnapshot.capture(source))
