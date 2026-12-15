@@ -1,6 +1,7 @@
 class_name HazardView
 extends Node2D
 
+const ACID := preload("res://assets/placeholder/acid_placeholder.svg")
 const PLATES := [
 	preload("res://assets/placeholder/tile_electric_off_placeholder.svg"),
 	preload("res://assets/placeholder/tile_electric_warn_placeholder.svg"),
@@ -22,7 +23,7 @@ func _refresh() -> void:
 	for hazard in _field.hazards:
 		for cell in hazard.cells:
 			var plate := Sprite2D.new()
-			plate.texture = PLATES[hazard.phase()]
+			plate.texture = ACID if hazard is AcidPool else PLATES[hazard.phase()]
 			plate.position = WorldConfig.cell_center(cell)
 			add_child(plate)
 			if hazard.phase() == Hazard.Phase.WARN:

@@ -29,12 +29,17 @@ func is_dangerous(cell: Vector2i) -> bool:
 func advance(player_cell: Vector2i, enemies: Array[DamageableEntity], hit_player: Callable) -> void:
 	if hazards.is_empty():
 		return
-	for hazard in hazards:
+	# A carrier killed by a plate can add acid during this pass.
+	for hazard: Hazard in hazards.duplicate():
 		hazard.advance()
 		if hazard.phase() != Hazard.Phase.ON:
 			continue
 		if hazard.cells.has(player_cell):
 			hit_player.call(CombatConfig.HAZARD_DAMAGE_HALF_HEARTS, player_cell)
+		if hazard is AcidPool and hazard.remaining <= 0:
+			hazards.erase(hazard)
+		if not hazard.affects_enemies:
+			continue
 		for enemy: DamageableEntity in enemies.duplicate():
 			if hazard.cells.has(enemy.cell):
 				enemy.take_damage(CombatConfig.HAZARD_ENEMY_DAMAGE)
