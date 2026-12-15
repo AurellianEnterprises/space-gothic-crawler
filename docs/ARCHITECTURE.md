@@ -23,11 +23,12 @@ Godot 4.8, GDScript, Mobile renderer. Portrait 1080x1920 base size, stretch mode
 | Folder | Contents |
 |---|---|
 | `scenes/` | Scenes; `main.tscn` is the main scene |
-| `scripts/` | GDScript code: game logic and shared services in `core/`, combat in `combat/`, enemies in `enemies/`, generation in `gen/`, input in `input/`, UI in `ui/`, command-line developer tools in `tools/`, the main scene and drawing the dungeon in `world/` |
+| `scripts/` | GDScript code: audio in `audio/`, game logic and shared services in `core/`, combat in `combat/`, enemies in `enemies/`, generation in `gen/`, input in `input/`, UI in `ui/`, command-line developer tools in `tools/`, the main scene and drawing the dungeon in `world/` |
 | `tests/` | GUT tests, mirroring the layout of `scripts/` |
 | `addons/gut/` | GUT 9.7.1 test framework, an unmodified copy of the release |
 | `assets/placeholder/` | Placeholder art |
 | `docs/ART_DIRECTION.md` | Art rules: sizes, palette, readability, placeholder and file naming conventions |
+| `docs/SOUND_DIRECTION.md` | Sound cues, visual twins, accessibility rule and placeholder audio reference |
 | `docs/changelog/` | One entry per PR |
 
 ## Deterministic RNG
@@ -308,6 +309,7 @@ Main
 |  `- NoiseEffects
 |- PlayerInput
 |- TouchGestures
+|- SoundService
 `- Hud (CanvasLayer)
    |- ActionButtons
    |- Hearts
@@ -454,6 +456,16 @@ Main
   checks `floor_index` agreement; `take()` reads and deletes the slot on success (suspend-save
   semantics). Empty, truncated, corrupt, wrong-type or unknown-version files are reported as errors
   in summaries (`is_empty = true`, non-`OK` `error`) without crashing or mutating the broken file.
+- **Audio** (`scripts/audio/sound_config.gd`, `scripts/audio/sound_service.gd`) — `SoundConfig`
+  maps the 13 v1 cue ids (`melee`, `shot`, `shove`, `player_hit`, `enemy_hit`, `enemy_death`,
+  `warning`, `sanctify`, `upgrade_bought`, `elevator`, `boss_defeated`, `victory`, `game_over`)
+  to cached deterministic `AudioStreamWAV` placeholder tones (replaceable later with audio asset
+  paths). `SoundService` is a child node of `Main` (`Main.sound`) using a small pool of
+  `AudioStreamPlayer`s, a `muted` flag, linear `volume` (default `0.7`), `last_played` history for
+  tests, and a Web first-gesture unlock gate (`_input`) so browsers do not log autoplay errors
+  before the first tap. `Main` hooks existing combat, health, upgrade, telegraph, elevator, boss,
+  and ending signals into `sound.play()` without changing gameplay rules (and suppresses `warning`
+  during `apply_run_snapshot`). Every cue has a visual twin listed in `docs/SOUND_DIRECTION.md`.
 - `run_seed` and `floor_index` are exported on Main and set up the first run of each launch.
 
 ## Balance tools
