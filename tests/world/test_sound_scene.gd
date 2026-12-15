@@ -1,0 +1,281 @@
+extends GutTest
+## Scene-level tests for Sound v1 hooks in Main.
+
+const MAIN_SCENE := "res://scenes/main.tscn"
+const SCREEN := Vector2i(1080, 1920)
+
+var viewport: SubViewport
+var main: Node2D
+
+
+func before_each() -> void:
+	viewport = SubViewport.new()
+	viewport.size = SCREEN
+	add_child_autofree(viewport)
+	main = _spawn_main(42, 1)
+
+
+func _spawn_main(seed_value: int, depth: int) -> Node2D:
+	var instance: Node2D = load(MAIN_SCENE).instantiate()
+	instance.run_seed = seed_value
+	instance.floor_index = depth
+	viewport.add_child(instance)
+	return instance
+
+
+func _key(physical_keycode: Key) -> void:
+	for pressed: bool in [true, false]:
+		var event := InputEventKey.new()
+		event.physical_keycode = physical_keycode
+		event.pressed = pressed
+		viewport.push_input(event)
+
+
+func _first_demon(scene: Node2D) -> BasicDemon:
+	for enemy in scene.enemies:
+		if enemy is BasicDemon:
+			return enemy as BasicDemon
+	return null
+
+
+func _warden(scene: Node2D) -> Miniboss:
+	for enemy in scene.enemies:
+		if enemy is Miniboss:
+			return enemy as Miniboss
+	return null
+
+
+func _boss(scene: Node2D) -> FinalBoss:
+	for enemy in scene.enemies:
+		if enemy is FinalBoss:
+			return enemy as FinalBoss
+	return null
+
+
+func test_scene_start_plays_no_sounds_and_uses_default_volume() -> void:
+	assert_not_null(main.sound)
+	assert_false(main.sound.muted)
+	assert_almost_eq(main.sound.volume, SoundConfig.DEFAULT_VOLUME, 0.0001)
+	assert_true(main.sound.last_played.is_empty(), "no sounds play before player action")
+
+
+func test_melee_plays_once_on_swing() -> void:
+	main.sound.clear_history()
+	assert_true(main.attacks.try_melee())
+	assert_eq(main.sound.last_played.count(&"melee"), 1)
+
+
+func test_shot_plays_once_on_ranged_fire() -> void:
+	main.sound.clear_history()
+	assert_true(main.attacks.try_ranged())
+	assert_eq(main.sound.last_played.count(&"shot"), 1)
+
+
+func test_shove_plays_once_only_when_shove_succeeds() -> void:
+	# Failed shove (no enemy in front) plays nothing.
+	main.sound.clear_history()
+	assert_false(main.utility.try_use())
+	assert_eq(main.sound.last_played.count(&"shove"), 0)
+
+	# Place an enemy directly in front with an open destination behind it.
+	var demon := _first_demon(main)
+	assert_not_null(demon)
+	var room: Rect2i = main.floor_data.rooms[0]
+	main.player.cell = room.position + Vector2i(0, 1)
+	main.player.facing = Facing.Dir.EAST
+	demon.cell = main.player.cell + Vector2i.RIGHT
+	demon.awake = false
+	main.sound.clear_history()
+	assert_true(main.utility.try_use())
+	assert_eq(main.sound.last_played.count(&"shove"), 1)
+
+
+func test_player_hit_plays_once_on_damage_and_not_when_dead() -> void:
+	main.sound.clear_history()
+	main.apply_hit_to_player(1, main.player.cell + Vector2i.UP)
+	assert_eq(main.sound.last_played, [&"player_hit"] as Array[StringName])
+
+	main.sound.clear_history()
+	main.apply_hit_to_player(0, main.player.cell + Vector2i.UP)
+	assert_true(main.sound.last_played.is_empty())
+
+	# Kill the knight, then verify another hit on the dead knight plays nothing.
+	main.apply_hit_to_player(main.health.half_hearts, main.player.cell + Vector2i.UP)
+	main.sound.clear_history()
+	main.apply_hit_to_player(1, main.player.cell + Vector2i.UP)
+	assert_true(main.sound.last_played.is_empty())
+
+
+func test_enemy_hit_and_enemy_death_play_once_each() -> void:
+	var demon := _first_demon(main)
+	assert_not_null(demon)
+	demon.hp = 4
+	main.sound.clear_history()
+	demon.take_damage(1)
+	assert_eq(main.sound.last_played, [&"enemy_hit"] as Array[StringName])
+
+	main.sound.clear_history()
+	demon.take_damage(demon.hp)
+	assert_eq(main.sound.last_played, [&"enemy_hit", &"enemy_death"] as Array[StringName])
+
+
+func test_warning_plays_once_when_enemy_warning_starts_and_not_on_cancel() -> void:
+	var warden := _warden(main)
+	assert_not_null(warden)
+	# Put the knight inside the Warden's front arc so it starts a warning on its turn.
+	warden.awake = true
+	warden.facing = Facing.Dir.SOUTH
+	var target := Facing.cell_front(warden.cell, warden.facing)
+	if not main.floor_data.grid.is_walkable(target):
+		warden.facing = Facing.Dir.NORTH
+		target = Facing.cell_front(warden.cell, warden.facing)
+	main.player.cell = target
+	main.sound.clear_history()
+	warden.take_turn(main.turns.get_turn() + 1)
+	assert_true(warden.attack.is_active())
+	assert_eq(main.sound.last_played, [&"warning"] as Array[StringName])
+
+	# Cancelling the warning does not play warning again.
+	main.sound.clear_history()
+	warden.attack.cancel()
+	assert_true(main.sound.last_played.is_empty())
+
+	# RushCrawler's jump warning also routes through TelegraphBoard once.
+	var crawler := RushCrawler.new(
+		main.player.cell + Vector2i.RIGHT * (CombatConfig.RUSH_JUMP_GAP + 1),
+		main.floor_data.grid,
+		main.player,
+		main.telegraph_board
+	)
+	var room: Rect2i = main.floor_data.rooms[0]
+	main.player.cell = room.position + Vector2i(0, 1)
+	crawler.cell = main.player.cell + Vector2i.RIGHT * (CombatConfig.RUSH_JUMP_GAP + 1)
+	crawler.awake = true
+	main.sound.clear_history()
+	crawler.take_turn(main.turns.get_turn() + 1)
+	assert_true(crawler.paused)
+	assert_eq(main.sound.last_played, [&"warning"] as Array[StringName])
+	crawler.cancel_pause()
+
+
+func test_sanctify_plays_once_without_enemy_death_for_dusted_demons() -> void:
+	main.player.cell = main.floor_data.altar_room.get_center()
+	main.sound.clear_history()
+	assert_true(main._try_interact())
+	assert_eq(main.sound.last_played, [&"sanctify"] as Array[StringName])
+
+
+func test_upgrade_bought_plays_once_on_confirm_and_not_on_cancel() -> void:
+	main.upgrade_table.unlock()
+	main.currency.set_total(20)
+	main.player.cell = main.floor_data.upgrade_table_room.get_center()
+	assert_true(main._try_interact())
+	var screen: UpgradeScreen = main.get_node("Hud/UpgradeScreen")
+	var close_btn: TextureButton = screen.find_child("CloseButton", true, false)
+	var confirm_btn: TextureButton = screen.find_child("ConfirmButton", true, false)
+
+	# Closing without confirming plays nothing.
+	main.sound.clear_history()
+	close_btn.pressed.emit()
+	assert_true(main.sound.last_played.is_empty())
+
+	# Re-open, add a pick, confirm: plays upgrade_bought once.
+	assert_true(main._try_interact())
+	assert_true(main.upgrade_table.add(&"keen_edge"))
+	main.sound.clear_history()
+	confirm_btn.pressed.emit()
+	assert_eq(main.sound.last_played, [&"upgrade_bought"] as Array[StringName])
+
+
+func test_elevator_plays_once_on_descent() -> void:
+	main._unregister_enemies()
+	var elevator: Vector2i = main.floor_data.elevator_cell
+	var approach: Vector2i = main.floor_data.grid.get_walkable_neighbors(elevator)[0]
+	main.player.cell = approach
+	var step: Vector2i = elevator - approach
+	var move_dir := Facing.Dir.NORTH
+	for dir: Facing.Dir in Facing.Dir.values():
+		if Facing.offset(dir) == step:
+			move_dir = dir
+			break
+	main.sound.clear_history()
+	var movement := PlayerMovement.new(main.floor_data.grid, main.player, main.turns)
+	assert_true(movement.try_move(move_dir))
+	assert_eq(main.floor_index, 2)
+	assert_eq(main.sound.last_played, [&"elevator"] as Array[StringName])
+
+
+func test_boss_defeated_and_victory_play_once_each() -> void:
+	var floor10 := _spawn_main(42, CombatConfig.BOSS_FLOOR)
+	var boss := _boss(floor10)
+	assert_not_null(boss)
+
+	floor10.sound.clear_history()
+	boss.take_damage(boss.hp)
+	assert_eq(floor10.sound.last_played.count(&"boss_defeated"), 1)
+	assert_eq(floor10.sound.last_played.count(&"enemy_death"), 1)
+
+	floor10.player.cell = floor10.floor_data.elevator_cell
+	floor10.sound.clear_history()
+	assert_true(floor10._try_interact())
+	assert_true(floor10.is_run_won)
+	assert_eq(floor10.sound.last_played, [&"victory"] as Array[StringName])
+	floor10.free()
+
+
+func test_game_over_plays_once_after_lethal_player_hit() -> void:
+	main.sound.clear_history()
+	main.apply_hit_to_player(main.health.half_hearts, main.player.cell + Vector2i.UP)
+	assert_eq(main.sound.last_played, [&"player_hit", &"game_over"] as Array[StringName])
+
+
+func test_muted_plays_nothing_and_keeps_gameplay_identical() -> void:
+	var a := _spawn_main(101, 1)
+	var b := _spawn_main(101, 1)
+	b.sound.muted = true
+
+	for scene: Node2D in [a, b]:
+		var movement := PlayerMovement.new(scene.floor_data.grid, scene.player, scene.turns)
+		movement.try_move(Facing.Dir.EAST)
+		scene.attacks.try_melee()
+		scene.attacks.try_ranged()
+		scene.apply_hit_to_player(1, scene.player.cell + Vector2i.UP)
+
+	assert_false(a.sound.last_played.is_empty(), "unmuted run played sounds")
+	assert_true(b.sound.last_played.is_empty(), "muted run played nothing")
+	assert_eq(RunSnapshot.capture(a), RunSnapshot.capture(b), "muted gameplay is identical")
+	a.free()
+	b.free()
+
+
+func test_snapshot_restore_plays_no_spurious_sounds() -> void:
+	# Give the Warden an active warning, capture mid-floor snapshot, and restore it.
+	var warden := _warden(main)
+	assert_not_null(warden)
+	warden.awake = true
+	warden.facing = Facing.Dir.SOUTH
+	var target := Facing.cell_front(warden.cell, warden.facing)
+	if not main.floor_data.grid.is_walkable(target):
+		warden.facing = Facing.Dir.NORTH
+		target = Facing.cell_front(warden.cell, warden.facing)
+	main.player.cell = target
+	warden.take_turn(main.turns.get_turn() + 1)
+	assert_true(warden.attack.is_active())
+
+	var snap := RunSnapshot.capture(main)
+	var restored: Node2D = load(MAIN_SCENE).instantiate()
+	assert_eq(restored.resume_from(snap), OK)
+	viewport.add_child(restored)
+	assert_true(restored.sound.last_played.is_empty(), "restoring active warning plays no sound")
+	restored.free()
+
+
+func test_first_real_input_unlocks_web_audio_before_gameplay_action() -> void:
+	main.sound.require_gesture_unlock = true
+	main.sound.clear_history()
+	assert_false(main.sound.is_unlocked())
+	assert_false(main.sound.play(&"melee"), "blocked before first gesture")
+
+	_key(KEY_J)
+	assert_true(main.sound.is_unlocked(), "first key press unlocks SoundService in _input")
+	assert_eq(main.sound.last_played.count(&"melee"), 1)
