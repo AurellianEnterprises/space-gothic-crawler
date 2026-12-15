@@ -3,14 +3,34 @@ extends GutTest
 var main: Node2D
 var menu: PauseMenu
 var pause_button: TextureButton
+var _temp_dir: String
+var _settings_path: String
 
 
 func before_each() -> void:
-	main = load("res://scenes/main.tscn").instantiate()
-	add_child_autofree(main)
+	_temp_dir = "user://test_pause_settings_%d_%d" % [Time.get_ticks_usec(), get_instance_id()]
+	DirAccess.make_dir_recursive_absolute(_temp_dir)
+	_settings_path = _temp_dir.path_join("settings.cfg")
+	main = _spawn_main(_settings_path)
 	menu = main.get_node("Hud/PauseMenu")
 	pause_button = main.get_node("Hud/PauseCorner/Pause")
 	await wait_process_frames(2)
+
+
+func after_each() -> void:
+	var dir := DirAccess.open(_temp_dir)
+	if dir != null:
+		for file_name: String in dir.get_files():
+			DirAccess.remove_absolute(_temp_dir.path_join(file_name))
+	if DirAccess.dir_exists_absolute(_temp_dir):
+		DirAccess.remove_absolute(_temp_dir)
+
+
+func _spawn_main(settings_file: String) -> Node2D:
+	var scene: Node2D = load("res://scenes/main.tscn").instantiate()
+	scene.settings_path = settings_file
+	add_child_autofree(scene)
+	return scene
 
 
 func _key(code: Key) -> void:
@@ -101,3 +121,118 @@ func test_other_screens_block_pause() -> void:
 		_press(pause_button)
 		assert_false(menu.visible, id)
 		screen.hide()
+
+
+func test_settings_toggles_have_big_targets_and_distinct_on_off_icons() -> void:
+	_press(pause_button)
+	await wait_process_frames(2)
+	var cases: Array[Array] = [
+		["SoundToggle", WorldConfig.BUTTON_SOUND_ON_TEXTURE, WorldConfig.BUTTON_SOUND_OFF_TEXTURE],
+		[
+			"VibrationToggle",
+			WorldConfig.BUTTON_VIBRATION_ON_TEXTURE,
+			WorldConfig.BUTTON_VIBRATION_OFF_TEXTURE,
+		],
+		["ShakeToggle", WorldConfig.BUTTON_SHAKE_ON_TEXTURE, WorldConfig.BUTTON_SHAKE_OFF_TEXTURE],
+	]
+	for item in cases:
+		var btn: TextureButton = menu.find_child(item[0], true, false)
+		assert_not_null(btn, item[0])
+		assert_true(btn.is_visible_in_tree(), item[0])
+		assert_gte(btn.size.x, float(InputConfig.BUTTON_SIZE), item[0])
+		assert_gte(btn.size.y, float(InputConfig.BUTTON_SIZE), item[0])
+		assert_eq(btn.texture_normal.resource_path, item[1], item[0] + " starts on")
+		_press(btn)
+		assert_eq(btn.texture_normal.resource_path, item[2], item[0] + " switches to off icon")
+		_press(btn)
+		assert_eq(btn.texture_normal.resource_path, item[1], item[0] + " switches back to on icon")
+
+
+func test_settings_toggles_apply_at_once_and_survive_restart() -> void:
+	main.sound.require_gesture_unlock = false
+	assert_false(main.sound.muted)
+	assert_true(main.haptics.enabled)
+	assert_false(main._camera.reduce_motion)
+
+	_press(pause_button)
+	var sound_btn: TextureButton = menu.find_child("SoundToggle", true, false)
+	var vib_btn: TextureButton = menu.find_child("VibrationToggle", true, false)
+	var shake_btn: TextureButton = menu.find_child("ShakeToggle", true, false)
+
+	_press(sound_btn)
+	assert_true(main.sound.muted)
+	assert_false(main.sound.play(&"melee"))
+
+	_press(vib_btn)
+	assert_false(main.haptics.enabled)
+	assert_false(main.haptics.pulse(40))
+
+	assert_true(main._camera.shake(4.0, 0.3))
+	_press(shake_btn)
+	assert_true(main._camera.reduce_motion)
+	assert_false(main._camera.is_shaking())
+	assert_false(main._camera.shake(4.0, 0.3))
+
+	# Hit feedback respects all three toggles immediately after resuming.
+	_press(menu.find_child("Resume", true, false))
+	main.sound.clear_history()
+	main.apply_hit_to_player(1, main.player.cell + Vector2i.UP)
+	assert_true(main.sound.last_played.is_empty())
+	assert_eq(main.haptics.pulse_count, 0)
+	assert_eq(main._camera.shake_count, 1, "no new shake started while shake is off")
+
+	# Simulating a full game restart loads saved preferences into a fresh Main instance.
+	var restarted := _spawn_main(_settings_path)
+	var restarted_menu: PauseMenu = restarted.get_node("Hud/PauseMenu")
+	await wait_process_frames(1)
+	assert_true(restarted.sound.muted)
+	assert_false(restarted.haptics.enabled)
+	assert_true(restarted._camera.reduce_motion)
+	assert_eq(
+		restarted_menu.find_child("SoundToggle", true, false).texture_normal.resource_path,
+		WorldConfig.BUTTON_SOUND_OFF_TEXTURE
+	)
+	assert_eq(
+		restarted_menu.find_child("VibrationToggle", true, false).texture_normal.resource_path,
+		WorldConfig.BUTTON_VIBRATION_OFF_TEXTURE
+	)
+	assert_eq(
+		restarted_menu.find_child("ShakeToggle", true, false).texture_normal.resource_path,
+		WorldConfig.BUTTON_SHAKE_OFF_TEXTURE
+	)
+
+	# Turning vibration back on persists on the next launch while the others stay off.
+	_press(restarted_menu.find_child("VibrationToggle", true, false))
+	assert_true(restarted.haptics.enabled)
+	var third := _spawn_main(_settings_path)
+	await wait_process_frames(1)
+	assert_true(third.sound.muted)
+	assert_true(third.haptics.enabled)
+	assert_true(third._camera.reduce_motion)
+
+
+func test_broken_settings_file_uses_defaults_on_launch() -> void:
+	var broken_path := _temp_dir.path_join("broken.cfg")
+	var file := FileAccess.open(broken_path, FileAccess.WRITE)
+	file.store_string("[[[corrupt settings file\n")
+	file.close()
+
+	var scene := _spawn_main(broken_path)
+	assert_engine_error("ConfigFile parse error")
+	await wait_process_frames(1)
+	assert_false(scene.sound.muted)
+	assert_true(scene.haptics.enabled)
+	assert_false(scene._camera.reduce_motion)
+	var scene_menu: PauseMenu = scene.get_node("Hud/PauseMenu")
+	assert_eq(
+		scene_menu.find_child("SoundToggle", true, false).texture_normal.resource_path,
+		WorldConfig.BUTTON_SOUND_ON_TEXTURE
+	)
+	assert_eq(
+		scene_menu.find_child("VibrationToggle", true, false).texture_normal.resource_path,
+		WorldConfig.BUTTON_VIBRATION_ON_TEXTURE
+	)
+	assert_eq(
+		scene_menu.find_child("ShakeToggle", true, false).texture_normal.resource_path,
+		WorldConfig.BUTTON_SHAKE_ON_TEXTURE
+	)

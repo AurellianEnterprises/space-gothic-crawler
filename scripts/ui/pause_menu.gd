@@ -3,6 +3,7 @@ extends ColorRect
 
 signal resume_requested
 signal restart_requested
+signal setting_toggled(setting: StringName, enabled: bool)
 
 const PAUSE_ICON := "res://assets/placeholder/button_pause_placeholder.svg"
 const RESUME_ICON := "res://assets/placeholder/button_wait_interact_placeholder.svg"
@@ -10,6 +11,12 @@ const RESUME_ICON := "res://assets/placeholder/button_wait_interact_placeholder.
 var _buttons := VBoxContainer.new()
 var _details := VBoxContainer.new()
 var _tree := SkillTreeView.new()
+var _sound_button: TextureButton
+var _vibration_button: TextureButton
+var _shake_button: TextureButton
+var _sound_on := true
+var _vibration_on := true
+var _shake_on := true
 var _restart: TextureButton
 var _confirming := false
 @onready var _corner: MarginContainer = $"../PauseCorner"
@@ -30,6 +37,25 @@ func _ready() -> void:
 	center.add_child(_buttons)
 	_button(_buttons, "Resume", RESUME_ICON, resume_requested.emit)
 	_button(_buttons, "Tree", WorldConfig.BUTTON_TREE_TEXTURE, _show_tree.bind(true))
+
+	var settings_row := HBoxContainer.new()
+	settings_row.name = "SettingsRow"
+	settings_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	settings_row.add_theme_constant_override(&"separation", InputConfig.BUTTON_SPACING)
+	_buttons.add_child(settings_row)
+	_sound_button = _button(
+		settings_row, "SoundToggle", WorldConfig.BUTTON_SOUND_ON_TEXTURE,
+		_toggle_setting.bind(&"sound_on")
+	)
+	_vibration_button = _button(
+		settings_row, "VibrationToggle", WorldConfig.BUTTON_VIBRATION_ON_TEXTURE,
+		_toggle_setting.bind(&"vibration_on")
+	)
+	_shake_button = _button(
+		settings_row, "ShakeToggle", WorldConfig.BUTTON_SHAKE_ON_TEXTURE,
+		_toggle_setting.bind(&"shake_on")
+	)
+
 	_restart = _button(_buttons, "Restart", WorldConfig.RESTART_TEXTURE, _request_restart)
 
 	_details.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -41,12 +67,57 @@ func _ready() -> void:
 	_tree.read_only = true
 	scroll.add_child(_tree)
 	_button(_details, "Close", WorldConfig.BUTTON_CLOSE_TEXTURE, _show_tree.bind(false))
+	_refresh_toggle_icons()
 
 
 func open(upgrades: RunUpgrades) -> void:
 	_tree.show_upgrades(upgrades)
 	_show_tree(false)
 	show()
+
+
+func sync_settings(settings: Settings) -> void:
+	if settings == null:
+		return
+	_sound_on = settings.sound_on
+	_vibration_on = settings.vibration_on
+	_shake_on = settings.shake_on
+	_refresh_toggle_icons()
+
+
+func _toggle_setting(key: StringName) -> void:
+	var enabled := true
+	match key:
+		&"sound_on":
+			_sound_on = not _sound_on
+			enabled = _sound_on
+		&"vibration_on":
+			_vibration_on = not _vibration_on
+			enabled = _vibration_on
+		&"shake_on":
+			_shake_on = not _shake_on
+			enabled = _shake_on
+		_:
+			return
+	_refresh_toggle_icons()
+	setting_toggled.emit(key, enabled)
+
+
+func _refresh_toggle_icons() -> void:
+	if _sound_button != null:
+		_sound_button.texture_normal = load(
+			WorldConfig.BUTTON_SOUND_ON_TEXTURE if _sound_on else WorldConfig.BUTTON_SOUND_OFF_TEXTURE
+		)
+	if _vibration_button != null:
+		_vibration_button.texture_normal = load(
+			WorldConfig.BUTTON_VIBRATION_ON_TEXTURE
+			if _vibration_on
+			else WorldConfig.BUTTON_VIBRATION_OFF_TEXTURE
+		)
+	if _shake_button != null:
+		_shake_button.texture_normal = load(
+			WorldConfig.BUTTON_SHAKE_ON_TEXTURE if _shake_on else WorldConfig.BUTTON_SHAKE_OFF_TEXTURE
+		)
 
 
 func _show_tree(enabled: bool) -> void:

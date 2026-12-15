@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <!-- Screen shake off toggle: dimmed frame, muted camera viewport with diagonal strike-through. -->
+  <path fill="#14151c" d="M0 0h24v24H0z"/>
+  <path fill="#5b5f6e" d="M1 1h22v22H1z"/>
+  <path fill="#161820" d="M2 2h20v20H2z"/>
+  <path fill="#767a8a" d="M8 7h8v10H8z"/>
+  <path fill="#161820" d="M9 8h6v8H9z"/>
+  <path fill="#14151c" d="M4 3h2v2H4zm2 2h2v2H6zm2 2h2v2H8zm2 2h2v2h-2zm2 2h2v2h-2zm2 2h2v2h-2zm2 2h2v2h-2zm2 2h2v2h-2zM3 5h2v2H3zm2 2h2v2H5zm2 2h2v2H7zm2 2h2v2H9zm2 2h2v2h-2zm2 2h2v2h-2zm2 2h2v2h-2zm2 2h2v2h-2z"/>
+  <path fill="#e4e4ea" d="M4 4h2v2H4zm2 2h2v2H6zm2 2h2v2H8zm2 2h2v2h-2zm2 2h2v2h-2zm2 2h2v2h-2zm2 2h2v2h-2zm2 2h2v2h-2z"/>
+</svg>

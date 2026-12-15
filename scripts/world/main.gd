@@ -44,6 +44,9 @@ var is_run_won := false
 var active_slot := 0
 ## Slot storage, set together with active_slot by the slot screen.
 var save_slots: SaveSlots
+## Where player preferences are saved. Tests override this to a temp file before _ready.
+var settings_path: String = Settings.DEFAULT_PATH
+var settings: Settings
 var _descending := false
 var _restoring := false
 var _pending_resume: Dictionary = {}
@@ -92,6 +95,11 @@ func _ready() -> void:
 	_player_input.pause_requested.connect(_open_pause)
 	_pause_menu.resume_requested.connect(_resume_play)
 	_pause_menu.restart_requested.connect(restart)
+	_pause_menu.setting_toggled.connect(_on_setting_toggled)
+	settings = Settings.new(settings_path)
+	settings.load()
+	_apply_settings()
+	_pause_menu.sync_settings(settings)
 	_upgrade_screen.closed.connect(_on_upgrade_screen_closed)
 	_game_over.restart_requested.connect(_on_restart_requested)
 	_ending.restart_requested.connect(_on_restart_requested)
@@ -245,7 +253,31 @@ func _open_pause() -> void:
 		return
 	turns.paused = true
 	_player_input.set_process_unhandled_input(false)
+	_pause_menu.sync_settings(settings)
 	_pause_menu.open(upgrades)
+
+
+func _apply_settings() -> void:
+	if settings == null:
+		return
+	settings.apply_to(sound, haptics, _camera)
+
+
+func _on_setting_toggled(key: StringName, enabled: bool) -> void:
+	if settings == null:
+		return
+	match key:
+		&"sound_on":
+			settings.sound_on = enabled
+		&"vibration_on":
+			settings.vibration_on = enabled
+		&"shake_on":
+			settings.shake_on = enabled
+		_:
+			return
+	_apply_settings()
+	settings.save()
+	_pause_menu.sync_settings(settings)
 
 
 func _resume_play() -> void:

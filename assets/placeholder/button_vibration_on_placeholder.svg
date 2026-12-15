@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <!-- Vibration on toggle: active brass frame, upright phone with buzz waves on both sides. -->
+  <path fill="#14151c" d="M0 0h24v24H0z"/>
+  <path fill="#b9a06a" d="M1 1h22v22H1z"/>
+  <path fill="#1d1f29" d="M2 2h20v20H2z"/>
+  <path fill="#e4e4ea" d="M9 5h6v14H9z"/>
+  <path fill="#1d1f29" d="M10 7h4v8h-4z"/>
+  <path fill="#b9a06a" d="M11 16h2v1h-2z"/>
+  <path fill="#e4e4ea" d="M6 7h1v2H6zm-1 2h1v2H5zm1 2h1v2H6zm-1 2h1v2H5zm1 2h1v2H6zM17 7h1v2h-1zm1 2h1v2h-1zm-1 2h1v2h-1zm1 2h1v2h-1zm-1 2h1v2h-1z"/>
+</svg>
