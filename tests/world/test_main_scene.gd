@@ -141,9 +141,9 @@ func test_taps_are_measured_from_the_knight() -> void:
 
 
 func test_overlay_shows_seed_turn_and_facing() -> void:
-	assert_eq(_overlay_text(), "seed %d\nturn 0\nfacing NORTH" % main.run_seed)
+	assert_eq(_overlay_text(), "seed %d\nturn 0\nfacing NORTH\nhazards 0" % main.run_seed)
 	_key(KEY_E)
-	assert_eq(_overlay_text(), "seed %d\nturn 1\nfacing EAST" % main.run_seed)
+	assert_eq(_overlay_text(), "seed %d\nturn 1\nfacing EAST\nhazards 0" % main.run_seed)
 
 
 func test_toggling_the_overlay_is_not_a_turn() -> void:

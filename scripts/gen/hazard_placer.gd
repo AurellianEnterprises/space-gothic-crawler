@@ -1,0 +1,106 @@
+class_name HazardPlacer
+extends RefCounted
+## Places a floor's electric-floor strips on its own "hazards" stream, so rooms, doors
+## and every other placement stay the same for a seed.
+##
+## Strips are 2-3 cells in a straight line inside one room. Never in the start, altar,
+## upgrade-table or (floor 10) beacon room, never on the elevator or an occupied cell.
+
+const RngServiceScript := preload("res://scripts/core/rng_service.gd")
+
+
+static func place(
+	data: FloorData, run_seed: int, floor_index: int, occupied: Array[Vector2i] = []
+) -> Array[ElectricFloor]:
+	var placed: Array[ElectricFloor] = []
+	var wanted := HazardConfig.hazards_for_floor(floor_index)
+	if wanted <= 0 or data == null or data.rooms.size() <= 1:
+		return placed
+
+	var service := RngServiceScript.new()
+	service.start_run(("%d:%d" % [run_seed, floor_index]).sha256_buffer().decode_s64(0))
+	var rng := service.stream(&"hazards")
+	service.free()
+
+	var blocked: Dictionary[Vector2i, bool] = {data.elevator_cell: true}
+	for cell in occupied:
+		blocked[cell] = true
+
+	var rooms := eligible_rooms(data, floor_index)
+	var unused := rooms.duplicate()
+	var period := HazardConfig.electric_period()
+	var phase_base := rng.randi_range(0, period - 1)
+	for i in wanted:
+		var room := _pick_room(data, unused, blocked, rng)
+		if room == Rect2i():
+			room = _pick_room(data, rooms.duplicate(), blocked, rng)
+		if room == Rect2i():
+			break
+		unused.erase(room)
+		var strips := _strips_in(data, room, blocked)
+		var strip: Array[Vector2i] = strips[rng.randi_range(0, strips.size() - 1)]
+		for cell in strip:
+			blocked[cell] = true
+		# Consecutive phases keep strips from pulsing together (period >= max strips).
+		placed.append(ElectricFloor.new(strip, phase_base + i))
+	return placed
+
+
+## Cells taken at floor start: the initial roster and the demonstration demon. Saves rebuild
+## the same list, so placement never depends on where actors moved later.
+static func floor_start_occupied(
+	enemies: Array[DamageableEntity], demo: DemonstrationDemon
+) -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	for enemy in enemies:
+		cells.append(enemy.cell)
+	if demo != null:
+		cells.append(demo.cell)
+	return cells
+
+
+static func eligible_rooms(data: FloorData, floor_index: int) -> Array[Rect2i]:
+	var rooms: Array[Rect2i] = []
+	for index in range(1, data.rooms.size()):
+		var room := data.rooms[index]
+		if room == data.altar_room or room == data.upgrade_table_room:
+			continue
+		if floor_index == CombatConfig.BOSS_FLOOR and index == data.rooms.size() - 1:
+			continue
+		rooms.append(room)
+	return rooms
+
+
+static func _pick_room(
+	data: FloorData, candidates: Array[Rect2i], blocked: Dictionary[Vector2i, bool],
+	rng: RandomNumberGenerator
+) -> Rect2i:
+	var open: Array[Rect2i] = []
+	for room in candidates:
+		if not _strips_in(data, room, blocked).is_empty():
+			open.append(room)
+	if open.is_empty():
+		return Rect2i()
+	return open[rng.randi_range(0, open.size() - 1)]
+
+
+## Every straight 2-3 cell run inside the room avoiding blocked cells, in a fixed order.
+static func _strips_in(
+	data: FloorData, room: Rect2i, blocked: Dictionary[Vector2i, bool]
+) -> Array[Array]:
+	var strips: Array[Array] = []
+	for y in range(room.position.y, room.end.y):
+		for x in range(room.position.x, room.end.x):
+			for step: Vector2i in [Vector2i.RIGHT, Vector2i.DOWN]:
+				for length in range(HazardConfig.STRIP_MIN_LENGTH, HazardConfig.STRIP_MAX_LENGTH + 1):
+					var strip: Array[Vector2i] = []
+					for n in length:
+						var cell := Vector2i(x, y) + step * n
+						if not room.has_point(cell) or blocked.has(cell):
+							break
+						if data.grid.get_cell(cell) != GridMapData.Cell.FLOOR:
+							break
+						strip.append(cell)
+					if strip.size() == length:
+						strips.append(strip)
+	return strips

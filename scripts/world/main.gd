@@ -353,6 +353,7 @@ func _enter_floor(state: Dictionary = {}) -> void:
 	if demonstration != null and sanctification.is_sanctified(floor_index):
 		demonstration.sanctify(floor_data.grid)
 	_demo_view.refresh(demonstration)
+	_place_electric_floors(state)
 	utility = PlayerUtility.new(floor_data.grid, player, turns, attacks)
 	_connect_turn_autosave()
 	if upgrades.level(&"dash") > 0:
@@ -365,6 +366,23 @@ func _enter_floor(state: Dictionary = {}) -> void:
 		player, PlayerMovement.new(floor_data.grid, player, turns), turns, attacks
 	)
 	_refresh()
+
+
+## A fresh floor places its strips from the seed; a restored one reuses the saved phases.
+func _place_electric_floors(state: Dictionary) -> void:
+	var strips: Array[ElectricFloor] = []
+	if state.is_empty():
+		var occupied := HazardPlacer.floor_start_occupied(enemies, demonstration)
+		strips = HazardPlacer.place(floor_data, run_seed, floor_index, occupied)
+	else:
+		strips.assign(state.get("electric_floors", []))
+	for strip in strips:
+		add_hazard(strip)
+
+
+## Number of electric strips on this floor, for the debug overlay.
+func electric_floor_count() -> int:
+	return hazard_field.hazards.filter(func(h: Hazard) -> bool: return h is ElectricFloor).size()
 
 
 ## The clock only chooses which run comes next, so every run still replays from its seed.
@@ -856,7 +874,7 @@ func _refresh() -> void:
 			pips.mark_seen()
 	_action_buttons.set_interact_available(can_interact())
 	_control_hints.set_enemy_adjacent(_awake_enemy_adjacent())
-	_debug_overlay.show_state(run_seed, turns.get_turn(), player.facing)
+	_debug_overlay.show_state(run_seed, turns.get_turn(), player.facing, electric_floor_count())
 
 
 func _is_enemy_seen(enemy: DamageableEntity) -> bool:

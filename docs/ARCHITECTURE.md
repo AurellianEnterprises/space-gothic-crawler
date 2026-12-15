@@ -291,7 +291,15 @@ the board changes. `RangedUnit`, `Miniboss`, `FinalBoss` and `Carrier` use this 
 ## Hazards
 
 `Main.add_hazard(ElectricFloor.new(cells, offset))` registers walkable plates for the
-current floor. Entering a floor clears the field. Placement is manual for now.
+current floor. Entering a floor (new run, restart, descent or resume) clears the field.
+On a fresh floor `Main._place_electric_floors` asks `HazardPlacer.place` (`scripts/gen/`)
+for the floor's strips, after enemies and the demonstration demon are placed.
+`HazardPlacer` draws from its own `&"hazards"` stream, so terrain, doors and spawns stay
+the same for a seed. It picks `HazardConfig.hazards_for_floor(floor)` straight 2-3 cell strips
+inside rooms other than the start, altar, upgrade-table and (floor 10) beacon rooms, never
+on the elevator or a floor-start enemy or demon cell (`floor_start_occupied`), and
+gives consecutive strips consecutive phase offsets so they don't pulse in sync.
+The F3 debug overlay shows `Main.electric_floor_count()`.
 `Hazard` counts turns from the offset. `ElectricFloor` takes its three phase durations
 from `CombatConfig`. `HazardField.is_dangerous(cell)` reports the current live cells.
 
@@ -306,6 +314,10 @@ for one half-heart on each of three field advances. A field advance processes a 
 so acid created by an electric plate first ticks on the following turn. RunSnapshot
 stores the carrier's next movement turn and pending warning. Its optional acid_pools
 array stores a live pool's cell and remaining turns. Older saves default to no pools.
+Electric strips are not stored. Restore rebuilds them from the seed and the floor-start
+roster, and the v2 `electric_phases` array stores each strip's tick, in placement order.
+It must match the strip count, and each tick must be within the cycle. Older v2 saves
+without it keep the floor-start phases. v1 rejects it.
 
 ## Main scene
 
@@ -544,5 +556,5 @@ For tuning by feel. Both only read the numbers, which stay in their config class
 
 ## Not built yet
 
-Enemy door breaking and door noise, procedural electric plate placement, quicksave,
+Enemy door breaking and door noise, quicksave,
 challenge-mode isolation and monetization extension points remain future work.
