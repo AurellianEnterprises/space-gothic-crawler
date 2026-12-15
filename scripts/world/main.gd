@@ -45,6 +45,7 @@ var active_slot := 0
 ## Slot storage, set together with active_slot by the slot screen.
 var save_slots: SaveSlots
 var _descending := false
+var _restoring := false
 var _pending_resume: Dictionary = {}
 var _enemy_tiers: Dictionary[DamageableEntity, RewardConfig.Tier] = {}
 var _enemy_views: Dictionary[DamageableEntity, Sprite2D] = {}
@@ -65,6 +66,7 @@ var _enemy_views: Dictionary[DamageableEntity, Sprite2D] = {}
 @onready var _noise_effects: Node2D = $World/NoiseEffects
 @onready var _player_input: PlayerInput = $PlayerInput
 @onready var _gestures: TouchGestures = $TouchGestures
+@onready var sound: SoundService = $SoundService
 @onready var _action_buttons: ActionButtons = $Hud/ActionButtons
 @onready var _control_hints: ControlHints = $Hud/ControlHints
 @onready var _hearts: HeartsHud = $Hud/Hearts
@@ -79,6 +81,7 @@ var _enemy_views: Dictionary[DamageableEntity, Sprite2D] = {}
 func _ready() -> void:
 	$World/TelegraphView.setup(telegraph_board)
 	$World/HazardView.setup(hazard_field)
+	telegraph_board.warning_added.connect(_on_warning_added)
 	noise_bus.noise.connect(_on_noise_emitted)
 	_world.scale = Vector2.ONE * WorldConfig.PIXEL_SCALE
 	_gestures.player_node = _knight
@@ -175,7 +178,9 @@ func apply_run_snapshot(state: Dictionary) -> void:
 	_descending = false
 
 	_connect_run_systems()
+	_restoring = true
 	_enter_floor(state if state.has("floor") else {})
+	_restoring = false
 	if state.run_won:
 		is_run_won = true
 		_player_input.set_process_unhandled_input(false)
@@ -259,7 +264,10 @@ func _connect_run_systems() -> void:
 	turns.player_acted.connect(_on_player_acted)
 	turns.turn_ended.connect(_on_turn_ended)
 	health.health_changed.connect(_hearts.show_health)
+	health.damaged.connect(_on_player_damaged)
 	health.died.connect(_on_player_died)
+	health.died.connect(_on_player_died_sound)
+	upgrades.purchased.connect(_on_upgrade_bought)
 	_control_hints.watch(turns)
 	_hearts.show_health(health.half_hearts, health.max_half_hearts)
 	_currency_counter.show_total(currency.total)
@@ -402,6 +410,8 @@ func register_enemy(
 	currency.watch(enemy, tier)
 	_enemies_node.add_child(view)
 	_enemy_views[enemy] = view
+	enemy.damaged.connect(_on_enemy_damaged)
+	enemy.died.connect(_on_enemy_died)
 	enemy.died.connect(_remove_dead_enemies)
 	if enemy is RangedUnit or enemy is Miniboss or enemy is FinalBoss:
 		enemy.attack.hit_player.connect(apply_hit_to_player)
@@ -461,6 +471,7 @@ func _try_light_beacon() -> bool:
 	var count := sanctification.sanctified_count()
 	var kind := EndingRules.kind_for(count)
 	_ending.open(kind, sanctification)
+	sound.play(&"victory")
 	run_won.emit(kind, count)
 	_action_buttons.set_interact_available(can_interact())
 	return true
@@ -490,6 +501,7 @@ func _equip_dash() -> void:
 func _equip_shove() -> void:
 	var shove := ShoveAbility.new(upgrades)
 	shove.shoved.connect(_attack_effects.show_shove)
+	shove.shoved.connect(_on_shoved)
 	utility.equip(shove)
 
 
@@ -523,6 +535,7 @@ func _try_plant_cross() -> bool:
 		_demo_view.refresh(demonstration)
 		_attack_effects.add_child(DustEffect.new(demonstration.cell))
 	_altar.show_altar(_altar_cell(), true)
+	sound.play(&"sanctify")
 	return turns.submit_action(TurnAction.interact())
 
 
@@ -558,6 +571,7 @@ func _on_turn_ended(_turn: int) -> void:
 		_descending = false
 		floor_index += 1
 		_enter_floor()
+		sound.play(&"elevator")
 		autosave()
 	else:
 		_refresh()
@@ -610,6 +624,7 @@ func _on_melee_resolved(
 	_damage: int
 ) -> void:
 	_attack_effects.show_melee(cells)
+	sound.play(&"melee")
 	for target in hit_targets:
 		_flash_hit_target(target)
 
@@ -622,6 +637,36 @@ func _on_ranged_resolved(
 	_damage: int
 ) -> void:
 	_attack_effects.show_ranged(player.cell, player.facing, path, stop_cell, stop_reason)
+	sound.play(&"shot")
+
+
+func _on_shoved(_origin: Vector2i, _destination: Vector2i) -> void:
+	sound.play(&"shove")
+
+
+func _on_player_damaged(_amount: int) -> void:
+	sound.play(&"player_hit")
+
+
+func _on_player_died_sound() -> void:
+	sound.play(&"game_over")
+
+
+func _on_enemy_damaged(_amount: int, _remaining_hp: int) -> void:
+	sound.play(&"enemy_hit")
+
+
+func _on_enemy_died() -> void:
+	sound.play(&"enemy_death")
+
+
+func _on_warning_added(_id: int, _cells: Array[Vector2i]) -> void:
+	if not _restoring:
+		sound.play(&"warning")
+
+
+func _on_upgrade_bought(_basket: Array[StringName]) -> void:
+	sound.play(&"upgrade_bought")
 
 
 func _on_noise_emitted(cell: Vector2i, loudness: int) -> void:
@@ -662,6 +707,7 @@ func _on_boss_died() -> void:
 	_show_exit()
 	_action_buttons.set_interact_available(can_interact())
 	_big_kill_shake()
+	sound.play(&"boss_defeated")
 	boss_defeated.emit()
 
 

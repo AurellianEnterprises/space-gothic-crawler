@@ -3,12 +3,16 @@ extends RefCounted
 ## Store cells by attack instance ID so the board doesn't retain the attacks.
 
 signal changed
+signal warning_added(id: int, cells: Array[Vector2i])
 
 var _zones: Dictionary[int, Array] = {}
 
 
 func add(id: int, cells: Array[Vector2i]) -> void:
+	var is_new := not _zones.has(id)
 	_zones[id] = cells.duplicate()
+	if is_new:
+		warning_added.emit(id, cells.duplicate())
 	changed.emit()
 
 
