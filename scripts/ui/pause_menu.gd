@@ -19,7 +19,7 @@ var _vibration_on := true
 var _shake_on := true
 var _restart: TextureButton
 ## Dimmed popup over the menu holding the confirm check and the close X side by side.
-var _restart_popup := ColorRect.new()
+var _restart_popup := ConfirmPopup.new("Restart")
 @onready var _corner: MarginContainer = $"../PauseCorner"
 
 
@@ -28,7 +28,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	color = Color(0.05, 0.02, 0.04, 0.88)
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_button(_corner, "Pause", PAUSE_ICON, GameActions.fire.bind(GameActions.PAUSE))
+	ConfirmPopup.add_icon(_corner, "Pause", PAUSE_ICON, GameActions.fire.bind(GameActions.PAUSE))
 	hidden.connect(_corner.show)
 
 	var center := CenterContainer.new()
@@ -36,28 +36,28 @@ func _ready() -> void:
 	add_child(center)
 	_buttons.add_theme_constant_override(&"separation", InputConfig.BUTTON_SPACING)
 	center.add_child(_buttons)
-	_button(_buttons, "Resume", RESUME_ICON, resume_requested.emit)
-	_button(_buttons, "Tree", WorldConfig.BUTTON_TREE_TEXTURE, _show_tree.bind(true))
+	ConfirmPopup.add_icon(_buttons, "Resume", RESUME_ICON, resume_requested.emit)
+	ConfirmPopup.add_icon(_buttons, "Tree", WorldConfig.BUTTON_TREE_TEXTURE, _show_tree.bind(true))
 
 	var settings_row := HBoxContainer.new()
 	settings_row.name = "SettingsRow"
 	settings_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	settings_row.add_theme_constant_override(&"separation", InputConfig.BUTTON_SPACING)
 	_buttons.add_child(settings_row)
-	_sound_button = _button(
+	_sound_button = ConfirmPopup.add_icon(
 		settings_row, "SoundToggle", WorldConfig.BUTTON_SOUND_ON_TEXTURE,
 		_toggle_setting.bind(&"sound_on")
 	)
-	_vibration_button = _button(
+	_vibration_button = ConfirmPopup.add_icon(
 		settings_row, "VibrationToggle", WorldConfig.BUTTON_VIBRATION_ON_TEXTURE,
 		_toggle_setting.bind(&"vibration_on")
 	)
-	_shake_button = _button(
+	_shake_button = ConfirmPopup.add_icon(
 		settings_row, "ShakeToggle", WorldConfig.BUTTON_SHAKE_ON_TEXTURE,
 		_toggle_setting.bind(&"shake_on")
 	)
 
-	_restart = _button(_buttons, "Restart", WorldConfig.RESTART_TEXTURE, _request_restart)
+	_restart = ConfirmPopup.add_icon(_buttons, "Restart", WorldConfig.RESTART_TEXTURE, _request_restart)
 
 	_details.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_details)
@@ -67,30 +67,11 @@ func _ready() -> void:
 	_tree.name = "SkillTreeView"
 	_tree.read_only = true
 	scroll.add_child(_tree)
-	_button(_details, "Close", WorldConfig.BUTTON_CLOSE_TEXTURE, _show_tree.bind(false))
-	_build_restart_popup()
+	ConfirmPopup.add_icon(_details, "Close", WorldConfig.BUTTON_CLOSE_TEXTURE, _show_tree.bind(false))
+	add_child(_restart_popup)
+	_restart_popup.confirmed.connect(restart_requested.emit)
 	hidden.connect(_close_restart_popup)
 	_refresh_toggle_icons()
-
-
-## Added last so it draws above the menu. Its backdrop stops taps from reaching the
-## buttons underneath; a tap outside the two buttons does nothing.
-func _build_restart_popup() -> void:
-	_restart_popup.name = "RestartPopup"
-	_restart_popup.color = Color(0.0, 0.0, 0.0, 0.6)
-	_restart_popup.mouse_filter = Control.MOUSE_FILTER_STOP
-	_restart_popup.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_restart_popup.hide()
-	add_child(_restart_popup)
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_restart_popup.add_child(center)
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override(&"separation", InputConfig.BUTTON_SPACING)
-	center.add_child(row)
-	_button(row, "ConfirmRestart", WorldConfig.BUTTON_CONFIRM_TEXTURE, _confirm_restart)
-	_button(row, "CancelRestart", WorldConfig.BUTTON_CLOSE_TEXTURE, _close_restart_popup)
 
 
 func open(upgrades: RunUpgrades) -> void:
@@ -155,11 +136,6 @@ func _request_restart() -> void:
 	_restart_popup.show()
 
 
-func _confirm_restart() -> void:
-	_close_restart_popup()
-	restart_requested.emit()
-
-
 func _close_restart_popup() -> void:
 	_restart_popup.hide()
 
@@ -174,19 +150,3 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		_show_tree(false)
 		resume_requested.emit()
-
-
-func _button(parent: Control, id: String, icon: String, callback: Callable) -> TextureButton:
-	var button := TextureButton.new()
-	button.name = id
-	button.texture_normal = load(icon)
-	button.ignore_texture_size = true
-	button.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
-	button.custom_minimum_size = Vector2.ONE * InputConfig.BUTTON_SIZE
-	button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	button.focus_mode = Control.FOCUS_NONE
-	button.pressed.connect(callback)
-	button.button_down.connect(button.set_modulate.bind(InputConfig.BUTTON_PRESSED_TINT))
-	button.button_up.connect(button.set_modulate.bind(Color.WHITE))
-	parent.add_child(button)
-	return button
