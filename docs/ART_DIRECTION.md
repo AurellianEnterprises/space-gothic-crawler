@@ -136,6 +136,27 @@ beside the knight and the other enemies; turn it all four ways; view it at phone
 | Noise | **[Design doc: Noise and Aggro]** A brief translucent bubble centered on the source; its size is the loudness. **[Proposed]** A thin Plate ring, so it can't be read as danger. |
 | Hazard cycles | **[Design doc: Environmental Hazards]** Shown through animation, never countdown text. |
 
+## Sector palettes
+
+**[Design doc: Fixed Sector Progression]** Each floor belongs to a fixed sector, in this order.
+**[Proposed]** The look of a sector is a tint on the floor and wall tiles plus a HUD icon next to the
+floor number, with no sector name text. Tints multiply the placeholder tiles, stay light (every channel
+at least 0.5) so tiles keep their contrast on a phone, and never use the reserved colors. Doors, enemies,
+telegraphs, hazards, the knight and effects are never tinted. The values live in `SectorConfig`.
+
+| Floor | Sector | Floor tint | Wall tint | Icon |
+|---|---|---|---|---|
+| 1 | Docking/Cargo | `#f5ebd1` dusty ochre | `#ebdbb8` | Strapped crate |
+| 2 | Habitation | `#ffe0cc` warm lamp | `#ffd1b8` | Bunk with pillow |
+| 3 | Industrial/Foundry | `#ffcca8` ember | `#ffb88f` | Anvil |
+| 4 | Hydroponics/Life Support | `#d1f5cc` sap green | `#bdebb8` | Leaf on a stem |
+| 5 | Reliquary/Chapel | `#f0dbff` incense violet | `#e6c7ff` | Chalice |
+| 6 | Security/Armory | `#d6dbe0` gunmetal | `#c7ccd6` | Shield with cross |
+| 7 | Research/Apothecarion | `#ccf0eb` reagent teal | `#b8e6e0` | Flask |
+| 8 | Reactor/Engine Sanctum | `#fff0b8` reactor amber | `#ffe699` | Reactor ring |
+| 9 | Command/Bridge | `#dbe0f5` cold navy | `#ccd1f0` | Helm wheel |
+| 10 | Cathedral Core/Beacon | `#fffaf0` ivory | `#faf0e0` | Spired beacon tower |
+
 ## Placeholder art
 
 - **[Design doc: AI-Assisted Asset Pipeline]** Placeholders need no approval. They must be clearly marked,

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 22 22" shape-rendering="crispEdges">
+  <!-- Hydroponics/Life Support: a leaf on a stem. -->
+  <path fill="#14151c" d="M10 2h6v1h2v1h1v7h-1v2h-1v1h-2v1h-3v6H9v-6H7v-1H6v-2H5V7h1V5h1V4h2V3h1z"/>
+  <path fill="#98a24a" d="M10 3h6v1h2v7h-1v2h-2v1h-3v-1H8v-1H7V7h1V5h1V4h1z"/>
+  <rect x="10" y="7" width="1" height="13" fill="#d9cfc1"/>
+</svg>

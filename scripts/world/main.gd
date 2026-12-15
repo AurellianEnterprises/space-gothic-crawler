@@ -48,6 +48,7 @@ var _enemy_views: Dictionary[DamageableEntity, Sprite2D] = {}
 @onready var _upgrade_table_view: UpgradeTableView = $World/UpgradeTable
 @onready var _demo_view: DemonstrationDemonView = $World/DemonstrationDemon
 @onready var _floor_number: Label = $Hud/FloorCounter/Number
+@onready var _sector_icon: TextureRect = $Hud/FloorCounter/Number/SectorIcon
 @onready var _enemies_node: Node2D = $World/Enemies
 @onready var _knight: KnightView = $World/Knight
 @onready var _attack_effects: AttackEffects = $World/AttackEffects
@@ -203,7 +204,9 @@ func _enter_floor(state: Dictionary = {}) -> void:
 	if not state.is_empty():
 		player.cell = state.cell
 		player.facing = state.facing
-	_floor_view.show_grid(floor_data.grid)
+	var sector := SectorConfig.for_floor(floor_index)
+	_floor_view.show_grid(floor_data.grid, sector)
+	_sector_icon.texture = load(sector["icon"])
 	_elevator.position = WorldConfig.cell_center(floor_data.elevator_cell)
 	_altar.show_altar(_altar_cell(), sanctification.is_sanctified(floor_index))
 	_floor_number.text = str(floor_index)
