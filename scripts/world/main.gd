@@ -55,6 +55,7 @@ var _enemy_views: Dictionary[DamageableEntity, Sprite2D] = {}
 @onready var _hearts: HeartsHud = $Hud/Hearts
 @onready var _currency_counter: CurrencyCounter = $Hud/CurrencyCounter
 @onready var _debug_overlay: DebugOverlay = $Hud/DebugOverlay
+@onready var _pause_menu: PauseMenu = $Hud/PauseMenu
 @onready var _upgrade_screen: UpgradeScreen = $Hud/UpgradeScreen
 @onready var _game_over: GameOverScreen = $Hud/GameOver
 @onready var _ending: EndingScreen = $Hud/Ending
@@ -66,6 +67,9 @@ func _ready() -> void:
 	_gestures.player_node = _knight
 	currency.total_changed.connect(_currency_counter.show_total)
 	_player_input.set_interaction_handler(_try_interact)
+	_player_input.pause_requested.connect(_open_pause)
+	_pause_menu.resume_requested.connect(_resume_play)
+	_pause_menu.restart_requested.connect(restart)
 	_upgrade_screen.closed.connect(_on_upgrade_screen_closed)
 	_game_over.restart_requested.connect(restart)
 	_ending.restart_requested.connect(restart)
@@ -150,7 +154,24 @@ func _start_run() -> void:
 	_enter_floor()
 
 
+func _open_pause() -> void:
+	if _game_over.visible or _ending.visible or _upgrade_screen.visible:
+		return
+	if not turns.is_waiting_for_player():
+		return
+	turns.paused = true
+	_player_input.set_process_unhandled_input(false)
+	_pause_menu.open(upgrades)
+
+
+func _resume_play() -> void:
+	_pause_menu.hide()
+	turns.paused = false
+	_player_input.set_process_unhandled_input(true)
+
+
 func _connect_run_systems() -> void:
+	_pause_menu.hide()
 	_player_input.set_process_unhandled_input(true)
 	_upgrade_screen.hide()
 	_game_over.hide()

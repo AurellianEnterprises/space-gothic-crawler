@@ -4,8 +4,8 @@ extends MarginContainer
 ##
 ## The toggle_debug action shows or hides it. Starts hidden in release builds.
 
-## Keeps the text clear of a phone's notch and rounded corners.
-const _TOP_MARGIN := 120
+## Keep the readout below the pause button.
+const _TOP_MARGIN := 120 + InputConfig.BUTTON_SIZE + InputConfig.BUTTON_SPACING
 const _SIDE_MARGIN := 40
 const _FONT_SIZE := 40
 

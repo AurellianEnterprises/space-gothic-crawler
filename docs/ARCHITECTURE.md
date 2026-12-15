@@ -281,12 +281,20 @@ Main
    |- FloorCounter
    |- CurrencyCounter
    |- DebugOverlay
+   |- PauseMenu
+   |- PauseCorner
    |- UpgradeScreen
    |- GameOver
    |- TunablesPanel
    `- Ending
 ```
 
+- The top-left pause button fires `GameActions.PAUSE`. Main listens for
+  `PlayerInput.pause_requested`, disables gameplay input and sets `TurnManager.paused`
+  so even direct submissions fail. The dimmed `PauseMenu` handles pause again while
+  PlayerInput is off. Resume restores input, the tree shows a read-only snapshot of
+  run upgrades, and a confirmed restart calls `Main.restart()`. The overlay leaves
+  the scene tree running so UI and visual effects can finish.
 - Views only draw. `FloorView` fills a `TileMapLayer` from a `GridMapData`, `KnightView` shows the
   player's cell and facing, and the five enemy views show each live enemy's cell and facing
   (dead enemies are removed on `died`). Main redraws on `TurnManager.player_acted` and
