@@ -259,6 +259,19 @@ Death cancels that enemy's warning. Main clears the board on floor entry,
 including restart. `World/TelegraphView` redraws the union of danger cells when
 the board changes. `RangedUnit`, `Miniboss` and `FinalBoss` use this system.
 
+## Hazards
+
+`Main.add_hazard(ElectricFloor.new(cells, offset))` registers walkable plates for the
+current floor. Entering a floor clears the field. Placement is manual for now.
+`Hazard` counts turns from the offset. `ElectricFloor` takes its three phase durations
+from `CombatConfig`. `HazardField.is_dangerous(cell)` reports the current live cells.
+
+On `turn_ended`, Main advances the field after actors move and before descent.
+Each plate that is now live hits the knight through `apply_hit_to_player` and enemies
+through `take_damage`, preserving death rewards. The warning gives one action to move
+away at default settings. `World/HazardView` listens for field changes and animates
+the warning visually without advancing the cycle.
+
 ## Main scene
 
 `scenes/main.tscn` is where the systems above meet. `scripts/world/main.gd` starts the run, generates

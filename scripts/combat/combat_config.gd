@@ -4,6 +4,14 @@ extends RefCounted
 ##
 ## Owner-approved starting balance from issue #13.
 
+# --- Electric floor ---
+
+const HAZARD_OFF_TURNS := 2
+const HAZARD_WARN_TURNS := 1
+const HAZARD_ON_TURNS := 1
+const HAZARD_DAMAGE_HALF_HEARTS := 1
+const HAZARD_ENEMY_DAMAGE := 1
+
 # --- Player attacks ---
 
 const DASH_DISTANCE := 2

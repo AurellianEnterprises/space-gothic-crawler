@@ -61,5 +61,5 @@ func test_groups_are_complete_and_contiguous() -> void:
 			groups.append(entry["group"])
 	assert_eq(groups, [
 		Tunables.PLAYER, Tunables.ENEMIES, Tunables.MINIBOSS,
-		Tunables.REWARDS, Tunables.UPGRADES, Tunables.UTILITY,
+		Tunables.REWARDS, Tunables.UPGRADES, Tunables.UTILITY, Tunables.HAZARDS,
 	] as Array[String])

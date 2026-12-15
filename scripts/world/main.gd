@@ -27,6 +27,7 @@ var currency := RunCurrency.new()
 var sanctification: Sanctification
 var demonstration: DemonstrationDemon
 var telegraph_board := TelegraphBoard.new()
+var hazard_field := HazardField.new()
 var noise_bus := NoiseBus.new()
 var enemies: Array[DamageableEntity] = []
 ## True once this floor's Warden is dead, or if the floor has none.
@@ -65,6 +66,7 @@ var _enemy_views: Dictionary[DamageableEntity, Sprite2D] = {}
 
 func _ready() -> void:
 	$World/TelegraphView.setup(telegraph_board)
+	$World/HazardView.setup(hazard_field)
 	noise_bus.noise.connect(_on_noise_emitted)
 	_world.scale = Vector2.ONE * WorldConfig.PIXEL_SCALE
 	_gestures.player_node = _knight
@@ -188,7 +190,12 @@ func _connect_run_systems() -> void:
 	_currency_counter.show_total(currency.total)
 
 
+func add_hazard(hazard: Hazard) -> void:
+	hazard_field.add(hazard)
+
+
 func _enter_floor(state: Dictionary = {}) -> void:
+	hazard_field.clear()
 	telegraph_board.clear()
 	noise_bus.clear()
 	floor_data = FloorGenerator.generate(run_seed, floor_index) if state.is_empty() else state.floor
@@ -458,6 +465,9 @@ func _on_player_acted(action: TurnAction) -> void:
 
 
 func _on_turn_ended(_turn: int) -> void:
+	hazard_field.advance(player.cell, enemies, apply_hit_to_player)
+	if not health.is_alive():
+		_descending = false
 	if _descending:
 		_descending = false
 		floor_index += 1

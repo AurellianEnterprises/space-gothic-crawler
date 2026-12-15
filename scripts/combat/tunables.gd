@@ -13,6 +13,7 @@ const MINIBOSS := "Miniboss and boss"
 const REWARDS := "Rewards"
 const UPGRADES := "Upgrades"
 const UTILITY := "Utility"
+const HAZARDS := "Hazards"
 
 ## Group -> constant names in CombatConfig.
 const _COMBAT: Dictionary[String, Array] = {
@@ -58,6 +59,13 @@ const _COMBAT: Dictionary[String, Array] = {
 		&"BOSS_ARC_DAMAGE_HALF_HEARTS",
 		&"BOSS_LANE_DAMAGE_HALF_HEARTS",
 	],
+	HAZARDS: [
+		&"HAZARD_OFF_TURNS",
+		&"HAZARD_WARN_TURNS",
+		&"HAZARD_ON_TURNS",
+		&"HAZARD_DAMAGE_HALF_HEARTS",
+		&"HAZARD_ENEMY_DAMAGE",
+	],
 	UTILITY: [
 		&"SHOVE_DISTANCE",
 		&"SHOVE_COOLDOWN_TURNS",
@@ -89,6 +97,7 @@ static func entries() -> Array[Dictionary]:
 	_add_constants(rows, UPGRADES, UpgradeConfig, [&"COST_STEP_PER_PURCHASE"])
 	_add_picks(rows)
 	_add_constants(rows, UTILITY, CombatConfig, _COMBAT[UTILITY])
+	_add_constants(rows, HAZARDS, CombatConfig, _COMBAT[HAZARDS])
 	return rows
 
 
