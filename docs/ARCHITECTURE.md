@@ -484,6 +484,5 @@ For tuning by feel. Both only read the numbers, which stay in their config class
 
 ## Not built yet
 
-Door interaction, pause menu and quicksave, challenge-mode
-isolation, skill tree, enemy hearing/additional archetypes, UI state and monetization
+Door interaction, quicksave, challenge-mode isolation, skill tree, enemy hearing/additional archetypes, UI state and monetization
 extension points.
