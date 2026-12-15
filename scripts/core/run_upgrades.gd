@@ -1,7 +1,7 @@
 class_name RunUpgrades
 extends RefCounted
 
-## Emitted when one or more upgrades are bought at an upgrade table.
+## Emitted once after a confirmed non-empty basket is applied.
 signal purchased(basket: Array[StringName])
 
 var _levels: Dictionary[StringName, int] = {}

@@ -23,6 +23,7 @@
 [ext_resource type="Script" path="res://scripts/world/upgrade_table_view.gd" id="15_upgrade_table"]
 [ext_resource type="Script" path="res://scripts/ui/upgrade_screen.gd" id="16_upgrade_screen"]
 [ext_resource type="Script" path="res://scripts/ui/tunables_panel.gd" id="17_tunables"]
+[ext_resource type="Script" path="res://scripts/audio/sound_service.gd" id="20_sound"]
 
 [node name="Main" type="Node2D"]
 script = ExtResource("1_main")
@@ -68,6 +69,9 @@ script = ExtResource("4_input")
 
 [node name="TouchGestures" type="Node" parent="."]
 script = ExtResource("5_touch")
+
+[node name="SoundService" type="Node" parent="."]
+script = ExtResource("20_sound")
 
 [node name="Hud" type="CanvasLayer" parent="."]
 

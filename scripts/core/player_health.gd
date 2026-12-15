@@ -4,6 +4,9 @@ extends RefCounted
 
 signal health_changed(current: int, maximum: int)
 
+## Emitted when a hit actually removes health, before `died`.
+signal damaged(amount: int)
+
 ## Emitted once, when health reaches 0.
 signal died
 
@@ -45,6 +48,8 @@ func take_hit(amount_half_hearts: int, from_cell: Vector2i, player: PlayerState)
 	lost = mini(lost, half_hearts)
 	half_hearts -= lost
 	health_changed.emit(half_hearts, max_half_hearts)
+	if lost > 0:
+		damaged.emit(lost)
 	if not is_alive():
 		died.emit()
 	return lost

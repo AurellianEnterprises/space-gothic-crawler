@@ -23,11 +23,12 @@ Godot 4.8, GDScript, Mobile renderer. Portrait 1080x1920 base size, stretch mode
 | Folder | Contents |
 |---|---|
 | `scenes/` | Scenes; `main.tscn` is the main scene |
-| `scripts/` | GDScript code: game logic and shared services in `core/`, combat in `combat/`, enemies in `enemies/`, generation in `gen/`, input in `input/`, UI in `ui/`, command-line developer tools in `tools/`, the main scene and drawing the dungeon in `world/` |
+| `scripts/` | GDScript code: audio in `audio/`, game logic and shared services in `core/`, combat in `combat/`, enemies in `enemies/`, generation in `gen/`, input in `input/`, UI in `ui/`, command-line developer tools in `tools/`, the main scene and drawing the dungeon in `world/` |
 | `tests/` | GUT tests, mirroring the layout of `scripts/` |
 | `addons/gut/` | GUT 9.7.1 test framework, an unmodified copy of the release |
 | `assets/placeholder/` | Placeholder art |
 | `docs/ART_DIRECTION.md` | Art rules: sizes, palette, readability, placeholder and file naming conventions |
+| `docs/SOUND_DIRECTION.md` | Sound cues, visual twins, accessibility rule and placeholder audio reference |
 | `docs/changelog/` | One entry per PR |
 
 ## Deterministic RNG
@@ -308,6 +309,7 @@ Main
 |  `- NoiseEffects
 |- PlayerInput
 |- TouchGestures
+|- SoundService
 `- Hud (CanvasLayer)
    |- ActionButtons
    |- Hearts
@@ -461,6 +463,33 @@ Main
   checks `floor_index` agreement; `take()` reads and deletes the slot on success (suspend-save
   semantics). Empty, truncated, corrupt, wrong-type or unknown-version files are reported as errors
   in summaries (`is_empty = true`, non-`OK` `error`) without crashing or mutating the broken file.
+- **Slot screen** (`scenes/start.tscn`, `scripts/ui/slot_screen.gd`, `SlotScreen`) — the project's
+  main scene. A plain `Node` that builds three card buttons (floppy-disk icon plus floor number, or a
+  plus for an empty or unreadable slot). Opening a slot instantiates `main.tscn` as its own child,
+  sets `Main.active_slot` and `Main.save_slots`, and `take()`s the slot to resume it (a failed take
+  starts a new run with a fresh seed). When the run's game-over or victory restart button is pressed,
+  Main emits `exit_requested`; the slot screen frees Main and shows the refreshed cards again.
+- **Autosave** lives in Main and is active only when `active_slot > 0` (Main loaded on its own, as in
+  scene tests, never touches disk; its restart buttons still call `restart()`). `Main.autosave()`
+  writes a mid-floor `RunSnapshot` after every finished turn (`TurnManager.turn_ended`, reconnected
+  after each floor's `PlayerUtility` so the saved cooldown is already ticked), after the upgrade
+  screen closes (purchases land after the interact turn's save), on
+  `NOTIFICATION_APPLICATION_PAUSED`, `NOTIFICATION_APPLICATION_FOCUS_OUT`,
+  `NOTIFICATION_WM_WINDOW_FOCUS_OUT`, at the start of a new run (including the pause menu's in-game
+  `restart()`, which replaces the slot's old save) and after each descent. The per-turn save is what
+  makes web reloads work: on web, `user://` writes reach IndexedDB only on a later frame, and a hidden
+  tab stops running frames, so a save made only on focus loss may never be flushed. Resuming does
+  not re-save, so a loaded save stays consumed until the next finished turn. Dying or winning deletes the slot, and `autosave()` refuses while dead or won.
+- **Audio** (`scripts/audio/sound_config.gd`, `scripts/audio/sound_service.gd`) — `SoundConfig`
+  maps the 13 v1 cue ids (`melee`, `shot`, `shove`, `player_hit`, `enemy_hit`, `enemy_death`,
+  `warning`, `sanctify`, `upgrade_bought`, `elevator`, `boss_defeated`, `victory`, `game_over`)
+  to cached deterministic `AudioStreamWAV` placeholder tones (replaceable later with audio asset
+  paths). `SoundService` is a child node of `Main` (`Main.sound`) using a small pool of
+  `AudioStreamPlayer`s, a `muted` flag, linear `volume` (default `0.7`), `last_played` history for
+  tests, and a Web first-gesture unlock gate (`_input`) so browsers do not log autoplay errors
+  before the first tap. `Main` hooks existing combat, health, upgrade, telegraph, elevator, boss,
+  and ending signals into `sound.play()` without changing gameplay rules (and suppresses `warning`
+  during `apply_run_snapshot`). Every cue has a visual twin listed in `docs/SOUND_DIRECTION.md`.
 - `run_seed` and `floor_index` are exported on Main and set up the first run of each launch.
 
 ## Balance tools
@@ -478,6 +507,5 @@ For tuning by feel. Both only read the numbers, which stay in their config class
 
 ## Not built yet
 
-Door interaction, slot screen and autosave triggers, challenge-mode
-isolation, skill tree, enemy hearing/additional archetypes, UI state and monetization
+Door interaction, quicksave, challenge-mode isolation, skill tree, enemy hearing/additional archetypes, UI state and monetization
 extension points.
