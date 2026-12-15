@@ -462,7 +462,9 @@ Main
   Main emits `exit_requested`; the slot screen frees Main and shows the refreshed cards again.
 - **Autosave** lives in Main and is active only when `active_slot > 0` (Main loaded on its own, as in
   scene tests, never touches disk; its restart buttons still call `restart()`). `Main.autosave()`
-  writes a mid-floor `RunSnapshot` after every finished turn (`TurnManager.turn_ended`), on
+  writes a mid-floor `RunSnapshot` after every finished turn (`TurnManager.turn_ended`, reconnected
+  after each floor's `PlayerUtility` so the saved cooldown is already ticked), after the upgrade
+  screen closes (purchases land after the interact turn's save), on
   `NOTIFICATION_APPLICATION_PAUSED`, `NOTIFICATION_APPLICATION_FOCUS_OUT`,
   `NOTIFICATION_WM_WINDOW_FOCUS_OUT`, at the start of a new run (including the pause menu's in-game
   `restart()`, which replaces the slot's old save) and after each descent. The per-turn save is what

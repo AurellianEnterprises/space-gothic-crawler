@@ -9,7 +9,7 @@
   corrupt slot starts a fresh run with a new seed. A corrupt file stays untouched until the new run's
   first save replaces it.
 - `Main` gained `active_slot`, `save_slots`, `autosave()` and an `exit_requested` signal. With an
-  active slot it saves after every finished turn, on app pause / focus-out / window focus-out, at the
+  active slot it saves after every finished turn, after closing the upgrade screen, on app pause / focus-out / window focus-out, at the
   start of a new run and after each descent. Dying or winning deletes the slot. The game-over and
   victory restart buttons go back to the slot screen. Main loaded on its own (as in scene tests,
   `active_slot == 0`) never saves, and its restart buttons still call `restart()`.
@@ -38,8 +38,16 @@
   happens on the following frames. The focus-loss hooks stay as an extra. Covered headlessly by
   `test_every_finished_turn_autosaves_turn_position_and_facing` (the save is written with no
   notification, then a fresh slot screen resumes at turn 3 with the saved cell and facing).
-- **Browser result after the fix: not yet verified.** Agents run headless with no browser or web
-  export templates, so the owner needs to re-run the Chrome reload check (`needs-human`, #107).
+- **Owner's Chrome check at `e1aa800` passed:** slot 1 advanced to turn 4 facing east, tab switch
+  and reload, resumed at turn 4, facing east, same cell and seed. Continued to turn 6 facing south,
+  reloaded again, resumed at turn 6 facing south, same cell. The saved card showed the floppy disk
+  with floor 1. The #107 reload failure is fixed on that head.
+- The per-turn save is connected to `turn_ended` after each floor's `PlayerUtility`, so it stores
+  the cooldown already ticked down for that turn (`test_turn_autosave_sees_the_ticked_utility_cooldown_on_every_floor`).
+- Confirming upgrades happens after the interact turn's save, so closing the upgrade screen saves
+  again (`test_confirming_upgrades_autosaves_the_purchase`).
+- These two fixes came after `e1aa800`, so the Chrome check above did not cover them; they only
+  add saves and change save order, not how saves reach IndexedDB.
 
 ## Risks and follow-ups
 - Saving every turn writes one small file per turn. That is cheap for a turn-based game, but worth

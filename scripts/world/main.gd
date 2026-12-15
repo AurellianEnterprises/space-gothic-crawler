@@ -312,6 +312,7 @@ func _enter_floor(state: Dictionary = {}) -> void:
 		demonstration.sanctify(floor_data.grid)
 	_demo_view.refresh(demonstration)
 	utility = PlayerUtility.new(floor_data.grid, player, turns, attacks)
+	_connect_turn_autosave()
 	if upgrades.level(&"dash") > 0:
 		_equip_dash()
 	else:
@@ -499,6 +500,8 @@ func _on_upgrade_screen_closed() -> void:
 	if health.is_alive():
 		_player_input.set_process_unhandled_input(true)
 	_action_buttons.set_interact_available(can_interact())
+	# Purchases happen after the interact turn already saved, so save them now.
+	autosave()
 
 
 func _can_plant_cross() -> bool:
@@ -558,10 +561,22 @@ func _on_turn_ended(_turn: int) -> void:
 		autosave()
 	else:
 		_refresh()
-		# Save every finished turn while the game is still running. On web, user:// writes
-		# reach IndexedDB only on a later frame, and a hidden tab stops running frames, so a
-		# save made only on focus loss can be lost on reload.
-		autosave()
+
+
+## Saves every finished turn while the game is still running. On web, user:// writes reach
+## IndexedDB only on a later frame, and a hidden tab stops running frames, so a save made only
+## on focus loss can be lost on reload. Connected after every other turn_ended listener (see
+## _connect_turn_autosave), so the save sees the utility cooldown already ticked down.
+func _autosave_after_turn(_turn: int) -> void:
+	autosave()
+
+
+## Signals call listeners in connection order. Each floor's PlayerUtility connects to
+## turn_ended when it is created, so the autosave reconnects after it to stay last.
+func _connect_turn_autosave() -> void:
+	if turns.turn_ended.is_connected(_autosave_after_turn):
+		turns.turn_ended.disconnect(_autosave_after_turn)
+	turns.turn_ended.connect(_autosave_after_turn)
 
 
 func _on_enemy_attacked_player(

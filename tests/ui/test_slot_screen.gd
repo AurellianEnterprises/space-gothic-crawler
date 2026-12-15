@@ -90,6 +90,9 @@ func test_suspend_notifications_save_and_tapping_resumes_and_consumes() -> void:
 		main.turns.submit_action(TurnAction.wait())
 		main.turns.submit_action(TurnAction.wait())
 		var expected := RunSnapshot.capture(main)
+		# The waits already saved; delete that save so only the notification can rewrite it.
+		screen.slots.delete(2)
+		assert_true(screen.slots.summary(2)["is_empty"])
 		main.notification(what)
 		assert_eq(screen.slots.read(2)["snapshot"], expected, "notification %d saves" % what)
 		screen.free()
@@ -127,6 +130,50 @@ func test_every_finished_turn_autosaves_turn_position_and_facing() -> void:
 	assert_eq(reopened.main.player.facing, Facing.Dir.EAST)
 	assert_eq(RunSnapshot.capture(reopened.main), saved)
 	reopened.free()
+
+
+func test_turn_autosave_sees_the_ticked_utility_cooldown_on_every_floor() -> void:
+	var screen := _screen()
+	screen.open_slot(1)
+	var main: Node = screen.main
+	main._unregister_enemies()
+	for depth in [1, 2]:
+		assert_eq(main.floor_index, depth)
+		main.utility.set_cooldown(2)
+		main.turns.submit_action(TurnAction.wait())
+		assert_eq(main.utility.cooldown_remaining, 1)
+		assert_eq(screen.slots.read(1)["snapshot"], RunSnapshot.capture(main),
+				"floor %d: the save holds the cooldown after this turn's tick" % depth)
+		# Descend: the new floor creates a new PlayerUtility, which must still tick first.
+		main._descending = true
+		main._on_turn_ended(main.turns.get_turn())
+		main._unregister_enemies()
+	screen.free()
+
+
+func test_confirming_upgrades_autosaves_the_purchase() -> void:
+	var screen := _screen()
+	screen.open_slot(1)
+	var main: Node = screen.main
+	main._unregister_enemies()
+	main.currency.total = 50
+	# Killing the Warden unlocks the table the normal way, so the snapshot stays valid.
+	for enemy: DamageableEntity in main.enemies.duplicate():
+		if enemy is Miniboss:
+			enemy.take_damage(enemy.hp)
+	assert_true(main.is_miniboss_defeated)
+	assert_true(main.autosave(), "the run before shopping is saveable")
+	main.player.cell = main._upgrade_table_cell()
+	assert_true(main._try_open_upgrade_table())
+	var before_purchase: Dictionary = screen.slots.read(1)["snapshot"]
+	assert_true(main.upgrade_table.add(&"extra_heart"))
+	main._upgrade_screen._on_confirm_pressed()
+	assert_eq(main.upgrades.level(&"extra_heart"), 1)
+	assert_lt(main.currency.total, 50)
+	var saved: Dictionary = screen.slots.read(1)["snapshot"]
+	assert_ne(saved, before_purchase, "closing the upgrade screen rewrites the slot")
+	assert_eq(saved, RunSnapshot.capture(main), "the save holds the purchase")
+	screen.free()
 
 
 func test_descending_autosaves_the_new_floor() -> void:
