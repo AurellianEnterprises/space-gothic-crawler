@@ -1,0 +1,41 @@
+class_name HazardField
+extends RefCounted
+
+signal changed
+
+var hazards: Array[Hazard] = []
+
+
+func add(hazard: Hazard) -> void:
+	if hazard != null and not hazards.has(hazard):
+		hazards.append(hazard)
+		changed.emit()
+
+
+func clear() -> void:
+	hazards.clear()
+	changed.emit()
+
+
+func is_dangerous(cell: Vector2i) -> bool:
+	for hazard in hazards:
+		if hazard.phase() == Hazard.Phase.ON and hazard.cells.has(cell):
+			return true
+	return false
+
+
+## Resolve each plate independently against final positions. Death removes enemies
+## synchronously, so iterate a copy whenever a plate is live.
+func advance(player_cell: Vector2i, enemies: Array[DamageableEntity], hit_player: Callable) -> void:
+	if hazards.is_empty():
+		return
+	for hazard in hazards:
+		hazard.advance()
+		if hazard.phase() != Hazard.Phase.ON:
+			continue
+		if hazard.cells.has(player_cell):
+			hit_player.call(CombatConfig.HAZARD_DAMAGE_HALF_HEARTS, player_cell)
+		for enemy: DamageableEntity in enemies.duplicate():
+			if hazard.cells.has(enemy.cell):
+				enemy.take_damage(CombatConfig.HAZARD_ENEMY_DAMAGE)
+	changed.emit()
