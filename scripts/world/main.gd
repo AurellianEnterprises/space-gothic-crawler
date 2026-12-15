@@ -49,6 +49,7 @@ var _restoring := false
 var _pending_resume: Dictionary = {}
 var _enemy_tiers: Dictionary[DamageableEntity, RewardConfig.Tier] = {}
 var _enemy_views: Dictionary[DamageableEntity, Sprite2D] = {}
+var _enemy_pips: Dictionary[DamageableEntity, HealthPips] = {}
 
 @onready var _world: Node2D = $World
 @onready var _floor_view: FloorView = $World/FloorView
@@ -268,6 +269,7 @@ func _connect_run_systems() -> void:
 	health.died.connect(_on_player_died)
 	health.died.connect(_on_player_died_sound)
 	upgrades.purchased.connect(_on_upgrade_bought)
+	upgrades.purchased.connect(_on_upgrades_purchased)
 	_control_hints.watch(turns)
 	_hearts.show_health(health.half_hearts, health.max_half_hearts)
 	_currency_counter.show_total(currency.total)
@@ -345,6 +347,7 @@ func _spawn_enemies(state: Dictionary) -> void:
 	for view: Sprite2D in _enemy_views.values():
 		view.free()
 	_enemy_views.clear()
+	_enemy_pips.clear()
 	_enemy_tiers.clear()
 	enemies.clear()
 	if state.is_empty():
@@ -410,6 +413,13 @@ func register_enemy(
 	currency.watch(enemy, tier)
 	_enemies_node.add_child(view)
 	_enemy_views[enemy] = view
+	if tier == RewardConfig.Tier.MINIBOSS or tier == RewardConfig.Tier.BOSS:
+		var pips := HealthPips.new()
+		pips.name = &"HealthPips"
+		var melee_damage := upgrades.melee_damage() if upgrades != null else CombatConfig.MELEE_DAMAGE
+		pips.bind(enemy, melee_damage)
+		view.add_child(pips)
+		_enemy_pips[enemy] = pips
 	enemy.damaged.connect(_on_enemy_damaged)
 	enemy.died.connect(_on_enemy_died)
 	enemy.died.connect(_remove_dead_enemies)
@@ -514,6 +524,12 @@ func _on_upgrade_screen_closed() -> void:
 	_action_buttons.set_interact_available(can_interact())
 	# Purchases happen after the interact turn already saved, so save them now.
 	autosave()
+
+
+func _on_upgrades_purchased(_basket: Array[StringName]) -> void:
+	var melee_damage := upgrades.melee_damage()
+	for pips: HealthPips in _enemy_pips.values():
+		pips.set_melee_damage(melee_damage)
 
 
 func _can_plant_cross() -> bool:
@@ -715,6 +731,7 @@ func _on_boss_died() -> void:
 func _remove_enemy(enemy: DamageableEntity) -> void:
 	enemies.erase(enemy)
 	_enemy_tiers.erase(enemy)
+	_enemy_pips.erase(enemy)
 	_update_fear()
 	attacks.remove_target(enemy)
 	noise_bus.unregister_listener(enemy)
@@ -740,9 +757,20 @@ func _refresh() -> void:
 			(view as MinibossView).show_miniboss(enemy as Miniboss)
 		elif view is BossView:
 			(view as BossView).show_boss(enemy as FinalBoss)
+	for enemy: DamageableEntity in _enemy_pips:
+		var pips := _enemy_pips[enemy]
+		if not pips.is_seen() and _is_enemy_seen(enemy):
+			pips.mark_seen()
 	_action_buttons.set_interact_available(can_interact())
 	_control_hints.set_enemy_adjacent(_awake_enemy_adjacent())
 	_debug_overlay.show_state(run_seed, turns.get_turn(), player.facing)
+
+
+func _is_enemy_seen(enemy: DamageableEntity) -> bool:
+	return (
+		enemy.get(&"awake") == true
+		or BasicDemon.has_line_of_sight(floor_data.grid, enemy.cell, player.cell)
+	)
 
 
 ## Whether an awake enemy stands on a cell next to the knight (not diagonal).

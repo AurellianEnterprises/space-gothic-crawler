@@ -19,6 +19,9 @@ func show_miniboss(miniboss: Miniboss) -> void:
 	position = WorldConfig.cell_center(miniboss.cell)
 	# The art faces north, and Facing.Dir counts clockwise quarter turns from north.
 	rotation_degrees = 90.0 * miniboss.facing
+	var pips := get_node_or_null(^"HealthPips") as HealthPips
+	if pips != null:
+		pips.sync_orientation()
 
 
 ## Brightens briefly and fades back, to show the miniboss took a hit.

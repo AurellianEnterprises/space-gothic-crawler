@@ -363,6 +363,13 @@ Main
   ranged warnings use `apply_hit_to_player`. A hit that costs health flashes the knight red, and
   `HeartsHud` redraws on `health_changed`. `CurrencyCounter` shows the placeholder icon plus the run
   total and updates only when `RunCurrency.total_changed` fires.
+- **Multi-hit enemy health pips.** `HealthPips` (`scripts/world/health_pips.gd`) is attached as a
+  child of the enemy view during `Main.register_enemy` only for `MINIBOSS` and `BOSS` tiers (normal
+  enemies show nothing). It draws a horizontal row of neutral Bone/Seam segments in a Void outline
+  above the sprite, counter-rotated so it stays upright as the enemy turns. Each segment is one
+  melee hit's worth of HP (`ceil(hp / melee_damage)`). Pips stay hidden until the enemy has been
+  seen (awake or in line of sight) or damaged, update on `DamageableEntity.damaged`, `died`, and
+  `RunUpgrades.purchased` (never in `_process`), and vanish on death.
 - **Hit feedback.** `FeedbackConfig` (`scripts/core/feedback_config.gd`) holds the shake strengths,
   durations, pulse lengths and the `reduce_motion` / `haptics_enabled` defaults (shake and vibration
   both on). A hit that costs health also calls `Main.haptics.pulse(ms)` (`Haptics`,

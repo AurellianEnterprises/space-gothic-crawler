@@ -135,6 +135,7 @@ beside the knight and the other enemies; turn it all four ways; view it at phone
 | Sanctified altar | **[Design doc: Sanctification]** The cross is planted in the altar. **[Proposed]** Bare altar in Steel with an empty socket; sanctified altar has the cross standing and Holy gold lit. |
 | Noise | **[Design doc: Noise and Aggro]** A brief translucent bubble centered on the source; its size is the loudness. **[Proposed]** A thin Plate ring, so it can't be read as danger. |
 | Hazard cycles | **[Design doc: Environmental Hazards]** Shown through animation, never countdown text. |
+| Boss and miniboss health pips | **[Design doc: Visual Communication Rules]** Wordless progress readout over multi-hit enemies (Warden and final boss only; normal enemies show nothing). **[Proposed]** A short horizontal row of 3x2 px Bone (`#d9cfc1`) filled / Seam (`#3a3d4b`) empty segments inside a 1 px Void (`#14151c`) outline, 1 px above the sprite, never red or blue, staying upright as the enemy turns. Each pip is one melee hit's worth of HP (`ceil(hp / melee_damage)`), hidden until the enemy is seen or damaged. In code today (`HealthPips`). |
 
 ## Sector palettes
 

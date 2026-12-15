@@ -1,7 +1,7 @@
 class_name RunUpgrades
 extends RefCounted
 
-## Emitted once after a confirmed basket is applied.
+## Emitted once after a confirmed non-empty basket is applied.
 signal purchased(basket: Array[StringName])
 
 var _levels: Dictionary[StringName, int] = {}
@@ -76,4 +76,5 @@ func apply_purchase(basket: Array[StringName]) -> void:
 	if _bonus(UpgradeDef.Effect.DIRECTIONAL_DEFENSE) > 0:
 		_health.directional_defense = true
 	_health.increase_max(bonus_half_hearts() - before)
-	purchased.emit(basket.duplicate())
+	if not basket.is_empty():
+		purchased.emit(basket.duplicate())
