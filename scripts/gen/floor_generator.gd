@@ -3,6 +3,8 @@ extends RefCounted
 
 const RngServiceScript := preload("res://scripts/core/rng_service.gd")
 const PITCH := 9
+## Share of eligible (non-special-room) doorways that start closed.
+const DOOR_CLOSED_CHANCE := 1.0 / 3.0
 
 
 ## Generate any sector independently, without advancing or resetting live run streams.
@@ -11,7 +13,6 @@ static func generate(run_seed: int, floor_index: int) -> FloorData:
 	var service := RngServiceScript.new()
 	service.start_run(("%d:%d" % [run_seed, floor_index]).sha256_buffer().decode_s64(0))
 	var rng := service.stream(&"dungeon")
-	service.free()
 
 	# Two rooms per row. Each new pair connects to the previous pair on one side.
 	var rows := 2 + floori((floor_index - 1) / 3.0)
@@ -36,7 +37,41 @@ static func generate(run_seed: int, floor_index: int) -> FloorData:
 	var altar := rng.randi_range(1, data.rooms.size() - 2)
 	data.altar_room = data.rooms[altar]
 	data.upgrade_table_room = data.rooms[data.rooms.size() - 1 - altar]
+	_close_some_doors(data, floor_index, service.stream(&"doors"))
+	service.free()
 	return data
+
+
+## Closes a deterministic share of doorways on a separate stream so rooms and placements
+## stay identical for a seed. Special rooms always keep their doors open.
+static func _close_some_doors(
+	data: FloorData, floor_index: int, rng: RandomNumberGenerator
+) -> void:
+	var protected_rooms: Array[Rect2i] = [
+		data.rooms.front(),
+		data.altar_room,
+		data.upgrade_table_room,
+	]
+	if floor_index == CombatConfig.BOSS_FLOOR:
+		protected_rooms.append(data.rooms.back())
+	for y in data.grid.size.y:
+		for x in data.grid.size.x:
+			var cell := Vector2i(x, y)
+			if data.grid.get_cell(cell) != GridMapData.Cell.DOOR_OPEN:
+				continue
+			if _touches_any_room(cell, protected_rooms):
+				continue
+			if rng.randf() < DOOR_CLOSED_CHANCE:
+				data.grid.set_cell(cell, GridMapData.Cell.DOOR_CLOSED)
+
+
+static func _touches_any_room(cell: Vector2i, rooms: Array[Rect2i]) -> bool:
+	for dir: Facing.Dir in Facing.Dir.values():
+		var neighbor := cell + Facing.offset(dir)
+		for room in rooms:
+			if room.has_point(neighbor):
+				return true
+	return false
 
 
 ## Adjacent centers share an axis. Leave one open door at each corridor end.

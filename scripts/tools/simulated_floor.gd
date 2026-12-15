@@ -103,6 +103,13 @@ func _take_knight_turn() -> void:
 	var step := _step_toward_nearest_enemy()
 	for dir: Facing.Dir in Facing.Dir.values():
 		if Facing.offset(dir) == step:
+			var next_cell := _player.cell + step
+			if _data.grid.get_cell(next_cell) == GridMapData.Cell.DOOR_CLOSED:
+				if _player.facing != dir:
+					_movement.try_turn(dir)
+					return
+				_data.grid.set_cell(next_cell, GridMapData.Cell.DOOR_OPEN)
+				_turns.submit_action(TurnAction.interact({"door": next_cell, "open": true}))
 			# A move fails when the enemy is right there beside or behind the knight.
 			if _movement.try_move(dir) or _movement.try_turn(dir):
 				return
@@ -131,7 +138,10 @@ func _step_toward_nearest_enemy() -> Vector2i:
 	while head < queue.size():
 		var current := queue[head]
 		head += 1
-		for neighbor in _data.grid.get_walkable_neighbors(current):
+		for neighbor in _data.grid.get_neighbors(current):
+			var type := _data.grid.get_cell(neighbor)
+			if type == GridMapData.Cell.WALL or neighbor == _data.grid.movement_blocker:
+				continue
 			if first.has(neighbor):
 				continue
 			first[neighbor] = neighbor if current == origin else first[current]

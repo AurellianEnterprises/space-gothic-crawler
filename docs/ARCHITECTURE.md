@@ -114,8 +114,8 @@ ActionButtons --------------------------+
   returns false, or none is set, the press is a wait.
 - `ActionButtons.set_interact_available(available)` tints the wait/interact button's `self_modulate`
   with `InputConfig.INTERACT_ACTIVE_TINT` (composing cleanly with the pressed `modulate` tint).
-  `Main.can_interact()` shares the same predicates as `_try_plant_cross`, `_try_open_upgrade_table`
-  and `_try_light_beacon`, and refreshes the button on floor entry, after turns and interactions,
+  `Main.can_interact()` shares the same predicates as `_try_plant_cross`, `_try_open_upgrade_table`,
+  `_try_light_beacon` and `_try_toggle_door`, and refreshes the button on floor entry, after turns and interactions,
   when the upgrade screen closes, when the Warden or boss dies, and on restart/resume without
   polling in `_process`.
 
@@ -123,12 +123,14 @@ ActionButtons --------------------------+
 
 `FloorGenerator.generate(run_seed, floor_index)` returns a fresh `FloorData` for sectors 1 through 10.
 It hashes the seed and index together with SHA-256 and uses the first signed 64 bits to seed a
-private instance of the RNG service. Only its `dungeon` stream is used, so floors can be generated
-in any order without changing the active run.
+private instance of the RNG service. Its `dungeon` stream lays out rooms, corridors and landmarks,
+and its separate `doors` stream closes a deterministic share (`FloorGenerator.DOOR_CLOSED_CHANCE`,
+about a third) of non-special doorways without affecting room layouts or enemy placements. Doors
+touching the start room, altar room, upgrade-table room or (on floor 10) beacon room stay open.
+Floors can still be generated in any order without changing the active run.
 
 Each row has two connected rooms. One vertical corridor joins each pair of consecutive rows.
-The grid grows by one row of rooms at sectors 4, 7 and 10. Doors start open so movement can
-reach every room before door interaction is implemented.
+The grid grows by one row of rooms at sectors 4, 7 and 10.
 
 `FloorData.grid` is a `GridMapData`. The `rooms` array holds interior rectangles in row order.
 `start_cell` and `elevator_cell` are grid coordinates. The `altar_room` and `upgrade_table_room`
@@ -465,10 +467,10 @@ Main
   This is the only place a seed comes from outside the run.
 - **Run snapshot** — `RunSnapshot.capture(main)` writes a JSON-safe version 2 dictionary between
   turns. It stores the seed, depth, turn, health, currency, sanctification, upgrades, utility,
-  knight pose, table state, defeat and victory flags, and live enemies in turn order. The basket
+  knight pose, table state, defeat and victory flags, door open/closed states (`doors`), and live enemies in turn order. The basket
   and transient effects are excluded. Version 1 snapshots retain their floor-start semantics.
 - `Main.resume_from(data)` works before or after scene readiness. `RunSnapshot.restore` validates
-  on a detached seeded floor. `EnemySpawner.initial_roster` reproduces the original occupied
+  on a detached seeded floor (applying saved `doors` before validating player/enemy walkability). `EnemySpawner.initial_roster` reproduces the original occupied
   altar corners so the demonstration demon keeps its position even after enemies move or die.
   Invalid data returns `ERR_INVALID_DATA` before replacing live state.
 - `EnemySpawner.from_dict` constructs each survivor and applies its saved state, including the
@@ -502,6 +504,10 @@ Main
   makes web reloads work: on web, `user://` writes reach IndexedDB only on a later frame, and a hidden
   tab stops running frames, so a save made only on focus loss may never be flushed. Resuming keeps
   the file intact until the next autosave. Dying or winning deletes the slot, and `autosave()` refuses while dead or won.
+- **Doors** — facing an open or closed door cell with no actor occupying it makes `Main.can_interact()`
+  true and lets wait/interact toggle the door (`DOOR_OPEN` <-> `DOOR_CLOSED`) as a free `TurnAction.interact`
+  (no turn passes, enemies do not act, `FloorView.update_cell()` redraws the tile, and `autosave()` persists
+  the change when a slot is active). Altar, upgrade table and beacon interactions keep priority over doors.
 - **Audio** (`scripts/audio/sound_config.gd`, `scripts/audio/sound_service.gd`) — `SoundConfig`
   maps the 13 v1 cue ids (`melee`, `shot`, `shove`, `player_hit`, `enemy_hit`, `enemy_death`,
   `warning`, `sanctify`, `upgrade_bought`, `elevator`, `boss_defeated`, `victory`, `game_over`)
@@ -537,5 +543,5 @@ For tuning by feel. Both only read the numbers, which stay in their config class
 
 ## Not built yet
 
-Door interaction and breaking, procedural electric plate placement, quicksave,
+Enemy door breaking and door noise, procedural electric plate placement, quicksave,
 challenge-mode isolation and monetization extension points remain future work.

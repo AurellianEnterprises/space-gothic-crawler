@@ -230,7 +230,7 @@ func test_captures_boss_defeated_and_run_won_flags_without_respawning_the_boss()
 	# Version 1 only knew how to rebuild a fresh floor, even after victory.
 	var legacy := after_win.duplicate(true)
 	legacy.format_version = 1
-	for field in ["cell", "facing", "table_state", "miniboss_defeated", "enemies"]:
+	for field in ["cell", "facing", "table_state", "miniboss_defeated", "enemies", "doors"]:
 		legacy.erase(field)
 	assert_eq(target.resume_from(legacy), OK)
 	assert_false(target.is_run_won)
