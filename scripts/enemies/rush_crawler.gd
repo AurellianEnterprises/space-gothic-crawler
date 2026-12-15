@@ -141,6 +141,8 @@ func take_turn(_turn: int) -> void:
 		return
 	var from_cell := cell
 	facing = _dir_from_offset(next_cell - from_cell)
+	if DoorBreaking.try_break(_grid, next_cell):
+		return
 	cell = next_cell
 	moved.emit(self, from_cell, cell)
 
@@ -206,7 +208,7 @@ func _setup_goals(check_actors: bool) -> Dictionary[Vector2i, bool]:
 	for dir: Facing.Dir in Facing.Dir.values():
 		var step := Facing.offset(dir)
 		var adj := _player.cell + step
-		if _grid.is_walkable(adj) and (not check_actors or not _is_occupied_by_other_actor(adj)):
+		if DoorBreaking.can_enter(_grid, adj) and (not check_actors or not _is_occupied_by_other_actor(adj)):
 			goals[adj] = true
 		var gap_clear := true
 		for i in range(1, CombatConfig.RUSH_JUMP_GAP + 1):
@@ -228,34 +230,18 @@ func _find_next_step() -> Vector2i:
 		step = _bfs_next_step(_setup_goals(false), false)
 	if step == cell or step == _player.cell:
 		return cell
-	if not _grid.is_walkable(step) or _is_occupied_by_other_actor(step):
+	if _is_occupied_by_other_actor(step):
 		return cell
 	return step
 
 
 func _bfs_next_step(goals: Dictionary[Vector2i, bool], avoid_actors: bool) -> Vector2i:
-	if goals.is_empty():
-		return cell
-	var queue: Array[Vector2i] = [cell]
-	var head := 0
-	var first_step: Dictionary[Vector2i, Vector2i] = {}
-	var visited: Dictionary[Vector2i, bool] = {cell: true}
-
-	while head < queue.size():
-		var current := queue[head]
-		head += 1
-		for neighbor in _grid.get_neighbors(current):
-			if visited.has(neighbor) or neighbor == _player.cell or not _grid.is_walkable(neighbor):
-				continue
-			if avoid_actors and _is_occupied_by_other_actor(neighbor):
-				continue
-			var step := neighbor if current == cell else first_step[current]
-			if goals.has(neighbor):
-				return step
-			visited[neighbor] = true
-			first_step[neighbor] = step
-			queue.append(neighbor)
-	return cell
+	var blocked := func(tile: Vector2i) -> bool:
+		if tile == _player.cell:
+			return true
+		return avoid_actors and _is_occupied_by_other_actor(tile)
+	var route := DoorBreaking.path(_grid, cell, goals, blocked)
+	return cell if route.is_empty() else route[0]
 
 
 static func _dir_from_offset(delta: Vector2i) -> Facing.Dir:

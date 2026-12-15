@@ -98,6 +98,8 @@ func take_turn(_turn: int) -> void:
 		return
 	var from_cell := cell
 	facing = _dir_from_offset(next_cell - from_cell)
+	if DoorBreaking.try_break(_grid, next_cell):
+		return
 	cell = next_cell
 	moved.emit(self, from_cell, cell)
 
@@ -161,33 +163,14 @@ func _find_next_step() -> Vector2i:
 	return direct[0]
 
 
-## Walkable steps in order, excluding the starting cell and the knight.
+## Excludes the starting cell and the knight.
 func _bfs_path(avoid_demons: bool) -> Array[Vector2i]:
-	var goal := _player.cell
-	if cell == goal:
-		return []
-	var queue: Array[Vector2i] = [cell]
-	var head := 0
-	var parent: Dictionary[Vector2i, Vector2i] = {cell: cell}
-
-	while head < queue.size():
-		var current := queue[head]
-		head += 1
-		for neighbor in _grid.get_neighbors(current):
-			if neighbor == goal:
-				var path: Array[Vector2i] = []
-				while current != cell:
-					path.append(current)
-					current = parent[current]
-				path.reverse()
-				return path
-			if parent.has(neighbor) or not _grid.is_walkable(neighbor):
-				continue
-			if avoid_demons and _is_occupied_by_other_demon(neighbor):
-				continue
-			parent[neighbor] = current
-			queue.append(neighbor)
-	return []
+	var blocked := func(tile: Vector2i) -> bool:
+		return tile != _player.cell and avoid_demons and _is_occupied_by_other_demon(tile)
+	var route := DoorBreaking.path(_grid, cell, {_player.cell: true}, blocked)
+	if not route.is_empty():
+		route.pop_back()
+	return route
 
 
 func _is_occupied_by_other_demon(target_cell: Vector2i) -> bool:

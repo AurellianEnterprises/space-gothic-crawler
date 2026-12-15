@@ -128,6 +128,8 @@ func take_turn(turn: int) -> void:
 		return
 	var from_cell := cell
 	facing = _dir_from_offset(next_cell - from_cell)
+	if DoorBreaking.try_break(_grid, next_cell):
+		return
 	cell = next_cell
 	moved.emit(self, from_cell, cell)
 
@@ -145,34 +147,18 @@ func _find_next_step() -> Vector2i:
 		step = _bfs_next_step(false)
 	if step == cell or step == _player.cell:
 		return cell
-	if not _grid.is_walkable(step) or _is_occupied_by_other_actor(step):
+	if _is_occupied_by_other_actor(step):
 		return cell
 	return step
 
 
 func _bfs_next_step(avoid_actors: bool) -> Vector2i:
-	var goal := _player.cell
-	if cell == goal:
-		return cell
-	var queue: Array[Vector2i] = [cell]
-	var head := 0
-	var first_step: Dictionary[Vector2i, Vector2i] = {}
-	var visited: Dictionary[Vector2i, bool] = {cell: true}
-
-	while head < queue.size():
-		var current := queue[head]
-		head += 1
-		for neighbor in _grid.get_neighbors(current):
-			if neighbor == goal:
-				return first_step[current] if current != cell else cell
-			if visited.has(neighbor) or not _grid.is_walkable(neighbor):
-				continue
-			if avoid_actors and _is_occupied_by_other_actor(neighbor):
-				continue
-			visited[neighbor] = true
-			first_step[neighbor] = neighbor if current == cell else first_step[current]
-			queue.append(neighbor)
-	return cell
+	var blocked := func(tile: Vector2i) -> bool:
+		if tile == _player.cell:
+			return false
+		return avoid_actors and _is_occupied_by_other_actor(tile)
+	var route := DoorBreaking.path(_grid, cell, {_player.cell: true}, blocked)
+	return cell if route.is_empty() else route[0]
 
 
 func _is_occupied_by_other_actor(target_cell: Vector2i) -> bool:

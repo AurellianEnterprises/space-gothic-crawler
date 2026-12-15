@@ -437,6 +437,8 @@ static func _capture_doors(grid: GridMapData) -> Array:
 			var type := grid.get_cell(cell)
 			if type == GridMapData.Cell.DOOR_OPEN or type == GridMapData.Cell.DOOR_CLOSED:
 				doors.append({"cell": [x, y], "open": type == GridMapData.Cell.DOOR_OPEN})
+			elif type == GridMapData.Cell.DOOR_BROKEN:
+				doors.append({"cell": [x, y], "open": true, "broken": true})
 	return doors
 
 
@@ -458,7 +460,7 @@ static func _apply_doors(raw_doors: Variant, grid: GridMapData) -> bool:
 			var type := grid.get_cell(cell)
 			if type == GridMapData.Cell.DOOR_OPEN or type == GridMapData.Cell.DOOR_CLOSED:
 				expected[cell] = true
-	var updates: Dictionary[Vector2i, bool] = {}
+	var updates: Dictionary[Vector2i, GridMapData.Cell] = {}
 	for entry: Variant in raw_doors:
 		if not entry is Dictionary:
 			return false
@@ -467,14 +469,16 @@ static func _apply_doors(raw_doors: Variant, grid: GridMapData) -> bool:
 		var door_cell := Vector2i(entry.cell[0], entry.cell[1])
 		if not expected.has(door_cell) or updates.has(door_cell):
 			return false
-		updates[door_cell] = entry.open
+		var broken: Variant = entry.get("broken", false)
+		if typeof(broken) != TYPE_BOOL or (broken and not entry.open):
+			return false
+		updates[door_cell] = GridMapData.Cell.DOOR_OPEN if entry.open else GridMapData.Cell.DOOR_CLOSED
+		if broken:
+			updates[door_cell] = GridMapData.Cell.DOOR_BROKEN
 	if updates.size() != expected.size():
 		return false
 	for door_cell: Vector2i in updates:
-		grid.set_cell(
-			door_cell,
-			GridMapData.Cell.DOOR_OPEN if updates[door_cell] else GridMapData.Cell.DOOR_CLOSED
-		)
+		grid.set_cell(door_cell, updates[door_cell])
 	return true
 
 

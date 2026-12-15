@@ -65,7 +65,7 @@ form the deterministic, event-driven turn loop core.
 
 Pure logic in `scripts/core/`, all plain `RefCounted` classes.
 
-- `GridMapData` holds one floor's cells: `WALL`, `FLOOR`, `DOOR_CLOSED`, `DOOR_OPEN`. Floor and open
+- `GridMapData` holds one floor's cells: `WALL`, `FLOOR`, `DOOR_CLOSED`, `DOOR_OPEN`, `DOOR_BROKEN`. Floor, open and broken
   doors are walkable. Anything outside the grid counts as `WALL`. Neighbors are always returned in
   N, E, S, W order so that code iterating over them stays deterministic.
 - `Facing` defines the four cardinal directions and the cells around a facing (front, front-left,
@@ -136,7 +136,7 @@ The grid grows by one row of rooms at sectors 4, 7 and 10.
 `start_cell` and `elevator_cell` are grid coordinates. The `altar_room` and `upgrade_table_room`
 rectangles identify two distinct intermediate rooms. For a debug view, call
 `print(FloorGenerator.generate(42, 1).to_ascii())`. S, E, A and U mark those four locations,
-respectively. A slash marks an open door and a plus marks a closed door.
+respectively. A slash marks an open door and a plus marks a closed door. A percent sign marks a broken frame.
 
 ## Combat
 
@@ -187,7 +187,7 @@ Pure logic in `scripts/combat/`, all plain `RefCounted` classes.
 - `NoiseBus` (`scripts/core/noise_bus.gd`) routes noise events (`emit_noise(cell, loudness)`) to
   registered listeners within Manhattan distance `<= loudness` (ignoring walls in v1), emitting
   `noise(cell, loudness)` and returning the reached listeners. `Main` connects
-  `PlayerAttacks.noise_emitted` to `NoiseBus` so future noise sources (doors, hazards) share it.
+  `PlayerAttacks.noise_emitted` to `NoiseBus` so doors and future sources (hazards) share it.
 
 ## Enemies
 
@@ -479,7 +479,7 @@ Main
   This is the only place a seed comes from outside the run.
 - **Run snapshot** — `RunSnapshot.capture(main)` writes a JSON-safe version 2 dictionary between
   turns. It stores the seed, depth, turn, health, currency, sanctification, upgrades, utility,
-  knight pose, table state, defeat and victory flags, door open/closed states (`doors`), and live enemies in turn order. The basket
+  knight pose, table state, defeat and victory flags, open, closed and broken door states (`doors`), and live enemies in turn order. The basket
   and transient effects are excluded. Version 1 snapshots retain their floor-start semantics.
 - `Main.resume_from(data)` works before or after scene readiness. `RunSnapshot.restore` validates
   on a detached seeded floor (applying saved `doors` — or opening all doors when a legacy v2
@@ -521,6 +521,13 @@ Main
   true and lets wait/interact toggle the door (`DOOR_OPEN` <-> `DOOR_CLOSED`) as a free `TurnAction.interact`
   (no turn passes, enemies do not act, `FloorView.update_cell()` redraws the tile, and `autosave()` persists
   the change when a slot is active). Altar, upgrade table and beacon interactions keep priority over doors.
+  Awake enemies use `DoorBreaking.path` for pursuit. Its breadth-first search delays closed doors
+  by one turn. A chaser spends that turn breaking the door in place, then can pass on a later
+  move. Room-bound enemies still stay in their room. `GridMapData.door_broken` tells Main to
+  redraw the frame and broadcast `DOOR_BREAK_NOISE` at the door through NoiseBus. Toggling
+  emits a quarter of that radius rounded up. Both produce bubbles and can wake swarms.
+  Broken frames stay walkable and cannot be toggled. Snapshot v2 stores them as open with
+  an optional `broken: true` flag. Older rows without the flag remain intact doors.
 - **Audio** (`scripts/audio/sound_config.gd`, `scripts/audio/sound_service.gd`) — `SoundConfig`
   maps the 13 v1 cue ids (`melee`, `shot`, `shove`, `player_hit`, `enemy_hit`, `enemy_death`,
   `warning`, `sanctify`, `upgrade_bought`, `elevator`, `boss_defeated`, `victory`, `game_over`)
@@ -556,5 +563,5 @@ For tuning by feel. Both only read the numbers, which stay in their config class
 
 ## Not built yet
 
-Enemy door breaking and door noise, quicksave,
+Quicksave,
 challenge-mode isolation and monetization extension points remain future work.

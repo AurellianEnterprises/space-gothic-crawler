@@ -194,13 +194,13 @@ func test_bfs_routes_around_walls_and_respects_nesw_tie_break() -> void:
 	assert_eq(runner.cell, Vector2i(6, 3))
 
 
-func test_demon_never_enters_wall_closed_door_player_or_other_demon() -> void:
-	# Sealed room around player with walls and a closed door.
+func test_demon_never_enters_wall_player_or_other_demon() -> void:
+	# Seal the room with walls. Awake enemies can now break doors.
 	for x in range(3, 6):
 		grid.set_cell(Vector2i(x, 3), GridMapData.Cell.WALL)
 		grid.set_cell(Vector2i(x, 5), GridMapData.Cell.WALL)
 	grid.set_cell(Vector2i(3, 4), GridMapData.Cell.WALL)
-	grid.set_cell(Vector2i(5, 4), GridMapData.Cell.DOOR_CLOSED)
+	grid.set_cell(Vector2i(5, 4), GridMapData.Cell.WALL)
 
 	var blocked := _make_demon(Vector2i(7, 4), true)
 	turns.submit_action(TurnAction.wait())

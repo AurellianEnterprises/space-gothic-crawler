@@ -29,6 +29,7 @@ func to_ascii() -> String:
 				match grid.get_cell(cell):
 					GridMapData.Cell.WALL: line += "#"
 					GridMapData.Cell.FLOOR: line += "."
+					GridMapData.Cell.DOOR_BROKEN: line += "%"
 					GridMapData.Cell.DOOR_OPEN: line += "/"
 					GridMapData.Cell.DOOR_CLOSED: line += "+"
 		lines.append(line)

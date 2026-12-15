@@ -73,6 +73,59 @@ func _find_any_door_of_type(grid: GridMapData, desired_type: GridMapData.Cell) -
 	return Vector2i(-1, -1)
 
 
+func _seeded_break(seed_value: int) -> Dictionary:
+	var main := _spawn_main(seed_value)
+	var spot := _find_door_with_sides(main, GridMapData.Cell.DOOR_CLOSED)
+	main.player.cell = spot.behind
+	var demon := BasicDemon.new(spot.beyond, main.floor_data.grid, main.player)
+	demon.awake = true
+	demon.take_turn(1)
+	demon.take_turn(2)
+	return {"doors": RunSnapshot.capture(main).doors, "actor": demon.to_dict()}
+
+
+func test_same_seed_and_inputs_reproduce_break_and_step() -> void:
+	assert_eq(_seeded_break(42), _seeded_break(42))
+
+
+func test_toggle_and_break_noise_and_broken_save() -> void:
+	var main := _spawn_main(42)
+	var spot := _find_door_with_sides(main, GridMapData.Cell.DOOR_CLOSED)
+	var door: Vector2i = spot.door
+	var grid: GridMapData = main.floor_data.grid
+	main.player.cell = spot.behind
+	main.player.facing = spot.facing
+	var listener := SwarmUnit.new(spot.beyond, grid, main.player)
+	main.noise_bus.register_listener(listener)
+	for i in 2:
+		listener.awake = false
+		assert_true(main._try_toggle_door())
+		assert_true(listener.awake)
+		var bubble: NoiseBubble = main._noise_effects.get_child(-1)
+		assert_eq(bubble.source_cell, door)
+		assert_eq(bubble.loudness, ceili(CombatConfig.DOOR_BREAK_NOISE * 0.25))
+	listener.awake = false
+	var demon := BasicDemon.new(spot.beyond, grid, main.player)
+	demon.awake = true
+	demon.take_turn(1)
+	assert_true(listener.awake)
+	var loud: NoiseBubble = main._noise_effects.get_child(-1)
+	assert_eq(loud.source_cell, door)
+	assert_eq(loud.loudness, CombatConfig.DOOR_BREAK_NOISE)
+	assert_false(main._try_toggle_door())
+	assert_eq(main._floor_view.get_cell_atlas_coords(door), Vector2i(GridMapData.Cell.DOOR_BROKEN, 0))
+	var snap := RunSnapshot.capture(main)
+	var restored := _spawn_main(7)
+	assert_eq(restored.resume_from(JSON.parse_string(JSON.stringify(snap))), OK)
+	assert_eq(restored.floor_data.grid.get_cell(door), GridMapData.Cell.DOOR_BROKEN)
+	assert_eq(RunSnapshot.capture(restored), snap)
+	assert_false(restored._try_toggle_door())
+	for row in snap.doors:
+		if row.has("broken"):
+			row.open = false
+			assert_eq(RunSnapshot.validate(snap), ERR_INVALID_DATA)
+
+
 func test_facing_door_lights_button_and_toggles_without_spending_turn() -> void:
 	var main := _spawn_main(42, 1)
 	var spot := _find_door_with_sides(main, GridMapData.Cell.DOOR_OPEN)
@@ -231,14 +284,25 @@ func test_closed_door_blocks_movement_sight_and_shots_until_opened() -> void:
 	assert_eq(demon.hp, hp_before - CombatConfig.RANGED_DAMAGE, "shot passes through open door")
 	assert_true(demon.awake, "demon sees knight once door is open")
 
-	# 5. Closing the door stops an awake demon from stepping through (enemies don't open/break yet).
+	# 5. The awake demon breaks the door without entering it.
 	demon.cell = beyond
 	main.floor_data.grid.set_cell(door, GridMapData.Cell.DOOR_CLOSED)
 	assert_true(main.turns.submit_action(TurnAction.wait()))
-	assert_eq(main.floor_data.grid.get_cell(door), GridMapData.Cell.DOOR_CLOSED)
-	assert_ne(demon.cell, door, "awake enemy does not walk through closed door")
+	assert_eq(main.floor_data.grid.get_cell(door), GridMapData.Cell.DOOR_BROKEN)
+	assert_eq(demon.cell, beyond)
+	assert_false(main._try_toggle_door())
+	_key(_move_key_for(facing))
+	assert_eq(main.player.cell, door, "knight walks through a broken frame")
 
-	# 6. Opening the door lets the knight step into the doorway.
+
+func test_knight_walks_into_open_doorway() -> void:
+	var main := _spawn_main(42)
+	var spot := _find_door_with_sides(main, GridMapData.Cell.DOOR_CLOSED)
+	var door: Vector2i = spot.door
+	var facing: Facing.Dir = spot.facing
+	main.player.cell = spot.behind
+	main.player.facing = facing
+	main._refresh()
 	_key(KEY_SPACE)
 	assert_eq(main.floor_data.grid.get_cell(door), GridMapData.Cell.DOOR_OPEN)
 	_key(_move_key_for(facing))

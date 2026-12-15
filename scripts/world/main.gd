@@ -321,6 +321,7 @@ func _enter_floor(state: Dictionary = {}) -> void:
 		player.cell = state.cell
 		player.facing = state.facing
 	var sector := SectorConfig.for_floor(floor_index)
+	floor_data.grid.door_broken.connect(_on_door_broken)
 	_floor_view.show_grid(floor_data.grid, sector)
 	_sector_icon.texture = load(sector["icon"])
 	_elevator.position = WorldConfig.cell_center(floor_data.elevator_cell)
@@ -556,6 +557,11 @@ func _is_door_occupied(cell: Vector2i) -> bool:
 	return false
 
 
+func _on_door_broken(target: Vector2i) -> void:
+	_floor_view.update_cell(target, GridMapData.Cell.DOOR_BROKEN)
+	noise_bus.emit_noise(target, CombatConfig.DOOR_BREAK_NOISE)
+
+
 func _try_toggle_door() -> bool:
 	if not turns.is_waiting_for_player() or not _can_toggle_door():
 		return false
@@ -567,6 +573,7 @@ func _try_toggle_door() -> bool:
 	)
 	floor_data.grid.set_cell(target, next_type)
 	_floor_view.update_cell(target, next_type)
+	noise_bus.emit_noise(target, CombatConfig.DOOR_TOGGLE_NOISE)
 	var ok := turns.submit_action(
 		TurnAction.interact({"door": target, "open": next_type == GridMapData.Cell.DOOR_OPEN})
 	)

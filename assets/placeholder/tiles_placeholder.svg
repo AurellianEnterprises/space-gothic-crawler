@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="96" height="24" viewBox="0 0 96 24" shape-rendering="crispEdges">
-<!-- One 24x24 tile per GridMapData.Cell, in enum order: wall, floor, closed door, open door. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="24" viewBox="0 0 120 24" shape-rendering="crispEdges">
+<!-- One 24x24 tile per GridMapData.Cell, in enum order: wall, floor, closed door, open door, broken door. -->
 <rect x="0" y="0" width="24" height="24" fill="#14151c"/>
 <rect x="1" y="1" width="10" height="10" fill="#1d1f29"/>
 <rect x="13" y="1" width="10" height="10" fill="#1d1f29"/>
@@ -38,4 +38,9 @@
 <rect x="91" y="3" width="2" height="2" fill="#b9a06a"/>
 <rect x="75" y="19" width="2" height="2" fill="#b9a06a"/>
 <rect x="91" y="19" width="2" height="2" fill="#b9a06a"/>
+<!-- Splintered frame with a clear passage. -->
+<rect x="96" width="24" height="24" fill="#464a5a"/>
+<path fill="#14151c" d="M96 0h10l-5 4 2 3-7 3z M120 24h-11l6-5-2-4 7-2z"/>
+<path fill="#b98951" d="M97 1h6l-4 3 2 2-4 2z M119 22h-6l4-3-2-3 4-1z"/>
+<path fill="#d9cfc1" d="M109 3h3v2h-3z M102 18h3v3h-3z"/>
 </svg>
