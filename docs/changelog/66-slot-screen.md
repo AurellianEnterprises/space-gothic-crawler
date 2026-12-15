@@ -12,6 +12,8 @@
   each descent. Dying or winning deletes the slot. The game-over and victory restart buttons go back
   to the slot screen. Main loaded on its own (as in scene tests, `active_slot == 0`) never saves, and
   its restart buttons still call `restart()`.
+- The pause menu's restart (#83) stays in the game and calls `restart()`, which now autosaves, so
+  with an active slot the new run's floor-1 start replaces the slot's old save.
 - `tests/world/test_main_scene.gd` `test_is_the_main_scene` now expects `start.tscn` as the main
   scene (and checks that the slot screen still loads `main.tscn`), since this issue changes it.
 
@@ -27,7 +29,8 @@
 ## Web persistence
 - **Not verified.** I could not run the web build in a browser during this headless run, so whether
   `user://` survives a page reload (IndexedDB) is still unconfirmed. Godot documents `user://` as
-  IndexedDB-backed on web, but someone needs to check it in a browser.
+  IndexedDB-backed on web, but someone needs to check it in a browser. Agents run headless with no
+  browser, so this check is handed to the owner (`needs-human`): verify or waive it before merge.
 
 ## Risks and follow-ups
 - Floor-start saves happen once per descent and at run start; resuming a save deliberately does not

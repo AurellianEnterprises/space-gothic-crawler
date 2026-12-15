@@ -136,12 +136,14 @@ func _on_restart_requested() -> void:
 		restart()
 
 
-## Begins a new run on floor 1 with full health and a new seed.
+## Begins a new run on floor 1 with full health and a new seed. With an active slot (the
+## pause menu's restart), the new run's floor-1 start replaces the slot's old save.
 func restart() -> void:
 	_pending_resume = {}
 	run_seed = _new_seed()
 	floor_index = 1
 	_start_run()
+	autosave()
 
 
 ## Restores a run snapshot at the saved turn. Safe to call before or after _ready.

@@ -464,7 +464,8 @@ Main
   scene tests, never touches disk; its restart buttons still call `restart()`). `Main.autosave()`
   writes a mid-floor `RunSnapshot` on `NOTIFICATION_APPLICATION_PAUSED`,
   `NOTIFICATION_APPLICATION_FOCUS_OUT`, `NOTIFICATION_WM_WINDOW_FOCUS_OUT`, at the start of a new run
-  and after each descent. Resuming does not re-save, so a loaded save stays consumed until the next
+  (including the pause menu's in-game `restart()`, which replaces the slot's old save) and after
+  each descent. Resuming does not re-save, so a loaded save stays consumed until the next
   trigger. Dying or winning deletes the slot, and `autosave()` refuses while dead or won.
 - `run_seed` and `floor_index` are exported on Main and set up the first run of each launch.
 

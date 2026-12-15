@@ -133,6 +133,21 @@ func test_death_clears_slot_and_restart_returns_to_cards() -> void:
 	assert_eq(_icon_path(screen, 1), SlotScreen.EMPTY_ICON)
 
 
+func test_pause_menu_restart_saves_new_run_over_old_slot() -> void:
+	var screen := _screen()
+	screen.open_slot(2)
+	var main: Node = screen.main
+	main._unregister_enemies()
+	main._descending = true
+	main._on_turn_ended(main.turns.get_turn())
+	assert_eq(screen.slots.summary(2)["floor_index"], 2)
+	main.get_node("Hud/PauseMenu").restart_requested.emit()
+	assert_eq(main.floor_index, 1)
+	assert_eq(screen.main, main, "pause restart stays in the game")
+	assert_eq(screen.slots.read(2)["snapshot"], RunSnapshot.capture(main),
+			"the new run's floor-1 start replaces the old save")
+
+
 func test_winning_clears_slot() -> void:
 	var slots := SaveSlots.new(_temp_dir)
 	var main: Node2D = load("res://scenes/main.tscn").instantiate()
