@@ -29,6 +29,8 @@ var demonstration: DemonstrationDemon
 var telegraph_board := TelegraphBoard.new()
 var hazard_field := HazardField.new()
 var noise_bus := NoiseBus.new()
+## Phone vibration for hits. Turn off with haptics.enabled = false.
+var haptics := Haptics.new()
 var enemies: Array[DamageableEntity] = []
 ## True once this floor's Warden is dead, or if the floor has none.
 var is_miniboss_defeated := false
@@ -51,6 +53,8 @@ var _enemy_views: Dictionary[DamageableEntity, Sprite2D] = {}
 @onready var _sector_icon: TextureRect = $Hud/FloorCounter/Number/SectorIcon
 @onready var _enemies_node: Node2D = $World/Enemies
 @onready var _knight: KnightView = $World/Knight
+## Hit and big-kill camera shake. Turn off with _camera.reduce_motion = true.
+@onready var _camera: ScreenShake = $World/Knight/Camera
 @onready var _attack_effects: AttackEffects = $World/AttackEffects
 @onready var _noise_effects: Node2D = $World/NoiseEffects
 @onready var _player_input: PlayerInput = $PlayerInput
@@ -144,8 +148,28 @@ func apply_run_snapshot(state: Dictionary) -> void:
 
 ## The one entry point for enemies hurting the knight. from_cell is the attacker's cell.
 func apply_hit_to_player(amount_half_hearts: int, from_cell: Vector2i) -> void:
-	if health.take_hit(amount_half_hearts, from_cell, player) > 0:
+	var lost := health.take_hit(amount_half_hearts, from_cell, player)
+	if lost > 0:
 		_knight.flash_hit()
+		_hit_feedback(lost)
+
+
+## Shake and vibration for a hit that removed `lost` half-hearts. A killing hit still
+## vibrates but doesn't shake on top of the game-over screen.
+func _hit_feedback(lost: int) -> void:
+	var heavy := lost >= FeedbackConfig.HEAVY_HIT_HALF_HEARTS
+	haptics.pulse(FeedbackConfig.HEAVY_HIT_PULSE_MS if heavy else FeedbackConfig.HIT_PULSE_MS)
+	if not health.is_alive():
+		return
+	if heavy:
+		_camera.shake(FeedbackConfig.HEAVY_HIT_SHAKE_STRENGTH, FeedbackConfig.HEAVY_HIT_SHAKE_SECONDS)
+	else:
+		_camera.shake(FeedbackConfig.HIT_SHAKE_STRENGTH, FeedbackConfig.HIT_SHAKE_SECONDS)
+
+
+func _big_kill_shake() -> void:
+	if health != null and health.is_alive():
+		_camera.shake(FeedbackConfig.BIG_KILL_SHAKE_STRENGTH, FeedbackConfig.BIG_KILL_SHAKE_SECONDS)
 
 
 func _start_run() -> void:
@@ -184,6 +208,7 @@ func _connect_run_systems() -> void:
 	_upgrade_screen.hide()
 	_game_over.hide()
 	_ending.hide()
+	_camera.stop()
 
 	turns.player_acted.connect(_on_player_acted)
 	turns.turn_ended.connect(_on_turn_ended)
@@ -501,6 +526,8 @@ func _on_player_died() -> void:
 	# that haven't acted yet this turn.
 	_unregister_enemies()
 	_player_input.set_process_unhandled_input(false)
+	# A shake from an earlier hit this turn must not keep moving the camera behind game over.
+	_camera.stop()
 	_game_over.show()
 
 
@@ -558,6 +585,7 @@ func _on_miniboss_died() -> void:
 		upgrade_table.unlock()
 		_upgrade_table_view.show_table(_upgrade_table_cell(), upgrade_table.state)
 	_action_buttons.set_interact_available(can_interact())
+	_big_kill_shake()
 	miniboss_defeated.emit()
 
 
@@ -565,6 +593,7 @@ func _on_boss_died() -> void:
 	is_boss_defeated = true
 	_show_exit()
 	_action_buttons.set_interact_available(can_interact())
+	_big_kill_shake()
 	boss_defeated.emit()
 
 

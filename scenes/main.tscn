@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" path="res://scripts/ui/pause_menu.gd" id="19_pause"]
 
+[ext_resource type="Script" path="res://scripts/world/screen_shake.gd" id="21_shake"]
 [ext_resource type="Script" path="res://scripts/world/main.gd" id="1_main"]
 [ext_resource type="Script" path="res://scripts/world/floor_view.gd" id="2_floor"]
 [ext_resource type="Script" path="res://scripts/world/knight_view.gd" id="3_knight"]
@@ -55,6 +56,7 @@ script = ExtResource("11_warning")
 script = ExtResource("3_knight")
 
 [node name="Camera" type="Camera2D" parent="World/Knight"]
+script = ExtResource("21_shake")
 
 [node name="AttackEffects" type="Node2D" parent="World"]
 script = ExtResource("10_effects")
