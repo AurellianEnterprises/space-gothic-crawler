@@ -1,6 +1,6 @@
 # Architecture
 
-How the code is put together today. The approved design is in `docs/design/GAME_DESIGN.md`.
+See the [project state](PROJECT_STATE.md), [roadmap](ROADMAP.md) and [approved design](design/GAME_DESIGN.md).
 
 ## Engine
 
@@ -12,6 +12,7 @@ Godot 4.8, GDScript, Mobile renderer. Portrait 1080x1920 base size, stretch mode
 `.github/workflows/web-build.yml` exports the `Web` preset from `export_presets.cfg` on every push to
 `main` and publishes it to https://aurellianenterprises.github.io/space-gothic-crawler/.
 
+- Failed Pages deployments retry the uploaded artifact after 5, 20 and 60 seconds.
 - The web build uses the Compatibility renderer and no threads. GitHub Pages can't send the
   COOP/COEP headers that threaded builds need.
 - On the web the stretch aspect is `keep_width`: wide windows get black bars beside the portrait view.
@@ -22,7 +23,7 @@ Godot 4.8, GDScript, Mobile renderer. Portrait 1080x1920 base size, stretch mode
 
 | Folder | Contents |
 |---|---|
-| `scenes/` | Scenes; `main.tscn` is the main scene |
+| `scenes/` | `start.tscn` opens the slot screen and loads `main.tscn` for a run |
 | `scripts/` | GDScript code: audio in `audio/`, game logic and shared services in `core/`, combat in `combat/`, enemies in `enemies/`, generation in `gen/`, input in `input/`, UI in `ui/`, command-line developer tools in `tools/`, the main scene and drawing the dungeon in `world/` |
 | `tests/` | GUT tests, mirroring the layout of `scripts/` |
 | `addons/gut/` | GUT 9.7.1 test framework, an unmodified copy of the release |
@@ -232,7 +233,7 @@ Pure logic in `scripts/enemies/`, all plain `RefCounted` classes.
   warn the three cells of `PlayerAttacks.melee_cells_for` if the knight is in them, turn to face a
   cardinally adjacent knight, or step along a shortest path. It steps at most once every
   `CombatConfig.MINIBOSS_MOVE_EVERY_N_TURNS` turns. It is `shove_immune`.
-- `MinibossSpawner` runs last and picks a free cell of that room on a private `miniboss` stream. It
+- `MinibossSpawner` picks a free cell of that room on a private `miniboss` stream. It
   returns `NO_CELL` before `MINIBOSS_FIRST_FLOOR` or if the room is full.
 - `FinalBoss` guards the beacon room (`BossSpawner.beacon_room`, the room holding
   `FloorData.elevator_cell`) on `CombatConfig.BOSS_FLOOR` only. It wakes on sight, never leaves the
@@ -283,7 +284,7 @@ Free actions never run enemies.
 
 Death cancels that enemy's warning. Main clears the board on floor entry,
 including restart. `World/TelegraphView` redraws the union of danger cells when
-the board changes. `RangedUnit`, `Miniboss` and `FinalBoss` use this system.
+the board changes. `RangedUnit`, `Miniboss`, `FinalBoss` and `Carrier` use this system.
 
 ## Hazards
 
@@ -318,7 +319,9 @@ Main
 |  |- Altar
 |  |- UpgradeTable (UpgradeTableView)
 |  |- DemonstrationDemon (DemonstrationDemonView)
-|  |- Enemies (DemonView, SwarmView, RangedView, MinibossView and BossView children for live enemies)
+|  |- HazardView
+|  |- TelegraphView
+|  |- Enemies (DemonView, SwarmView, RangedView, MinibossView, BossView and RushView)
 |  |- Knight
 |  |  `- Camera (ScreenShake)
 |  |- AttackEffects
@@ -359,7 +362,7 @@ Main
   all off. The node and hand use `MOUSE_FILTER_IGNORE`, and the hand sits above the screen center,
   clear of the bottom buttons. Its loops are Tweens (visual only), not gameplay polling.
 - Views only draw. `FloorView` fills a `TileMapLayer` from a `GridMapData`, `KnightView` shows the
-  player's cell and facing, and the five enemy views show each live enemy's cell and facing
+  player's cell and facing, and the enemy views show each live enemy's cell and facing
   (dead enemies are removed on `died`). Main redraws on `TurnManager.player_acted` and
   `TurnManager.turn_ended`, so nothing runs per frame.
 - **Sectors** (`scripts/world/sector_config.gd`, `SectorConfig`) — pure data: one entry per floor
@@ -527,9 +530,9 @@ For tuning by feel. Both only read the numbers, which stay in their config class
 - `scripts/tools/balance_sim.gd` is a headless command that plays many seeds with a simple bot and
   reports each floor's enemies, turns, hearts lost, deaths and earned currency. Its header has the usage.
   `SimulatedFloor` plays one floor with the real spawners, enemies and `TurnManager` but no scene.
-  It repeats the spawn order of `Main._spawn_enemies`; a test compares the two on one floor.
+  Both Main and the simulator use `EnemySpawner.initial_roster` to build the enemy list.
 
 ## Not built yet
 
-Door interaction, quicksave, challenge-mode isolation, skill tree, enemy hearing/additional archetypes, UI state and monetization
-extension points.
+Door interaction and breaking, procedural electric plate placement, quicksave,
+challenge-mode isolation and monetization extension points remain future work.

@@ -1,39 +1,36 @@
 # Roadmap
 
-The [project state](PROJECT_STATE.md) covers shipped systems. Gameplay follows the [development priorities](design/GAME_DESIGN.md#development-priority).
-
-This snapshot covers the documentation refresh in #51 and reflects main at 2e5c55f.
+Snapshot of `main` at `493ebfa` and the open queue on 15 December 2026.
+See [project state](PROJECT_STATE.md) for playable features, [architecture](ARCHITECTURE.md)
+for implementation details and the [design priorities](design/GAME_DESIGN.md#development-priority) for direction.
 
 ## Now
 
-- #56 Upgrade table in the world: beat the miniboss to unlock it, then buy upgrades on a confirm screen.
+Gemini is working on door interaction. Codex is refreshing the project documentation.
 
 ## Next
 
-- #57 Skill tree data: three branches with prerequisites, replacing the flat upgrade list.
-- #58 Skill tree effects: wide sweep, piercing shot and dash (the utility swap).
-- #59 Skill tree screen: show the whole tree, with reachable picks highlighted.
-- #60 Balance harness: one tunables readout and a simulated-run report, for tuning by feel.
-- #61 Final boss fight: the radiant boss guards the beacon on floor 10.
-- #62 Floor 10 beacon and the victory screen.
-- #63 Run snapshot, part 1: capture and restore the run at the start of a floor.
-- #64 Run snapshot, part 2: save enemies and the knight's position mid-floor.
-- #65 Save slots: three local slots with safe, versioned files.
-- #66 Slot screen and autosave: pick a slot, continue a suspended run.
+The open `agent-ready` queue includes claimed work. Only the two door-dependent tasks need to wait.
+
+- #92 Make wait/interact open and close doors for free. Gemini has claimed this work.
+- #93 Place cycling electric floors during generation once door interaction merges.
+- #95 Let awake enemies break closed doors and alert others with noise once door interaction merges.
+- #97 Refresh project state, roadmap and architecture. Codex has claimed this work.
+- #115 Show a checkmark and an X in a separate popup to confirm a restart from pause.
+- #116 Keep saves when loading and let players delete a run from its slot card.
 
 ## Later
 
-- Upcoming roadmap phases (tracked above in Now/Next): upgrades and the upgrade table (the Warden miniboss guard shipped in #54), the small skill tree, then a full ten-floor run with a final boss, one ending and saves.
-- Environmental hazards, door interaction and noise/hearing for enemies.
-- Additional enemy archetypes and combat polish.
-- Streak difficulty, persistent discovery, challenge runs and share cards.
-- Art and audio refinement.
-- Future monetization hooks.
+- Add streak difficulty, persistent discovery, challenge runs and share cards.
+- Add counterpart and elite enemies and more hazard types.
+- Refine the art and audio.
+- Have the owner tune enemy movement styles, health, damage and prices using playtests and balance reports.
 
 ## Deferred
 
-- None currently.
+- Other endings and the boss's offer.
+- Skill respec.
 
 ## Release Blockers
 
-- App Store preparation.
+- Complete App Store preparation.
