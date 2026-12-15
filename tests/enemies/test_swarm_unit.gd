@@ -167,12 +167,12 @@ func test_awake_unit_moves_then_attacks_never_both_and_reports_four_sides() -> v
 
 
 func test_never_enters_blocked_cells_and_blocks_knight_until_dead() -> void:
-	# Sealed room around player with walls and a closed door.
+	# Seal the room with walls. Awake enemies can now break doors.
 	for x in range(3, 6):
 		grid.set_cell(Vector2i(x, 3), GridMapData.Cell.WALL)
 		grid.set_cell(Vector2i(x, 5), GridMapData.Cell.WALL)
 	grid.set_cell(Vector2i(3, 4), GridMapData.Cell.WALL)
-	grid.set_cell(Vector2i(5, 4), GridMapData.Cell.DOOR_CLOSED)
+	grid.set_cell(Vector2i(5, 4), GridMapData.Cell.WALL)
 
 	var blocked := _make_unit(Vector2i(7, 4), true)
 	turns.submit_action(TurnAction.wait())

@@ -4,11 +4,14 @@ extends RefCounted
 ##
 ## Everything outside the grid counts as WALL, so callers need no bounds checks.
 
+signal door_broken(cell: Vector2i)
+
 enum Cell {
 	WALL,
 	FLOOR,
 	DOOR_CLOSED,
 	DOOR_OPEN,
+	DOOR_BROKEN,
 }
 
 ## Grid dimensions in cells (read-only; set on construction).
@@ -47,14 +50,14 @@ func set_cell(cell: Vector2i, type: Cell) -> bool:
 	return true
 
 
-## Floor and open doors can be walked on; walls and closed doors can't.
+## Floor, open doors and broken doors can be walked on; walls and closed doors can't.
 func is_walkable(cell: Vector2i) -> bool:
 	return cell != movement_blocker and is_open(cell)
 
 
 func is_open(cell: Vector2i) -> bool:
 	var type := get_cell(cell)
-	return type == Cell.FLOOR or type == Cell.DOOR_OPEN
+	return type == Cell.FLOOR or type == Cell.DOOR_OPEN or type == Cell.DOOR_BROKEN
 
 
 ## In-bounds cardinal neighbors, always in N, E, S, W order.

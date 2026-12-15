@@ -72,6 +72,8 @@ func take_turn(turn: int) -> void:
 	var next := _choose_step(distance)
 	if next != cell:
 		_face(next - cell)
+		if DoorBreaking.try_break(_grid, next):
+			return
 		cell = next
 
 
@@ -88,31 +90,30 @@ func _choose_step(distance: int) -> Vector2i:
 		var turns := _turns_ref.get_ref() as TurnManager
 		if turns != null:
 			actors = turns.get_actors()
-	var queue: Array[Vector2i] = [cell]
-	var first: Dictionary[Vector2i, Vector2i] = {cell: cell}
-	var head := 0
-	while head < queue.size():
-		var current := queue[head]
-		head += 1
-		for neighbor in _grid.get_walkable_neighbors(current):
+	# A door directly between us and the knight blocks a shot even at close range.
+	var delta := _player.cell - cell
+	if distance == 2 and (delta.x == 0 or delta.y == 0):
+		var between := cell + delta.sign()
+		if _grid.get_cell(between) == GridMapData.Cell.DOOR_CLOSED:
+			return between
+	if distance < CombatConfig.RANGED_UNIT_MIN_DISTANCE:
+		for neighbor in _grid.get_walkable_neighbors(cell):
 			if neighbor == _player.cell:
-				var step := first[current]
-				var gap := step - _player.cell
-				if absi(gap.x) + absi(gap.y) < CombatConfig.RANGED_UNIT_MIN_DISTANCE:
-					return cell
-				return step
-			if first.has(neighbor) or _occupied(neighbor, actors):
-				continue
-			var diff := neighbor - _player.cell
-			var remaining := absi(diff.x) + absi(diff.y)
-			if distance < CombatConfig.RANGED_UNIT_MIN_DISTANCE:
-				# Every cardinal step away increases distance by exactly one.
-				if remaining > distance:
-					return neighbor
-				continue
-			first[neighbor] = neighbor if current == cell else first[current]
-			queue.append(neighbor)
-	return cell
+				return cell
+			if not _occupied(neighbor, actors) and NoiseBus.manhattan_distance(neighbor, _player.cell) > distance:
+				return neighbor
+		return cell
+	var blocked := func(tile: Vector2i) -> bool:
+		return tile != _player.cell and _occupied(tile, actors)
+	var route := DoorBreaking.path(_grid, cell, {_player.cell: true}, blocked)
+	if route.is_empty():
+		return cell
+	var step := route[0]
+	if _grid.get_cell(step) == GridMapData.Cell.DOOR_CLOSED:
+		return step
+	if NoiseBus.manhattan_distance(step, _player.cell) < CombatConfig.RANGED_UNIT_MIN_DISTANCE:
+		return cell
+	return step
 
 
 func _occupied(target: Vector2i, actors: Array[Object]) -> bool:

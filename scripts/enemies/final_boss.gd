@@ -72,6 +72,8 @@ func take_turn(turn: int) -> void:
 	var next := _next_step()
 	if next != cell:
 		_face(next - cell)
+		if DoorBreaking.try_break(_grid, next):
+			return
 		cell = next
 
 
@@ -107,24 +109,18 @@ func _face(step: Vector2i) -> bool:
 ## it would leave the room. While the knight is in the room, only paths inside it count.
 func _next_step() -> Vector2i:
 	var knight_in_room := _room.has_point(_player.cell)
-	var queue: Array[Vector2i] = [cell]
-	var first: Dictionary[Vector2i, Vector2i] = {cell: cell}
-	var head := 0
-	while head < queue.size():
-		var current := queue[head]
-		head += 1
-		for neighbor in _grid.get_walkable_neighbors(current):
-			if neighbor == _player.cell:
-				return first[current] if _room.has_point(first[current]) else cell
-			if first.has(neighbor) or neighbor == _beacon:
-				continue
-			if _room.has_point(neighbor):
-				if _is_occupied(neighbor):
-					continue
-			elif knight_in_room:
-				continue
-			first[neighbor] = neighbor if current == cell else first[current]
-			queue.append(neighbor)
+	var blocked := func(tile: Vector2i) -> bool:
+		if tile == _player.cell:
+			return false
+		if not _room.has_point(tile):
+			return knight_in_room
+		return tile == _beacon or _is_occupied(tile)
+	var route := DoorBreaking.path(_grid, cell, {_player.cell: true}, blocked)
+	if route.is_empty() or route[0] == _player.cell:
+		return cell
+	var step := route[0]
+	if _room.has_point(step) or _grid.get_cell(step) == GridMapData.Cell.DOOR_CLOSED:
+		return step
 	return cell
 
 
