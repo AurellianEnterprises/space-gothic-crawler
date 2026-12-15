@@ -40,10 +40,12 @@
   actions run.
 - Live browser verification on an exported Web build was **not** run locally because Web
   export templates and a browser are not installed in this headless agent environment.
+  Marked `needs-human` on the PR so the owner can verify (no audio console errors before
+  the first tap, and audio plays after the first tap) or waive this check.
 
 ## Risks and follow-ups
-- Live browser console check on the published Web build (or local Web export) should be
-  confirmed once exported.
+- Pending owner verification (`needs-human`): live browser console check on an exported Web
+  build before the first tap and playback after the first tap.
 - Pause-menu sound toggle (#96) can bind directly to `Main.sound.muted` (or persist it in
   a settings store).
 - Placeholder tones are synthetic bleeps only; real SFX can replace entries in
