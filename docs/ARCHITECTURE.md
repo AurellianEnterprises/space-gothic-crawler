@@ -350,7 +350,9 @@ Main
   `PlayerInput.pause_requested`, disables gameplay input and sets `TurnManager.paused`
   so even direct submissions fail. The dimmed `PauseMenu` handles pause again while
   PlayerInput is off. Resume restores input, the tree shows a read-only snapshot of
-  run upgrades, and a confirmed restart calls `Main.restart()`. The overlay leaves
+  run upgrades, and Restart opens a dimmed `RestartPopup` with the confirm check and the
+  close X side by side. The check calls `Main.restart()`, while the X, the tree, Resume or
+  leaving the menu close the popup without restarting. The overlay leaves
   the scene tree running so UI and visual effects can finish.
 - **Control hints** (`scripts/ui/control_hints.gd`, `ControlHints`; tunables in `HintConfig`) — a
   wordless ghost hand on floor 1: a looping swipe until the first `MOVE`, then a looping tap until
