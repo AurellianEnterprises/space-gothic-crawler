@@ -8,6 +8,20 @@ extends MarginContainer
 
 var _utility: PlayerUtility
 var _utility_button: TextureButton
+var _interact_button: TextureButton
+var _interact_available := false
+
+
+func set_interact_available(available: bool) -> void:
+	_interact_available = available
+	_refresh_interact()
+
+
+func _refresh_interact() -> void:
+	if _interact_button != null:
+		_interact_button.self_modulate = (
+			InputConfig.INTERACT_ACTIVE_TINT if _interact_available else Color.WHITE
+		)
 
 
 func set_utility(utility: PlayerUtility) -> void:
@@ -37,12 +51,15 @@ func _ready() -> void:
 	add_child(row)
 	for entry: Dictionary in InputConfig.BUTTONS:
 		row.add_child(_make_button(entry["action"], load(entry["icon"])))
+	_refresh_interact()
 
 
 func _make_button(action: StringName, icon: Texture2D) -> TextureButton:
 	var button := TextureButton.new()
 	if action == GameActions.UTILITY:
 		_utility_button = button
+	elif action == GameActions.WAIT_INTERACT:
+		_interact_button = button
 	button.name = action
 	button.texture_normal = icon
 	button.ignore_texture_size = true
