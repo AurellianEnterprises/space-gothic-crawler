@@ -4,6 +4,13 @@ extends RefCounted
 ##
 ## Owner-approved starting balance from issue #13.
 
+# --- Carrier ---
+
+const CARRIER_FIRST_FLOOR := 5
+const CARRIER_HP := 4
+const CARRIER_BURST_HALF_HEARTS := 2
+const ACID_TURNS := 3
+
 # --- Electric floor ---
 
 const HAZARD_OFF_TURNS := 2

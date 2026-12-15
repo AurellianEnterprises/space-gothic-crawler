@@ -400,7 +400,8 @@ func test_midfloor_replay_with_pending_lane_and_all_enemy_kinds() -> void:
 		if enemy is Miniboss or enemy is FinalBoss or enemy is BasicDemon:
 			enemy.awake = true
 			enemy.take_damage(1)
-	assert_eq(kinds.size(), 6)
+	assert_eq(kinds.size(), 7)
+	assert_has(kinds, "carrier")
 	# Put a shooter beside the knight and let its regular AI aim.
 	shooter.cell = source.floor_data.start_cell
 	assert_true(source.turns.submit_action(TurnAction.wait()))
@@ -574,3 +575,41 @@ func test_paused_rush_crawler_round_trips_jump_line_and_telegraph() -> void:
 	assert_eq(restored.cell, line_start + line_step * 2)
 	assert_eq(target.health.half_hearts, hearts_before - CombatConfig.RUSH_CRAWLER_DAMAGE_HALF_HEARTS)
 	assert_eq(RunSnapshot.capture(target), RunSnapshot.capture(source))
+
+
+func test_carrier_warning_burst_and_acid_resume() -> void:
+	var main := _spawn_main(42, 5)
+	var carrier := main.enemies.back() as Carrier
+	carrier.cell = main.floor_data.grid.get_walkable_neighbors(main.player.cell)[0]
+	main.turns.submit_action(TurnAction.wait())
+	assert_true(carrier.attack.is_active())
+	var resumed := _round_trip(main)
+	var hp: int = resumed.health.half_hearts
+	resumed.turns.submit_action(TurnAction.wait())
+	assert_eq(resumed.health.half_hearts, hp - CombatConfig.CARRIER_BURST_HALF_HEARTS)
+	assert_true(resumed.hazard_field.is_dangerous(carrier.cell))
+	assert_eq(resumed.currency.total, RewardConfig.value_for(RewardConfig.Tier.NORMAL))
+	var after := _round_trip(resumed)
+	assert_eq(after.hazard_field.hazards[0].remaining, 2)
+	for i in 2:
+		after.turns.submit_action(TurnAction.wait())
+	assert_true(after.hazard_field.hazards.is_empty())
+
+
+func test_carrier_kill_leaves_acid_but_dusting_does_not() -> void:
+	var main := _spawn_main(42, 5)
+	var carrier := main.enemies.back() as Carrier
+	carrier.take_damage(carrier.hp)
+	assert_true(main.hazard_field.is_dangerous(carrier.cell))
+	var bad := RunSnapshot.capture(main)
+	bad.acid_pools[0].remaining = -1
+	assert_eq(RunSnapshot.validate(bad), ERR_INVALID_DATA)
+	var other := _spawn_main(42, 5)
+	var legacy := RunSnapshot.capture(other)
+	assert_false(legacy.has("acid_pools"))
+	legacy.enemies.pop_back()
+	assert_eq(main.resume_from(legacy), OK)
+	assert_true(main.hazard_field.hazards.is_empty())
+	other._dust_normal_enemies()
+	assert_true(other.hazard_field.hazards.is_empty())
+	assert_eq(other.currency.total, 0)

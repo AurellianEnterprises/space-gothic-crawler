@@ -114,6 +114,7 @@ beside the knight and the other enemies; turn it all four ways; view it at phone
 
 | Type | Silhouette (Proposed) |
 |---|---|
+| Carrier | Bulging green sac, dark outline and two short legs. The red cross warns of the burst. A flat green puddle with bright bubbles marks lingering acid. |
 | Demon | Broad, square shoulders with two horns pointing forward |
 | Swarm | Small and low, about half the demon's area, no horns, pointed front |
 | Ranged | Narrow body with one long barrel or limb pointing forward |

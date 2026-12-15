@@ -16,6 +16,8 @@ func show_demon(demon: BasicDemon) -> void:
 	visible = demon.is_alive()
 	if not visible:
 		return
+	if demon is Carrier:
+		texture = preload("res://assets/placeholder/carrier_placeholder.svg")
 	position = WorldConfig.cell_center(demon.cell)
 	# The art faces north, and Facing.Dir counts clockwise quarter turns from north.
 	rotation_degrees = 90.0 * demon.facing

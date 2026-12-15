@@ -16,6 +16,7 @@ var _player: PlayerState
 var _health: PlayerHealth
 var _currency: RunCurrency
 var _turns := TurnManager.new()
+var _hazards := HazardField.new()
 var _board := TelegraphBoard.new()
 var _attacks: PlayerAttacks
 var _movement: PlayerMovement
@@ -57,32 +58,24 @@ func turns_taken() -> int:
 	return _turns.get_turn()
 
 
-## Same order as Main._spawn_enemies, because each spawner avoids the cells already taken.
 func _spawn_enemies(run_seed: int, floor_index: int) -> void:
-	var occupied: Array[Vector2i] = []
-	for demon in EnemySpawner.spawn_basic_demons(_data, run_seed, floor_index, _player, _turns):
-		occupied.append(demon.cell)
-		_register(demon)
-	for unit in SwarmSpawner.spawn_swarm_groups(
-		_data, run_seed, floor_index, _player, _turns, occupied
-	):
-		occupied.append(unit.cell)
-		_register(unit)
-	for cell in RangedUnitSpawner.choose_spawn_cells(_data, run_seed, floor_index, occupied):
-		occupied.append(cell)
-		_register(RangedUnit.new(cell, _data.grid, _player, _board))
-	var warden_cell := MinibossSpawner.choose_spawn_cell(_data, run_seed, floor_index, occupied)
-	if warden_cell != MinibossSpawner.NO_CELL:
-		occupied.append(warden_cell)
-		_register(
-			Miniboss.new(warden_cell, _data.grid, _player, _board, _data.upgrade_table_room),
-			RewardConfig.Tier.MINIBOSS
-		)
-	for crawler in RushCrawlerSpawner.spawn_pack(
-		_data, run_seed, floor_index, _player, _board, _turns, occupied
-	):
-		occupied.append(crawler.cell)
-		_register(crawler)
+	_turns.turn_ended.connect(_advance_hazards)
+	for enemy in EnemySpawner.initial_roster(_data, run_seed, floor_index, _player, _board):
+		if enemy is Miniboss:
+			_register(enemy, RewardConfig.Tier.MINIBOSS)
+		elif enemy is FinalBoss:
+			_register(enemy, RewardConfig.Tier.BOSS)
+		else:
+			_register(enemy)
+
+
+func _advance_hazards(_turn: int) -> void:
+	_hazards.advance(_player.cell, enemies, _on_hit)
+
+
+func _leave_acid(source: WeakRef) -> void:
+	var carrier := source.get_ref() as Carrier
+	_hazards.add(AcidPool.new(carrier.cell))
 
 
 func _register(
@@ -92,7 +85,9 @@ func _register(
 	enemy.call(&"register_with", _turns)
 	_attacks.add_target(enemy)
 	_currency.watch(enemy, tier)
-	if enemy is RangedUnit or enemy is Miniboss:
+	if enemy is Carrier:
+		enemy.died.connect(_leave_acid.bind(weakref(enemy)))
+	if enemy is Carrier or enemy is RangedUnit or enemy is Miniboss or enemy is FinalBoss:
 		enemy.attack.hit_player.connect(_on_hit)
 	else:
 		enemy.connect(&"attacked_player", _on_enemy_attacked)

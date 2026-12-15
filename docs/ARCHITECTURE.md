@@ -258,6 +258,16 @@ Pure logic in `scripts/enemies/`, all plain `RefCounted` classes.
   rooms and any occupied cells. `RushView` draws the crawler with idle and crouched placeholder
   SVGs.
 
+### Carrier
+
+From floor 5, EnemySpawner appends one Carrier after the rush pack using the private
+carrier stream. Start, altar, table and elevator or beacon rooms are excluded.
+The balance simulator uses the same initial roster as Main. Carrier inherits BasicDemon
+pursuit and moves every other turn. Cardinal adjacency takes priority over movement
+and starts a red, five-cell TelegraphedAttack. On the next turn the carrier dies even
+if the knight dodges. Shoving cancels the warning. Sanctifying removes the carrier
+without triggering death rewards or acid.
+
 ## Enemy telegraphs
 
 Give each warning enemy a `TelegraphedAttack.new(main.telegraph_board, enemy)` and
@@ -287,6 +297,12 @@ Each plate that is now live hits the knight through `apply_hit_to_player` and en
 through `take_damage`, preserving death rewards. The warning gives one action to move
 away at default settings. `World/HazardView` listens for field changes and animates
 the warning visually without advancing the cycle.
+
+Carrier death adds an AcidPool at its final position. The pool hits only the knight
+for one half-heart on each of three field advances. A field advance processes a copy
+so acid created by an electric plate first ticks on the following turn. RunSnapshot
+stores the carrier's next movement turn and pending warning. Its optional acid_pools
+array stores a live pool's cell and remaining turns. Older saves default to no pools.
 
 ## Main scene
 

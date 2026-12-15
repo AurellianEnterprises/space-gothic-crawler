@@ -3,6 +3,7 @@ extends RefCounted
 
 enum Phase { OFF, WARN, ON }
 
+var affects_enemies := true
 var cells: Array[Vector2i] = []
 var _off: int
 var _on_start: int

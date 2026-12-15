@@ -364,6 +364,8 @@ func _spawn_enemies(state: Dictionary) -> void:
 			_register_floor_enemy(enemy, tier)
 		return
 
+	for pool: Dictionary in state.acid_pools:
+		add_hazard(AcidPool.new(Vector2i(pool.cell[0], pool.cell[1]), int(pool.remaining)))
 	is_miniboss_defeated = state.miniboss_defeated
 	is_boss_defeated = state.boss_defeated
 	var groups := {}
@@ -423,10 +425,18 @@ func register_enemy(
 	enemy.damaged.connect(_on_enemy_damaged)
 	enemy.died.connect(_on_enemy_died)
 	enemy.died.connect(_remove_dead_enemies)
-	if enemy is RangedUnit or enemy is Miniboss or enemy is FinalBoss:
+	if enemy is Carrier:
+		enemy.died.connect(_leave_acid.bind(weakref(enemy)))
+	if enemy is Carrier or enemy is RangedUnit or enemy is Miniboss or enemy is FinalBoss:
 		enemy.attack.hit_player.connect(apply_hit_to_player)
 	else:
 		enemy.connect(&"attacked_player", _on_enemy_attacked_player)
+
+
+func _leave_acid(source: WeakRef) -> void:
+	var carrier := source.get_ref() as Carrier
+	if carrier != null:
+		add_hazard(AcidPool.new(carrier.cell))
 
 
 func _update_fear() -> void:
@@ -561,7 +571,7 @@ func _dust_normal_enemies() -> void:
 	for enemy: DamageableEntity in enemies.filter(_is_normal):
 		turns.unregister_actor(enemy)
 		currency.unwatch(enemy)
-		if enemy is RangedUnit:
+		if enemy is RangedUnit or enemy is Carrier:
 			enemy.attack.cancel()
 		elif enemy is RushCrawler:
 			enemy.cancel_pause()

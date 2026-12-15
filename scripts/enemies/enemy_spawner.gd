@@ -120,6 +120,20 @@ static func initial_roster(
 	):
 		occupied.append(crawler.cell)
 		result.append(crawler)
+	if floor_index >= CombatConfig.CARRIER_FIRST_FLOOR:
+		var candidates := _collect_candidates(floor_data)
+		var beacon := BossSpawner.beacon_room(floor_data)
+		for i in range(candidates.size() - 1, -1, -1):
+			var cell := candidates[i]
+			if occupied.has(cell) or floor_data.altar_room.has_point(cell) \
+					or floor_data.upgrade_table_room.has_point(cell) or beacon.has_point(cell):
+				candidates.remove_at(i)
+		if not candidates.is_empty():
+			var service := RngServiceScript.new()
+			service.start_run(("%d:%d" % [run_seed, floor_index]).sha256_buffer().decode_s64(0))
+			var pick := service.stream(&"carrier").randi_range(0, candidates.size() - 1)
+			service.free()
+			result.append(Carrier.new(candidates[pick], floor_data.grid, player, telegraph_board))
 	return result
 
 
@@ -130,6 +144,8 @@ static func from_dict(
 	var grid := floor_data.grid
 	var enemy: DamageableEntity
 	match row.kind:
+		"carrier":
+			enemy = Carrier.new(cell, grid, player, board)
 		"demon":
 			enemy = BasicDemon.new(cell, grid, player)
 		"swarm":

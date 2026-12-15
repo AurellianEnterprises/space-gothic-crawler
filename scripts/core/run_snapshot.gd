@@ -48,7 +48,13 @@ static func capture(main: Node) -> Dictionary:
 		row.group = enemy.assign_group_id(groups) if enemy is SwarmUnit else -1
 		enemies.append(row)
 
-	return {
+	var pools := []
+	for hazard: Hazard in main.hazard_field.hazards:
+		if hazard is AcidPool:
+			var tile := hazard.cells[0]
+			pools.append({"cell": [tile.x, tile.y], "remaining": hazard.remaining})
+
+	var snapshot := {
 		"cell": [main.player.cell.x, main.player.cell.y],
 		"facing": main.player.facing,
 		"table_state": main.upgrade_table.state,
@@ -73,6 +79,9 @@ static func capture(main: Node) -> Dictionary:
 		"boss_defeated": bool(main.is_boss_defeated),
 		"run_won": bool(main.is_run_won),
 	}
+	if not pools.is_empty():
+		snapshot.acid_pools = pools
+	return snapshot
 
 
 ## Validates `data` without touching any scene. Returns OK or ERR_INVALID_DATA.
@@ -229,6 +238,8 @@ static func _parse(data: Variant) -> Dictionary:
 	}
 	var floor_fields := ["cell", "facing", "table_state", "miniboss_defeated", "enemies"]
 	if int(dict.format_version) == 1:
+		if dict.has("acid_pools"):
+			return _fail()
 		# Preserve the floor-start contract without accepting a mislabelled mid-floor save.
 		for field in floor_fields:
 			if dict.has(field):
@@ -259,7 +270,20 @@ static func _parse(data: Variant) -> Dictionary:
 	if not terrain.grid.is_walkable(cell) or not _valid_roster(dict, terrain.grid, cell, sanctified):
 		return _fail()
 
+	var pools: Variant = dict.get("acid_pools", [])
+	if not pools is Array or pools.size() > 1:
+		return _fail()
+	for pool: Variant in pools:
+		if not pool is Dictionary or not _pair(pool.get("cell")):
+			return _fail()
+		if not _is_int(pool.get("remaining")) or pool.remaining < 1 or pool.remaining > CombatConfig.ACID_TURNS:
+			return _fail()
+		if floor_index < CombatConfig.CARRIER_FIRST_FLOOR:
+			return _fail()
+		if terrain.grid.get_cell(Vector2i(pool.cell[0], pool.cell[1])) == GridMapData.Cell.WALL:
+			return _fail()
 	state.merge({
+		"acid_pools": pools.duplicate(true),
 		"floor": terrain,
 		"demo": demo,
 		"cell": cell,
@@ -298,10 +322,11 @@ static func _valid_roster(data: Dictionary, grid: GridMapData, player: Vector2i,
 	var occupied := {player: true}
 	var max_hp := {
 		"demon": CombatConfig.BASIC_DEMON_HP, "swarm": CombatConfig.SWARM_UNIT_HP,
-		"rush": CombatConfig.RUSH_CRAWLER_HP,
+		"rush": CombatConfig.RUSH_CRAWLER_HP, "carrier": CombatConfig.CARRIER_HP,
 		"ranged": CombatConfig.RANGED_UNIT_HP, "miniboss": CombatConfig.MINIBOSS_HP,
 		"boss": CombatConfig.BOSS_HP,
 	}
+	var carriers := 0
 	var wardens := 0
 	var bosses := 0
 	for row: Variant in data.enemies:
@@ -332,6 +357,12 @@ static func _valid_roster(data: Dictionary, grid: GridMapData, player: Vector2i,
 			tier = RewardConfig.Tier.BOSS
 		elif sanctified:
 			return false
+		if row.kind == "carrier":
+			carriers += 1
+			if carriers > 1 or data.has("acid_pools") or data.floor_index < CombatConfig.CARRIER_FIRST_FLOOR:
+				return false
+			if not _is_int(row.get("next_move_turn")) or row.next_move_turn < 0:
+				return false
 		if row.kind == "rush" and not _valid_rush_state(row, grid, cell):
 			return false
 		if row.tier != tier or not _valid_warning(row, grid, int(data.turn)):
