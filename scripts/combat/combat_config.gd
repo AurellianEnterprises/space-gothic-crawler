@@ -86,6 +86,18 @@ const MINIBOSS_FIRST_FLOOR := 1
 ## Damage the player takes from elites and minibosses, in half-heart units.
 const ELITE_OR_MINIBOSS_DAMAGE_HALF_HEARTS: int = 2
 
+# --- Final boss ---
+
+## 6 melee hits or 24 ranged shots.
+const BOSS_HP := 24
+const BOSS_FLOOR := 10
+## Its lane reaches from BOSS_LANE_MIN_RANGE to BOSS_LANE_RANGE cells. A knight one cell
+## away is never lane-targeted, so flanking it earns a turn while it turns to face you.
+const BOSS_LANE_RANGE := 5
+const BOSS_LANE_MIN_RANGE := 2
+const BOSS_ARC_DAMAGE_HALF_HEARTS := 2
+const BOSS_LANE_DAMAGE_HALF_HEARTS := 1
+
 # --- Player health ---
 
 ## Player health is stored in half-heart units (1 heart = 2 half-hearts).

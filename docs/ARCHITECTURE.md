@@ -223,6 +223,14 @@ Pure logic in `scripts/enemies/`, all plain `RefCounted` classes.
   `CombatConfig.MINIBOSS_MOVE_EVERY_N_TURNS` turns. It is `shove_immune`.
 - `MinibossSpawner` runs last and picks a free cell of that room on a private `miniboss` stream. It
   returns `NO_CELL` before `MINIBOSS_FIRST_FLOOR` or if the room is full.
+- `FinalBoss` guards the beacon room (`BossSpawner.beacon_room`, the room holding
+  `FloorData.elevator_cell`) on `CombatConfig.BOSS_FLOOR` only. It wakes on sight, never leaves the
+  room or stands on the beacon cell, and is `shove_immune`. Each turn it does one thing, in this
+  order: resolve its warning, warn its front arc (like the Warden), warn a clear straight lane when
+  the knight is `BOSS_LANE_MIN_RANGE`..`BOSS_LANE_RANGE` cells away (like the ranged unit), turn to
+  face a cardinally adjacent knight, or step along a shortest path (every turn).
+- `BossSpawner` runs after `MinibossSpawner` and picks a free cell of the beacon room on a private
+  `boss` stream. It returns `NO_CELL` on every other floor or if the room is full.
 
 ## Enemy telegraphs
 
@@ -239,7 +247,7 @@ Free actions never run enemies.
 
 Death cancels that enemy's warning. Main clears the board on floor entry,
 including restart. `World/TelegraphView` redraws the union of danger cells when
-the board changes. `RangedUnit` and `Miniboss` use this system.
+the board changes. `RangedUnit`, `Miniboss` and `FinalBoss` use this system.
 
 ## Main scene
 
@@ -255,7 +263,7 @@ Main
 |  |- Altar
 |  |- UpgradeTable (UpgradeTableView)
 |  |- DemonstrationDemon (DemonstrationDemonView)
-|  |- Enemies (DemonView, SwarmView, RangedView and MinibossView children for live enemies)
+|  |- Enemies (DemonView, SwarmView, RangedView, MinibossView and BossView children for live enemies)
 |  |- Knight
 |  |  `- Camera
 |  `- AttackEffects
@@ -273,7 +281,7 @@ Main
 ```
 
 - Views only draw. `FloorView` fills a `TileMapLayer` from a `GridMapData`, `KnightView` shows the
-  player's cell and facing, and the four enemy views show each live enemy's cell and facing
+  player's cell and facing, and the five enemy views show each live enemy's cell and facing
   (dead enemies are removed on `died`). Main redraws on `TurnManager.player_acted` and
   `TurnManager.turn_ended`, so nothing runs per frame.
 - `WorldConfig` is the one place for tile size (24 px), scale (5x, so 9 tiles fit across the portrait
@@ -310,6 +318,10 @@ Main
   has its warning cancelled and leaves a `DustEffect` under `AttackEffects`. Only then does it submit
   the free `INTERACT` action, so no enemy acts. `Sanctification` survives the elevator and is
   replaced on restart.
+- **Final boss:** On the last floor Main registers the `FinalBoss` with `RewardConfig.Tier.BOSS`
+  (pays 10), emits `boss_defeated` when it dies and sets `is_boss_defeated` (false on earlier
+  floors, reset on restart, and true at once if the boss floor has no room for the boss).
+  Sanctifying leaves it alone because it is not `NORMAL` tier.
 - **Miniboss and upgrade table:** Each floor creates one `UpgradeTable` at the center of
   `FloorData.upgrade_table_room`, drawn by `UpgradeTableView` (locked, open, or used). Main emits
   `miniboss_defeated` when the floor's Warden dies, unlocks the floor's table, and sets

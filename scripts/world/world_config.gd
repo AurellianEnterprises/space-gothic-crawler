@@ -28,6 +28,7 @@ const BASIC_DEMON_TEXTURE := "res://assets/placeholder/basic_demon_placeholder.s
 const RANGED_UNIT_TEXTURE := "res://assets/placeholder/enemy_ranged_placeholder.svg"
 const SWARM_UNIT_TEXTURE := "res://assets/placeholder/enemy_swarm_placeholder.svg"
 const MINIBOSS_TEXTURE := "res://assets/placeholder/enemy_miniboss_placeholder.svg"
+const BOSS_TEXTURE := "res://assets/placeholder/enemy_boss_placeholder.svg"
 
 const HEART_FULL_TEXTURE := "res://assets/placeholder/heart_full_placeholder.svg"
 const HEART_HALF_TEXTURE := "res://assets/placeholder/heart_half_placeholder.svg"

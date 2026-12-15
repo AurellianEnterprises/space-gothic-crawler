@@ -5,6 +5,8 @@ extends Node2D
 
 ## Emitted once when the Warden guarding this floor's upgrade table dies.
 signal miniboss_defeated
+## Emitted once when the final boss on the last floor dies.
+signal boss_defeated
 
 const LAST_FLOOR := 10
 
@@ -27,6 +29,8 @@ var telegraph_board := TelegraphBoard.new()
 var enemies: Array[DamageableEntity] = []
 ## True once this floor's Warden is dead, or if the floor has none.
 var is_miniboss_defeated := false
+## True once the final boss is dead. False on every floor before the boss floor.
+var is_boss_defeated := false
 var _descending := false
 var _enemy_tiers: Dictionary[DamageableEntity, RewardConfig.Tier] = {}
 var _enemy_views: Dictionary[DamageableEntity, Sprite2D] = {}
@@ -166,6 +170,17 @@ func _spawn_enemies() -> void:
 		)
 		register_enemy(warden, MinibossView.new(), RewardConfig.Tier.MINIBOSS)
 		warden.died.connect(_on_miniboss_died)
+		occupied.append(warden_cell)
+	var boss_cell := BossSpawner.choose_spawn_cell(floor_data, run_seed, floor_index, occupied)
+	# A boss floor with no room for the boss counts as won, so the run can still end.
+	is_boss_defeated = floor_index == CombatConfig.BOSS_FLOOR and boss_cell == BossSpawner.NO_CELL
+	if boss_cell != BossSpawner.NO_CELL:
+		var boss := FinalBoss.new(
+			boss_cell, floor_data.grid, player, telegraph_board,
+			BossSpawner.beacon_room(floor_data), floor_data.elevator_cell
+		)
+		register_enemy(boss, BossView.new(), RewardConfig.Tier.BOSS)
+		boss.died.connect(_on_boss_died)
 
 
 ## Single registration entry point for floor enemies: turn order, player attack
@@ -184,7 +199,7 @@ func register_enemy(
 	_enemies_node.add_child(view)
 	_enemy_views[enemy] = view
 	enemy.died.connect(_remove_dead_enemies)
-	if enemy is RangedUnit or enemy is Miniboss:
+	if enemy is RangedUnit or enemy is Miniboss or enemy is FinalBoss:
 		enemy.attack.hit_player.connect(apply_hit_to_player)
 	else:
 		enemy.connect(&"attacked_player", _on_enemy_attacked_player)
@@ -349,6 +364,11 @@ func _on_miniboss_died() -> void:
 	miniboss_defeated.emit()
 
 
+func _on_boss_died() -> void:
+	is_boss_defeated = true
+	boss_defeated.emit()
+
+
 ## Drops an enemy from the floor's list, the knight's targets and the screen.
 func _remove_enemy(enemy: DamageableEntity) -> void:
 	enemies.erase(enemy)
@@ -373,4 +393,6 @@ func _refresh() -> void:
 			(view as SwarmView).show_unit(enemy as SwarmUnit)
 		elif view is MinibossView:
 			(view as MinibossView).show_miniboss(enemy as Miniboss)
+		elif view is BossView:
+			(view as BossView).show_boss(enemy as FinalBoss)
 	_debug_overlay.show_state(run_seed, turns.get_turn(), player.facing)
