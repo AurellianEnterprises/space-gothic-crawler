@@ -56,6 +56,12 @@ static func capture(main: Node) -> Dictionary:
 
 	var doors := _capture_doors(main.floor_data.grid)
 
+	# Strips are rebuilt from the seed; only their place in the cycle is stored, in order.
+	var electric_phases := []
+	for hazard: Hazard in main.hazard_field.hazards:
+		if hazard is ElectricFloor:
+			electric_phases.append(hazard.tick())
+
 	var snapshot := {
 		"cell": [main.player.cell.x, main.player.cell.y],
 		"facing": main.player.facing,
@@ -63,6 +69,7 @@ static func capture(main: Node) -> Dictionary:
 		"miniboss_defeated": main.is_miniboss_defeated,
 		"enemies": enemies,
 		"doors": doors,
+		"electric_phases": electric_phases,
 		"format_version": FORMAT_VERSION,
 		"run_seed": int(main.run_seed),
 		"floor_index": int(main.floor_index),
@@ -244,7 +251,7 @@ static func _parse(data: Variant) -> Dictionary:
 		if dict.has("acid_pools"):
 			return _fail()
 		# Preserve the floor-start contract without accepting a mislabelled mid-floor save.
-		for field in floor_fields + ["doors"]:
+		for field in floor_fields + ["doors", "electric_phases"]:
 			if dict.has(field):
 				return _fail()
 		state.run_won = false
@@ -272,6 +279,12 @@ static func _parse(data: Variant) -> Dictionary:
 	var initial := EnemySpawner.initial_roster(terrain, seed_value, floor_index,
 			PlayerState.new(terrain.start_cell), TelegraphBoard.new())
 	var demo := DemonstrationDemon.place(terrain, seed_value, floor_index, initial)
+	var electric := HazardPlacer.place(terrain, seed_value, floor_index,
+			HazardPlacer.floor_start_occupied(initial, demo))
+	if dict.has("electric_phases"):
+		if not _apply_electric_phases(dict.electric_phases, electric):
+			return _fail()
+	# Legacy v2 saves from before placement keep the floor-start phases.
 	var sanctified := seen_floors.has(floor_index)
 	if demo != null and sanctified:
 		demo.sanctify(terrain.grid)
@@ -295,6 +308,7 @@ static func _parse(data: Variant) -> Dictionary:
 		"acid_pools": pools.duplicate(true),
 		"floor": terrain,
 		"demo": demo,
+		"electric_floors": electric,
 		"cell": cell,
 		"facing": int(dict.facing),
 		"table_state": int(dict.table_state),
@@ -399,6 +413,19 @@ static func _valid_warning(row: Dictionary, grid: GridMapData, turn: int) -> boo
 	for pair: Variant in warning.cells:
 		if not _pair(pair) or not grid.is_in_bounds(Vector2i(pair[0], pair[1])):
 			return false
+	return true
+
+
+## Replaces each placed strip with one at the saved tick. One tick per strip, in placement order.
+static func _apply_electric_phases(raw: Variant, strips: Array[ElectricFloor]) -> bool:
+	if not raw is Array or raw.size() != strips.size():
+		return false
+	for index in strips.size():
+		var tick: Variant = raw[index]
+		if not _is_int(tick) or int(tick) < 0 or int(tick) >= strips[index].period():
+			return false
+	for index in strips.size():
+		strips[index] = ElectricFloor.new(strips[index].cells, int(raw[index]))
 	return true
 
 

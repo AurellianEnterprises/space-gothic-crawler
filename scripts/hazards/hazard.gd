@@ -28,5 +28,14 @@ func phase() -> Phase:
 	return Phase.WARN if _tick < _on_start else Phase.ON
 
 
+## Position in the off -> warn -> on cycle, for saving.
+func tick() -> int:
+	return _tick
+
+
+func period() -> int:
+	return _period
+
+
 func advance() -> void:
 	_tick = (_tick + 1) % _period

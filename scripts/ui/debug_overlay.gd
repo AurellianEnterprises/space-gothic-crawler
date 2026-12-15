@@ -33,5 +33,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		visible = not visible
 
 
-func show_state(run_seed: int, turn: int, facing: Facing.Dir) -> void:
-	_label.text = "seed %d\nturn %d\nfacing %s" % [run_seed, turn, Facing.Dir.find_key(facing)]
+func show_state(run_seed: int, turn: int, facing: Facing.Dir, hazards: int = 0) -> void:
+	_label.text = "seed %d\nturn %d\nfacing %s\nhazards %d" % [
+		run_seed, turn, Facing.Dir.find_key(facing), hazards
+	]

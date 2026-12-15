@@ -230,7 +230,7 @@ func test_captures_boss_defeated_and_run_won_flags_without_respawning_the_boss()
 	# Version 1 only knew how to rebuild a fresh floor, even after victory.
 	var legacy := after_win.duplicate(true)
 	legacy.format_version = 1
-	for field in ["cell", "facing", "table_state", "miniboss_defeated", "enemies", "doors"]:
+	for field in ["cell", "facing", "table_state", "miniboss_defeated", "enemies", "doors", "electric_phases"]:
 		legacy.erase(field)
 	assert_eq(target.resume_from(legacy), OK)
 	assert_false(target.is_run_won)
@@ -293,9 +293,10 @@ func test_bad_data_is_rejected_without_side_effects() -> void:
 		d["format_version"] = bad_ver
 		invalid_payloads.append(d)
 
-	# Missing every required top-level key ("doors" is optional for pre-door v2 saves).
+	# Missing every required top-level key ("doors" and "electric_phases" are optional
+	# for older v2 saves).
 	for key: String in baseline.keys():
-		if key == "doors":
+		if key in ["doors", "electric_phases"]:
 			continue
 		var d := baseline.duplicate(true)
 		d.erase(key)
@@ -375,6 +376,10 @@ func test_bad_data_is_rejected_without_side_effects() -> void:
 	assert_eq(RunSnapshot.capture(main), baseline)
 	assert_eq(main.player.cell, baseline_cell)
 	assert_eq(main.enemies.size(), baseline_enemy_count)
+
+
+func _acid(main: Node2D) -> Array[Hazard]:
+	return main.hazard_field.hazards.filter(func(h: Hazard) -> bool: return h is AcidPool)
 
 
 func _round_trip(source: Node2D) -> Node2D:
@@ -592,10 +597,10 @@ func test_carrier_warning_burst_and_acid_resume() -> void:
 	assert_true(resumed.hazard_field.is_dangerous(carrier.cell))
 	assert_eq(resumed.currency.total, RewardConfig.value_for(RewardConfig.Tier.NORMAL))
 	var after := _round_trip(resumed)
-	assert_eq(after.hazard_field.hazards[0].remaining, 2)
+	assert_eq(_acid(after)[0].remaining, 2)
 	for i in 2:
 		after.turns.submit_action(TurnAction.wait())
-	assert_true(after.hazard_field.hazards.is_empty())
+	assert_true(_acid(after).is_empty())
 
 
 func test_carrier_kill_leaves_acid_but_dusting_does_not() -> void:
@@ -611,7 +616,7 @@ func test_carrier_kill_leaves_acid_but_dusting_does_not() -> void:
 	assert_false(legacy.has("acid_pools"))
 	legacy.enemies.pop_back()
 	assert_eq(main.resume_from(legacy), OK)
-	assert_true(main.hazard_field.hazards.is_empty())
+	assert_true(_acid(main).is_empty())
 	other._dust_normal_enemies()
-	assert_true(other.hazard_field.hazards.is_empty())
+	assert_true(_acid(other).is_empty())
 	assert_eq(other.currency.total, 0)
