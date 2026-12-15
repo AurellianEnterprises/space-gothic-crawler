@@ -59,7 +59,7 @@ func set_group(members: Array[SwarmUnit]) -> void:
 
 
 ## Wakes this unit and every living peer in its group. Safe to call repeatedly
-## or from a future noise listener.
+## or from NoiseBus.
 func wake() -> void:
 	# Peers can act before or after this unit during the shove turn.
 	var turns := _turns_ref.get_ref() as TurnManager if _turns_ref != null else null
@@ -73,6 +73,11 @@ func wake() -> void:
 		var peer: SwarmUnit = peer_ref.get_ref() as SwarmUnit
 		if peer != null and peer.is_alive() and not peer.awake:
 			peer.wake()
+
+
+## Reacts to a noise event within range by waking this unit and its whole group.
+func on_noise(_source_cell: Vector2i, _loudness: int) -> void:
+	wake()
 
 
 ## Registers this unit as a TurnManager actor and remembers the manager so
