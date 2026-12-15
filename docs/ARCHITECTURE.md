@@ -277,7 +277,8 @@ Main
    |- DebugOverlay
    |- UpgradeScreen
    |- GameOver
-   `- TunablesPanel
+   |- TunablesPanel
+   `- Ending
 ```
 
 - Views only draw. `FloorView` fills a `TileMapLayer` from a `GridMapData`, `KnightView` shows the
@@ -343,7 +344,12 @@ Main
   This rebuilds the grid, player position and facing, movement and combat bindings, and enemies,
   clears active attack effects, moves the elevator sprite and updates the HUD number. The seed,
   health, turn manager and `RunCurrency` last the whole run (surviving enemies on the previous floor
-  are unwatched before clearing). On floor 10 the elevator behaves like ordinary floor.
+  are unwatched before clearing).
+- **Victory:** Floor 10 replaces the elevator sprite with a beacon that lights on boss defeat.
+  After altar and table checks, interacting on or facing the lit beacon is free. Main disables
+  gameplay input and emits `run_won(kind, sanctified_count)` once. `EndingRules` selects Shepherd
+  for all ten sanctified floors and Call of Aid otherwise. `EndingScreen` shows the corresponding
+  emblem and one pip per floor, then routes restart to Main. No result is persisted.
 - **Death:** Main unregisters every demon, which also stops those that haven't acted yet this turn,
   turns off `PlayerInput`'s input handling, and shows `GameOverScreen`, which catches all touches.
 - **Restart:** `Main.restart()` takes a new seed from the system clock and begins a fresh run on floor 1.

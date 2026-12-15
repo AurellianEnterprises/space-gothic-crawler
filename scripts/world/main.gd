@@ -7,8 +7,9 @@ extends Node2D
 signal miniboss_defeated
 ## Emitted once when the final boss on the last floor dies.
 signal boss_defeated
+signal run_won(kind: EndingRules.Kind, sanctified_count: int)
 
-const LAST_FLOOR := 10
+const LAST_FLOOR := CombatConfig.BOSS_FLOOR
 
 ## The first run of every launch uses this seed. Restarting picks a new one.
 @export var run_seed: int = 42
@@ -52,17 +53,18 @@ var _enemy_views: Dictionary[DamageableEntity, Sprite2D] = {}
 @onready var _debug_overlay: DebugOverlay = $Hud/DebugOverlay
 @onready var _upgrade_screen: UpgradeScreen = $Hud/UpgradeScreen
 @onready var _game_over: GameOverScreen = $Hud/GameOver
+@onready var _ending: EndingScreen = $Hud/Ending
 
 
 func _ready() -> void:
 	$World/TelegraphView.setup(telegraph_board)
-	_elevator.texture = load(WorldConfig.ELEVATOR_TEXTURE)
 	_world.scale = Vector2.ONE * WorldConfig.PIXEL_SCALE
 	_gestures.player_node = _knight
 	currency.total_changed.connect(_currency_counter.show_total)
 	_player_input.set_interaction_handler(_try_interact)
 	_upgrade_screen.closed.connect(_on_upgrade_screen_closed)
 	_game_over.restart_requested.connect(restart)
+	_ending.restart_requested.connect(restart)
 	_start_run()
 
 
@@ -90,6 +92,7 @@ func _start_run() -> void:
 	_player_input.set_process_unhandled_input(true)
 	_upgrade_screen.hide()
 	_game_over.hide()
+	_ending.hide()
 
 	turns.player_acted.connect(_on_player_acted)
 	turns.turn_ended.connect(_on_turn_ended)
@@ -115,6 +118,7 @@ func _enter_floor() -> void:
 	attacks.ranged_resolved.connect(_on_ranged_resolved)
 	demonstration = null
 	_spawn_enemies()
+	_show_exit()
 	upgrade_table = UpgradeTable.new(upgrades)
 	if is_miniboss_defeated:
 		upgrade_table.unlock()
@@ -223,11 +227,30 @@ func _upgrade_table_cell() -> Vector2i:
 	return floor_data.upgrade_table_room.get_center()
 
 
-## Handles wait/interact: tries planting the cross first, then opening the upgrade table.
+func _show_exit() -> void:
+	var beacon := floor_index == LAST_FLOOR
+	_elevator.texture = load(WorldConfig.BEACON_TEXTURE if beacon else WorldConfig.ELEVATOR_TEXTURE)
+	_elevator.modulate = Color(0.45, 0.45, 0.55) if beacon and not is_boss_defeated else Color.WHITE
+
+
 func _try_interact() -> bool:
-	if _try_plant_cross():
-		return true
-	return _try_open_upgrade_table()
+	return _try_plant_cross() or _try_open_upgrade_table() or _try_light_beacon()
+
+
+func _try_light_beacon() -> bool:
+	if floor_index != LAST_FLOOR or not is_boss_defeated or not turns.is_waiting_for_player():
+		return false
+	var beacon := floor_data.elevator_cell
+	if player.cell != beacon and Facing.cell_front(player.cell, player.facing) != beacon:
+		return false
+	if not turns.submit_action(TurnAction.interact()):
+		return false
+	_player_input.set_process_unhandled_input(false)
+	var count := sanctification.sanctified_count()
+	var kind := EndingRules.kind_for(count)
+	_ending.open(kind, sanctification)
+	run_won.emit(kind, count)
+	return true
 
 
 func _try_open_upgrade_table() -> bool:
@@ -366,6 +389,7 @@ func _on_miniboss_died() -> void:
 
 func _on_boss_died() -> void:
 	is_boss_defeated = true
+	_show_exit()
 	boss_defeated.emit()
 
 
