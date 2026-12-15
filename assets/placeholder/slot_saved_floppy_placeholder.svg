@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <!-- Saved-run slot icon: a floppy disk. Wall fill, Brass border, Plate body. -->
+  <path fill="#14151c" d="M0 0h24v24H0z"/>
+  <path fill="#b9a06a" d="M1 1h22v22H1z"/>
+  <path fill="#1d1f29" d="M2 2h20v20H2z"/>
+  <!-- Disk body with a clipped top-right corner. -->
+  <path fill="#c9ccd6" d="M4 4h13v1h1v1h1v1h1v13H4z"/>
+  <!-- Metal shutter with its slot. -->
+  <path fill="#1d1f29" d="M7 4h8v6H7z"/>
+  <path fill="#c9ccd6" d="M12 5h2v4h-2z"/>
+  <!-- Label area. -->
+  <path fill="#1d1f29" d="M6 13h12v7H6z"/>
+  <path fill="#b9a06a" d="M7 14h10v5H7z"/>
+</svg>

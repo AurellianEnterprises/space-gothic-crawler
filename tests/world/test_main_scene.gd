@@ -46,9 +46,11 @@ func _overlay_text() -> String:
 
 
 func test_is_the_main_scene() -> void:
+	# The game opens on the slot screen (#66), which runs this scene for the chosen slot.
 	# The editor may store the path as a uid:// reference.
 	var path: String = ProjectSettings.get_setting("application/run/main_scene")
-	assert_eq(ResourceUID.ensure_path(path), MAIN_SCENE)
+	assert_eq(ResourceUID.ensure_path(path), "res://scenes/start.tscn")
+	assert_eq(SlotScreen.MAIN_SCENE, MAIN_SCENE)
 
 
 func test_art_matches_the_configured_tile_size() -> void:
