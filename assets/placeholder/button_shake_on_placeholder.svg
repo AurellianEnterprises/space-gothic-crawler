@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <!-- Screen shake on toggle: active brass frame, camera viewport with horizontal wobble arrows. -->
+  <path fill="#14151c" d="M0 0h24v24H0z"/>
+  <path fill="#b9a06a" d="M1 1h22v22H1z"/>
+  <path fill="#1d1f29" d="M2 2h20v20H2z"/>
+  <path fill="#e4e4ea" d="M8 7h8v10H8z"/>
+  <path fill="#1d1f29" d="M9 8h6v8H9z"/>
+  <path fill="#b9a06a" d="M11 11h2v2h-2z"/>
+  <path fill="#e4e4ea" d="M5 10h1v4H5zm-1 1h1v2H4zm2-3h1v2H6zm0 6h1v2H6zM18 10h1v4h-1zm1 1h1v2h-1zm-2-3h1v2h-1zm0 6h1v2h-1z"/>
+</svg>
