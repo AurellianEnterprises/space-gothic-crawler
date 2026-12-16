@@ -422,7 +422,9 @@ static func _valid_roster(
 			if sanctified or elites > 1 or not CombatConfig.can_spawn_elite(int(data.floor_index), difficulty):
 				return false
 			var target: Variant = row.get("investigate")
-			if not target is Array:
+			if not target is Array or not row.get("patrolling", false) is bool:
+				return false
+			if row.get("patrolling", false) and target.is_empty():
 				return false
 			if not target.is_empty():
 				if not row.awake or not _pair(target) or not grid.is_in_bounds(Vector2i(target[0], target[1])):
