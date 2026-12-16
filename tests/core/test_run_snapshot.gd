@@ -407,7 +407,8 @@ func test_midfloor_replay_with_pending_lane_and_all_enemy_kinds() -> void:
 		if enemy is Miniboss or enemy is FinalBoss or enemy is BasicDemon:
 			enemy.awake = true
 			enemy.take_damage(1)
-	assert_eq(kinds.size(), 7)
+	assert_eq(kinds.size(), 8)
+	assert_has(kinds, "elite")
 	assert_has(kinds, "carrier")
 	# Put a shooter beside the knight and let its regular AI aim.
 	shooter.cell = source.floor_data.start_cell
@@ -620,3 +621,24 @@ func test_carrier_kill_leaves_acid_but_dusting_does_not() -> void:
 	other._dust_normal_enemies()
 	assert_true(_acid(other).is_empty())
 	assert_eq(other.currency.total, 0)
+
+
+func test_elite_restores_investigation_and_reward() -> void:
+	var main := _spawn_main(42, 4)
+	var elite: Elite
+	for enemy in main.enemies:
+		if enemy is Elite:
+			elite = enemy
+	assert_not_null(elite)
+	elite.take_damage(1)
+	main.noise_bus.emit_noise(main.player.cell, 1000)
+	assert_true(elite.investigating)
+	var resumed := _round_trip(main)
+	var restored: Elite
+	for enemy in resumed.enemies:
+		if enemy is Elite:
+			restored = enemy
+	assert_not_null(restored)
+	assert_eq(restored.to_dict(), elite.to_dict())
+	restored.take_damage(restored.hp)
+	assert_eq(resumed.currency.total, RewardConfig.ELITE_KILL_CURRENCY)

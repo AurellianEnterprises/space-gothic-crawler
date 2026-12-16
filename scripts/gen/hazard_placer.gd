@@ -53,7 +53,8 @@ static func floor_start_occupied(
 ) -> Array[Vector2i]:
 	var cells: Array[Vector2i] = []
 	for enemy in enemies:
-		cells.append(enemy.cell)
+		if not enemy is Elite: # Elites are placed after the strips.
+			cells.append(enemy.cell)
 	if demo != null:
 		cells.append(demo.cell)
 	return cells

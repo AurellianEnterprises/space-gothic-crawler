@@ -43,7 +43,7 @@ static func capture(main: Node) -> Dictionary:
 			continue
 		var row: Dictionary = enemy.call(&"to_dict")
 		row.tier = main._enemy_tiers[enemy]
-		if main.sanctification.is_sanctified(main.floor_index) and row.tier == RewardConfig.Tier.NORMAL:
+		if main.sanctification.is_sanctified(main.floor_index) and main._is_normal(enemy):
 			continue
 		row.group = enemy.assign_group_id(groups) if enemy is SwarmUnit else -1
 		enemies.append(row)
@@ -347,8 +347,9 @@ static func _valid_roster(data: Dictionary, grid: GridMapData, player: Vector2i,
 		"demon": CombatConfig.BASIC_DEMON_HP, "swarm": CombatConfig.SWARM_UNIT_HP,
 		"rush": CombatConfig.RUSH_CRAWLER_HP, "carrier": CombatConfig.CARRIER_HP,
 		"ranged": CombatConfig.RANGED_UNIT_HP, "miniboss": CombatConfig.MINIBOSS_HP,
-		"boss": CombatConfig.BOSS_HP,
+		"boss": CombatConfig.BOSS_HP, "elite": CombatConfig.ELITE_HP,
 	}
+	var elites := 0
 	var carriers := 0
 	var wardens := 0
 	var bosses := 0
@@ -378,6 +379,17 @@ static func _valid_roster(data: Dictionary, grid: GridMapData, player: Vector2i,
 		elif row.kind == "boss":
 			bosses += 1
 			tier = RewardConfig.Tier.BOSS
+		elif row.kind == "elite":
+			elites += 1
+			tier = RewardConfig.Tier.ELITE
+			if sanctified or elites > 1 or data.floor_index < CombatConfig.ELITE_FIRST_FLOOR:
+				return false
+			var target: Variant = row.get("investigate")
+			if not target is Array:
+				return false
+			if not target.is_empty():
+				if not row.awake or not _pair(target) or not grid.is_in_bounds(Vector2i(target[0], target[1])):
+					return false
 		elif sanctified:
 			return false
 		if row.kind == "carrier":
