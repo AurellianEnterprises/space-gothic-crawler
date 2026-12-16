@@ -6,6 +6,8 @@ extends DamageableEntity
 ## line of sight to the player (no WALL or DOOR_CLOSED in between). Once awake,
 ## on each turn it attacks if cardinally adjacent to the player, or otherwise
 ## follows a shortest BFS path (N, E, S, W order), queueing on excessive detours.
+## While it also sees an awake ranged ally, it herds instead: it heads for the
+## tile beside the knight on the side away from that ally (see `_herd_step`).
 
 ## Emitted once when the demon first spots the player and wakes up.
 signal woke_up(demon: BasicDemon)
@@ -156,6 +158,9 @@ static func _dir_from_offset(delta: Vector2i) -> Facing.Dir:
 
 
 func _find_next_step() -> Vector2i:
+	var herd_step := _herd_step()
+	if herd_step != cell:
+		return herd_step
 	var direct := _bfs_path(false)
 	if direct.is_empty():
 		return cell
@@ -168,6 +173,58 @@ func _find_next_step() -> Vector2i:
 			return cell if tile == direct[0] else direct[0]
 		return detour[0]
 	return direct[0]
+
+
+## Herding (#170): when this demon sees the knight and an awake ranged ally,
+## it heads for the tile beside the knight on the side away from that ally,
+## so the knight is pushed toward the ally's firing lane. Returns `cell` when
+## there is nothing to herd toward, which means "chase as usual".
+func _herd_step() -> Vector2i:
+	# Only plain basic demons herd; Carrier and Elite keep their own movement.
+	if get_script() != BasicDemon:
+		return cell
+	if not has_line_of_sight(_grid, cell, _player.cell):
+		return cell
+	var ally := _visible_ranged_ally()
+	if ally == null:
+		return cell
+	var target := _herd_target(ally.cell)
+	if target == _player.cell:
+		return cell
+	var blocked := func(tile: Vector2i) -> bool:
+		return tile == _player.cell or _is_occupied_by_other_demon(tile)
+	var route := DoorBreaking.path(_grid, cell, {target: true}, blocked)
+	if route.is_empty():
+		return cell
+	return route[0]
+
+
+## First awake, living ranged unit (in turn order) this demon can see, or null.
+func _visible_ranged_ally() -> RangedUnit:
+	var turns := _get_turn_manager()
+	if turns == null:
+		return null
+	for actor in turns.get_actors():
+		var ranged := actor as RangedUnit
+		if ranged != null and ranged.is_alive() and ranged.awake \
+				and has_line_of_sight(_grid, cell, ranged.cell):
+			return ranged
+	return null
+
+
+## The free walkable tile next to the knight that lies away from `ranged_cell`
+## (first in N, E, S, W order), or the knight's own cell if there is none.
+func _herd_target(ranged_cell: Vector2i) -> Vector2i:
+	var away := _player.cell - ranged_cell
+	for dir: Facing.Dir in Facing.Dir.values():
+		var step := Facing.offset(dir)
+		if step.x * away.x + step.y * away.y <= 0:
+			continue
+		var tile := _player.cell + step
+		if not _grid.is_walkable(tile) or _is_occupied_by_other_demon(tile):
+			continue
+		return tile
+	return _player.cell
 
 
 ## Excludes the starting cell and the knight.
