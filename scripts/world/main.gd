@@ -316,6 +316,7 @@ func _enter_floor(state: Dictionary = {}) -> void:
 	telegraph_board.clear()
 	noise_bus.clear()
 	floor_data = FloorGenerator.generate(run_seed, floor_index) if state.is_empty() else state.floor
+	noise_bus.grid = floor_data.grid
 	player = PlayerState.new(floor_data.start_cell)
 	if not state.is_empty():
 		player.cell = state.cell
