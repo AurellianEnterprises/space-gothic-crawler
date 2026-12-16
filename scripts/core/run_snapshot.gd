@@ -93,6 +93,8 @@ static func capture(main: Node) -> Dictionary:
 		},
 		"boss_defeated": bool(main.is_boss_defeated),
 		"run_won": bool(main.is_run_won),
+		"damage_taken": int(main.damage_taken),
+		"enemies_killed": int(main.enemies_killed),
 	}
 	if not pools.is_empty():
 		snapshot.acid_pools = pools
@@ -244,6 +246,18 @@ static func _parse(data: Variant) -> Dictionary:
 	if typeof(dict["boss_defeated"]) != TYPE_BOOL or typeof(dict["run_won"]) != TYPE_BOOL:
 		return _fail()
 
+	var damage_taken := 0
+	if dict.has("damage_taken"):
+		if not _is_int(dict["damage_taken"]) or int(dict["damage_taken"]) < 0:
+			return _fail()
+		damage_taken = int(dict["damage_taken"])
+
+	var enemies_killed := 0
+	if dict.has("enemies_killed"):
+		if not _is_int(dict["enemies_killed"]) or int(dict["enemies_killed"]) < 0:
+			return _fail()
+		enemies_killed = int(dict["enemies_killed"])
+
 	var state := {
 		"run_seed": int(dict["run_seed"]),
 		"floor_index": floor_index,
@@ -259,6 +273,8 @@ static func _parse(data: Variant) -> Dictionary:
 		"utility_cooldown": utility_cooldown,
 		"boss_defeated": bool(dict["boss_defeated"]),
 		"run_won": bool(dict["run_won"]),
+		"damage_taken": damage_taken,
+		"enemies_killed": enemies_killed,
 	}
 	var floor_fields := ["cell", "facing", "table_state", "miniboss_defeated", "enemies"]
 	if int(dict.format_version) == 1:

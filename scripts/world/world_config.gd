@@ -41,6 +41,7 @@ const HEART_EMPTY_TEXTURE := "res://assets/placeholder/heart_empty_placeholder.s
 const CURRENCY_ICON_TEXTURE := "res://assets/placeholder/hud_currency_placeholder.svg"
 const GAME_OVER_TEXTURE := "res://assets/placeholder/game_over_placeholder.svg"
 const RESTART_TEXTURE := "res://assets/placeholder/button_restart_placeholder.svg"
+const BUTTON_SHARE_TEXTURE := "res://assets/placeholder/button_share_placeholder.svg"
 const BUTTON_PLUS_TEXTURE := "res://assets/placeholder/button_plus_placeholder.svg"
 const BUTTON_MINUS_TEXTURE := "res://assets/placeholder/button_minus_placeholder.svg"
 const BUTTON_CONFIRM_TEXTURE := "res://assets/placeholder/button_confirm_placeholder.svg"

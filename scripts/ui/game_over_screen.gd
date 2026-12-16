@@ -1,10 +1,11 @@
 class_name GameOverScreen
 extends ColorRect
-## Covers the screen when the knight dies. Its one button asks for a new run.
+## Covers the screen when the knight dies, offering debrief sharing and restart.
 ##
 ## While visible it catches every touch, so nothing behind it can be pressed.
 
 signal restart_requested
+signal share_requested
 
 const _BACKGROUND := Color(0.05, 0.02, 0.04, 0.88)
 const _SKULL_SCALE := 3
@@ -36,16 +37,15 @@ func _ready() -> void:
 	)
 	column.add_child(skull)
 
-	var button := TextureButton.new()
-	button.name = "RestartButton"
-	button.texture_normal = load(WorldConfig.RESTART_TEXTURE)
-	button.ignore_texture_size = true
-	button.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
-	button.custom_minimum_size = Vector2.ONE * InputConfig.BUTTON_SIZE
-	button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	# Without this, Space and the arrow keys could also operate the button.
-	button.focus_mode = Control.FOCUS_NONE
-	button.pressed.connect(restart_requested.emit)
-	button.button_down.connect(button.set_modulate.bind(InputConfig.BUTTON_PRESSED_TINT))
-	button.button_up.connect(button.set_modulate.bind(Color.WHITE))
-	column.add_child(button)
+	var buttons := HBoxContainer.new()
+	buttons.name = "Buttons"
+	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	buttons.add_theme_constant_override(&"separation", InputConfig.BUTTON_SPACING)
+	column.add_child(buttons)
+
+	ConfirmPopup.add_icon(
+		buttons, "ShareButton", WorldConfig.BUTTON_SHARE_TEXTURE, share_requested.emit
+	)
+	ConfirmPopup.add_icon(
+		buttons, "RestartButton", WorldConfig.RESTART_TEXTURE, restart_requested.emit
+	)
