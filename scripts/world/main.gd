@@ -66,6 +66,7 @@ var _enemy_pips: Dictionary[DamageableEntity, HealthPips] = {}
 
 @onready var _world: Node2D = $World
 @onready var _floor_view: FloorView = $World/FloorView
+@onready var _corruption_view: CorruptionView = $World/CorruptionView
 @onready var _elevator: Sprite2D = $World/Elevator
 @onready var _altar: AltarView = $World/Altar
 @onready var _upgrade_table_view: UpgradeTableView = $World/UpgradeTable
@@ -361,6 +362,7 @@ func _enter_floor(state: Dictionary = {}) -> void:
 	var sector := SectorConfig.for_floor(floor_index)
 	floor_data.grid.door_broken.connect(_on_door_broken)
 	_floor_view.show_grid(floor_data.grid, sector)
+	_corruption_view.show_corruption(floor_data.grid, streak_difficulty)
 	_sector_icon.texture = load(sector["icon"])
 	_elevator.position = WorldConfig.cell_center(floor_data.elevator_cell)
 	_altar.show_altar(_altar_cell(), sanctification.is_sanctified(floor_index))
