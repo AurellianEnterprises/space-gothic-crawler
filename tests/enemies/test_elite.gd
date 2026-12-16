@@ -26,6 +26,21 @@ func test_seeded_spawn_across_floors() -> void:
 			assert_eq(cells[0], cells[1])
 
 
+func test_elites_avoid_fire_vents() -> void:
+	for run_seed in [45, 46, 55, 56, 63]:
+		for depth in range(4, 11):
+			var data := FloorGenerator.generate(run_seed, depth)
+			var knight := PlayerState.new(data.start_cell)
+			var roster := EnemySpawner.initial_roster(data, run_seed, depth, knight, TelegraphBoard.new())
+			var occupied := HazardPlacer.floor_start_occupied(roster, null)
+			var strips := HazardPlacer.place(data, run_seed, depth, occupied)
+			var vents := HazardPlacer.place_fire_vents(data, run_seed, depth, occupied, strips)
+			for enemy in roster:
+				if enemy is Elite:
+					for vent in vents:
+						assert_false(vent.cells.has(enemy.cell), "seed %d floor %d" % [run_seed, depth])
+
+
 func test_noise_walk_wait_and_melee() -> void:
 	var grid := GridMapData.new(Vector2i(9, 9), GridMapData.Cell.FLOOR)
 	for y in 9:

@@ -136,10 +136,13 @@ static func initial_roster(
 			var spawn: Vector2i = candidates.pop_at(pick)
 			occupied.append(spawn)
 			carrier = Carrier.new(spawn, floor_data.grid, player, telegraph_board)
-		# Reserve existing strips first so older saves reproduce the same hazard layout.
-		for strip in HazardPlacer.place(floor_data, run_seed, floor_index, occupied):
+		# Reserve hazards first so older saves reproduce the same layout.
+		var strips := HazardPlacer.place(floor_data, run_seed, floor_index, occupied)
+		for strip in strips:
 			for tile in strip.cells:
 				candidates.erase(tile)
+		for vent in HazardPlacer.place_fire_vents(floor_data, run_seed, floor_index, occupied, strips):
+			candidates.erase(vent.cells[0])
 		if floor_index >= CombatConfig.ELITE_FIRST_FLOOR and not candidates.is_empty():
 			var index := service.stream(&"elite").randi_range(0, candidates.size() - 1)
 			result.append(Elite.new(candidates[index], floor_data.grid, player, telegraph_board))
