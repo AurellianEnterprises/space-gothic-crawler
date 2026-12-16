@@ -291,7 +291,7 @@ func _open_pause() -> void:
 	turns.paused = true
 	_player_input.set_process_unhandled_input(false)
 	_pause_menu.sync_settings(settings)
-	_pause_menu.open(upgrades, _discovered_upgrades())
+	_pause_menu.open(upgrades, _discovered_upgrades(), run_seed)
 
 
 func _apply_settings() -> void:

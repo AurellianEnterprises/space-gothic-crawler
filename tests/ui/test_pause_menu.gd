@@ -289,3 +289,69 @@ func test_broken_settings_file_uses_defaults_on_launch() -> void:
 		scene_menu.find_child("ShakeToggle", true, false).texture_normal.resource_path,
 		WorldConfig.BUTTON_SHAKE_ON_TEXTURE
 	)
+
+
+func test_pause_menu_shows_current_run_seed_as_plain_text() -> void:
+	_press(pause_button)
+	await wait_process_frames(2)
+	var seed_node: Node = menu.find_child("SeedLabel", true, false)
+	assert_not_null(seed_node)
+	assert_true(seed_node is Label, "seed readout is a Label")
+	assert_false(seed_node is BaseButton, "seed readout is plain text, not a button")
+	var seed_label := seed_node as Label
+	assert_eq(seed_label.mouse_filter, Control.MOUSE_FILTER_IGNORE)
+	assert_true(seed_label.is_visible_in_tree())
+	assert_eq(seed_label.text, "Seed %d" % main.run_seed)
+
+	var viewport_rect := menu.get_viewport_rect()
+	assert_true(
+		viewport_rect.encloses(seed_label.get_global_rect()),
+		"seed readout fits inside the screen"
+	)
+
+	# Opening the skill tree hides the pause buttons and seed readout; closing restores them.
+	_press(menu.find_child("Tree", true, false))
+	assert_false(seed_label.is_visible_in_tree())
+	_press(menu.find_child("Close", true, false))
+	assert_true(seed_label.is_visible_in_tree())
+
+	# Restarting picks a new seed, and reopening pause shows the updated seed.
+	var old_seed: int = main.run_seed
+	_press(menu.find_child("Restart", true, false))
+	_press(menu.find_child("ConfirmRestart", true, false))
+	assert_ne(main.run_seed, old_seed)
+	_press(pause_button)
+	assert_eq(seed_label.text, "Seed %d" % main.run_seed)
+
+
+func test_challenge_run_pause_menu_shows_replayed_seed() -> void:
+	# Free the default Main from before_each so only the challenge run handles input.
+	main.free()
+	var screen := SlotScreen.new()
+	screen.save_dir = _temp_dir
+	add_child_autofree(screen)
+	await wait_process_frames(1)
+
+	var remembered_seed := 987654
+	screen.slots.remember_seed(1, remembered_seed)
+	screen.open_slot(1, true)
+	await wait_process_frames(2)
+
+	var challenge_main: Node2D = screen.main
+	assert_eq(challenge_main.run_seed, remembered_seed)
+	var challenge_menu: PauseMenu = challenge_main.get_node("Hud/PauseMenu")
+	var challenge_pause: TextureButton = challenge_main.get_node("Hud/PauseCorner/Pause")
+	_press(challenge_pause)
+	await wait_process_frames(1)
+
+	var seed_label := challenge_menu.find_child("SeedLabel", true, false) as Label
+	assert_not_null(seed_label)
+	assert_true(seed_label.is_visible_in_tree())
+	assert_eq(seed_label.text, "Seed %d" % remembered_seed)
+
+	# Restarting a challenge run replays the same seed and keeps showing it in pause.
+	_press(challenge_menu.find_child("Restart", true, false))
+	_press(challenge_menu.find_child("ConfirmRestart", true, false))
+	assert_eq(challenge_main.run_seed, remembered_seed)
+	_press(challenge_pause)
+	assert_eq(seed_label.text, "Seed %d" % remembered_seed)

@@ -7,10 +7,13 @@ signal setting_toggled(setting: StringName, enabled: bool)
 
 const PAUSE_ICON := "res://assets/placeholder/button_pause_placeholder.svg"
 const RESUME_ICON := "res://assets/placeholder/button_wait_interact_placeholder.svg"
+const _SEED_FONT_SIZE := 40
+const _SEED_COLOR := Color(0.85, 0.78, 0.64, 0.9)
 
 var _buttons := VBoxContainer.new()
 var _details := VBoxContainer.new()
 var _tree := SkillTreeView.new()
+var _seed_label := Label.new()
 var _sound_button: TextureButton
 var _vibration_button: TextureButton
 var _shake_button: TextureButton
@@ -59,6 +62,15 @@ func _ready() -> void:
 
 	_restart = ConfirmPopup.add_icon(_buttons, "Restart", WorldConfig.RESTART_TEXTURE, _request_restart)
 
+	_seed_label.name = "SeedLabel"
+	_seed_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_seed_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_seed_label.add_theme_font_size_override(&"font_size", _SEED_FONT_SIZE)
+	_seed_label.add_theme_color_override(&"font_color", _SEED_COLOR)
+	_seed_label.add_theme_constant_override(&"outline_size", 8)
+	_seed_label.add_theme_color_override(&"font_outline_color", Color.BLACK)
+	_buttons.add_child(_seed_label)
+
 	_details.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_details)
 	var scroll := ScrollContainer.new()
@@ -74,7 +86,8 @@ func _ready() -> void:
 	_refresh_toggle_icons()
 
 
-func open(upgrades: RunUpgrades, discovered: Array = []) -> void:
+func open(upgrades: RunUpgrades, discovered: Array = [], run_seed: int = 0) -> void:
+	_seed_label.text = "Seed %d" % run_seed
 	_tree.discovered = discovered
 	_tree.show_upgrades(upgrades)
 	_show_tree(false)
