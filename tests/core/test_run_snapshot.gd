@@ -620,3 +620,32 @@ func test_carrier_kill_leaves_acid_but_dusting_does_not() -> void:
 	other._dust_normal_enemies()
 	assert_true(_acid(other).is_empty())
 	assert_eq(other.currency.total, 0)
+
+
+func test_ranged_investigation_survives_midfloor_save() -> void:
+	var source := _spawn_main(42, 10)
+	var shooter: RangedUnit
+	for enemy in source.enemies:
+		if enemy is RangedUnit:
+			shooter = enemy
+			break
+	assert_not_null(shooter)
+	shooter.on_noise(source.player.cell, 1)
+	var target := _round_trip(source)
+	var restored: RangedUnit
+	for enemy in target.enemies:
+		if enemy is RangedUnit and enemy.cell == shooter.cell:
+			restored = enemy
+	assert_not_null(restored)
+	assert_true(restored.investigating)
+	assert_eq(restored.investigate_cell, source.player.cell)
+	for scene in [source, target]:
+		assert_true(scene.turns.submit_action(TurnAction.wait()))
+	assert_eq(RunSnapshot.capture(target), RunSnapshot.capture(source))
+	var snap := RunSnapshot.capture(source)
+	for bad_value in [[1], "x", [0.5, 1]]:
+		var bad := snap.duplicate(true)
+		for row in bad.enemies:
+			if row.kind == "ranged":
+				row.investigate = bad_value
+		assert_eq(source.resume_from(bad), ERR_INVALID_DATA)
