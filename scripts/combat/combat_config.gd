@@ -4,6 +4,11 @@ extends RefCounted
 ##
 ## Owner-approved starting balance from issue #13.
 
+# --- Elite ---
+
+const ELITE_FIRST_FLOOR := 4
+const ELITE_HP := 8
+
 # --- Carrier ---
 
 const CARRIER_FIRST_FLOOR := 5

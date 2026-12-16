@@ -18,6 +18,8 @@ func show_demon(demon: BasicDemon) -> void:
 		return
 	if demon is Carrier:
 		texture = preload("res://assets/placeholder/carrier_placeholder.svg")
+	elif demon is Elite:
+		texture = preload("res://assets/placeholder/elite_placeholder.svg")
 	position = WorldConfig.cell_center(demon.cell)
 	# The art faces north, and Facing.Dir counts clockwise quarter turns from north.
 	rotation_degrees = 90.0 * demon.facing

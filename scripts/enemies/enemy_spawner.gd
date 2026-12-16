@@ -120,7 +120,7 @@ static func initial_roster(
 	):
 		occupied.append(crawler.cell)
 		result.append(crawler)
-	if floor_index >= CombatConfig.CARRIER_FIRST_FLOOR:
+	if floor_index >= mini(CombatConfig.ELITE_FIRST_FLOOR, CombatConfig.CARRIER_FIRST_FLOOR):
 		var candidates := _collect_candidates(floor_data)
 		var beacon := BossSpawner.beacon_room(floor_data)
 		for i in range(candidates.size() - 1, -1, -1):
@@ -128,12 +128,27 @@ static func initial_roster(
 			if occupied.has(cell) or floor_data.altar_room.has_point(cell) \
 					or floor_data.upgrade_table_room.has_point(cell) or beacon.has_point(cell):
 				candidates.remove_at(i)
-		if not candidates.is_empty():
-			var service := RngServiceScript.new()
-			service.start_run(("%d:%d" % [run_seed, floor_index]).sha256_buffer().decode_s64(0))
+		var service := RngServiceScript.new()
+		service.start_run(("%d:%d" % [run_seed, floor_index]).sha256_buffer().decode_s64(0))
+		var carrier: Carrier
+		if floor_index >= CombatConfig.CARRIER_FIRST_FLOOR and not candidates.is_empty():
 			var pick := service.stream(&"carrier").randi_range(0, candidates.size() - 1)
-			service.free()
-			result.append(Carrier.new(candidates[pick], floor_data.grid, player, telegraph_board))
+			var spawn: Vector2i = candidates.pop_at(pick)
+			occupied.append(spawn)
+			carrier = Carrier.new(spawn, floor_data.grid, player, telegraph_board)
+		# Reserve hazards first so older saves reproduce the same layout.
+		var strips := HazardPlacer.place(floor_data, run_seed, floor_index, occupied)
+		for strip in strips:
+			for tile in strip.cells:
+				candidates.erase(tile)
+		for vent in HazardPlacer.place_fire_vents(floor_data, run_seed, floor_index, occupied, strips):
+			candidates.erase(vent.cells[0])
+		if floor_index >= CombatConfig.ELITE_FIRST_FLOOR and not candidates.is_empty():
+			var index := service.stream(&"elite").randi_range(0, candidates.size() - 1)
+			result.append(Elite.new(candidates[index], floor_data.grid, player, telegraph_board))
+		if carrier != null:
+			result.append(carrier)
+		service.free()
 	return result
 
 
@@ -144,6 +159,8 @@ static func from_dict(
 	var grid := floor_data.grid
 	var enemy: DamageableEntity
 	match row.kind:
+		"elite":
+			enemy = Elite.new(cell, grid, player, board)
 		"carrier":
 			enemy = Carrier.new(cell, grid, player, board)
 		"demon":

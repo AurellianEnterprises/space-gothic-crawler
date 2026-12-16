@@ -65,6 +65,8 @@ func _spawn_enemies(run_seed: int, floor_index: int) -> void:
 			_register(enemy, RewardConfig.Tier.MINIBOSS)
 		elif enemy is FinalBoss:
 			_register(enemy, RewardConfig.Tier.BOSS)
+		elif enemy is Elite:
+			_register(enemy, RewardConfig.Tier.ELITE)
 		else:
 			_register(enemy)
 
@@ -87,7 +89,7 @@ func _register(
 	_currency.watch(enemy, tier)
 	if enemy is Carrier:
 		enemy.died.connect(_leave_acid.bind(weakref(enemy)))
-	if enemy is Carrier or enemy is RangedUnit or enemy is Miniboss or enemy is FinalBoss:
+	if enemy is Elite or enemy is Carrier or enemy is RangedUnit or enemy is Miniboss or enemy is FinalBoss:
 		enemy.attack.hit_player.connect(_on_hit)
 	else:
 		enemy.connect(&"attacked_player", _on_enemy_attacked)
