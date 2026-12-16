@@ -16,10 +16,12 @@ const DEFAULT_DIR := "user://saves"
 const _MAX_JSON_SAFE_INT := 9007199254740992.0
 
 var base_dir: String
+var is_challenge: bool
 
 
-func _init(directory: String = DEFAULT_DIR) -> void:
+func _init(directory: String = DEFAULT_DIR, challenge := false) -> void:
 	base_dir = directory
+	is_challenge = challenge
 
 
 static func is_valid_index(index: int) -> bool:
@@ -30,7 +32,30 @@ static func is_valid_index(index: int) -> bool:
 func slot_path(index: int) -> String:
 	if base_dir.is_empty() or not is_valid_index(index):
 		return ""
-	return base_dir.path_join("slot_%d.json" % index)
+	var pattern := "slot_%d_challenge.json" if is_challenge else "slot_%d.json"
+	return base_dir.path_join(pattern % index)
+
+
+## Start from the normal run's seed, never its current floor or inventory.
+func challenge_seed(index: int, fresh: int) -> int:
+	if not is_valid_index(index) or base_dir.is_empty():
+		return fresh
+	var normal := SaveSlots.new(base_dir).read(index)
+	if normal.error == OK:
+		return normal.snapshot.run_seed
+	var path := base_dir.path_join("slot_%d.seed" % index)
+	if FileAccess.file_exists(path):
+		var value := FileAccess.get_file_as_string(path)
+		if value.is_valid_int() and str(value.to_int()) == value:
+			return value.to_int()
+	remember_seed(index, fresh)
+	return fresh
+
+
+func remember_seed(index: int, run_seed: int) -> void:
+	if is_valid_index(index) and not base_dir.is_empty():
+		if not _write_atomic(base_dir.path_join("slot_%d.seed" % index), str(run_seed)):
+			push_warning("Could not save replay seed for slot %d" % index)
 
 
 ## Returns the persistent progress path for slot `index` (1..SLOT_COUNT), or "" when invalid.
@@ -63,6 +88,8 @@ func discovered_upgrades(index: int) -> Array:
 
 
 func record_purchase(index: int, basket: Array[StringName]) -> bool:
+	if is_challenge:
+		return true
 	var path := progress_path(index)
 	if path.is_empty():
 		return false
@@ -77,6 +104,8 @@ func record_purchase(index: int, basket: Array[StringName]) -> bool:
 ## Records a Call of Aid or Shepherd victory for slot `index`. Call of Aid adds 1. Shepherd adds 1
 ## and stores a shield; if a shield is already stored it adds 1 more instead (only one is kept).
 func record_win(index: int, ending: EndingRules.Kind = EndingRules.Kind.CALL_OF_AID) -> bool:
+	if is_challenge:
+		return true
 	if ending != EndingRules.Kind.CALL_OF_AID and ending != EndingRules.Kind.SHEPHERD:
 		return false
 	var path := progress_path(index)
@@ -97,6 +126,8 @@ func record_win(index: int, ending: EndingRules.Kind = EndingRules.Kind.CALL_OF_
 ## Records a death for slot `index`. A stored shield is consumed and keeps the streak;
 ## otherwise the streak breaks to 0.
 func record_loss(index: int) -> bool:
+	if is_challenge:
+		return true
 	var path := progress_path(index)
 	if path.is_empty():
 		return false

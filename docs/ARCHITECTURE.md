@@ -506,6 +506,12 @@ Main
   Only validated saves show a trash button. The shared `ConfirmPopup` check deletes that slot
   and restores the plus on success. The X leaves it unchanged. When the run's game-over or victory restart button is pressed,
   Main emits `exit_requested`; the slot screen frees Main and shows the refreshed cards again.
+- **Challenge runs** use the replay button beside each slot. A challenge instance of `SaveSlots`
+  uses the same snapshot format in `slot_N_challenge.json`. It reads normal progress for difficulty
+  and discovery but ignores progression writes. The button resumes that file first. A fresh challenge
+  starts on floor 1 at the current streak difficulty with the normal save's seed, falling back to
+  `slot_N.seed`. Normal wins and deaths record this seed. If neither seed exists, the first challenge
+  records a fresh one. Restarting a challenge retains its seed.
 - **Autosave** lives in Main and is active only when `active_slot > 0` (Main loaded on its own, as in
   scene tests, never touches disk; its restart buttons still call `restart()`). `Main.autosave()`
   writes a mid-floor `RunSnapshot` after every finished turn (`TurnManager.turn_ended`, reconnected

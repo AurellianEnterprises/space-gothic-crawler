@@ -112,6 +112,8 @@ func _ready() -> void:
 	else:
 		if _is_saving():
 			run_seed = _new_seed()
+			if save_slots.is_challenge:
+				run_seed = save_slots.challenge_seed(active_slot, run_seed)
 		_start_run()
 		autosave()
 
@@ -141,6 +143,8 @@ func _is_saving() -> bool:
 ## A finished run can't be resumed, so dying or winning empties the active slot.
 func _clear_active_slot() -> void:
 	if _is_saving():
+		if not save_slots.is_challenge:
+			save_slots.remember_seed(active_slot, run_seed)
 		save_slots.delete(active_slot)
 
 
@@ -151,11 +155,12 @@ func _on_restart_requested() -> void:
 		restart()
 
 
-## Begins a new run on floor 1 with full health and a new seed. With an active slot (the
+## Begins on floor 1 with full health. Challenges replay their seed. With an active slot (the
 ## pause menu's restart), the new run's floor-1 start replaces the slot's old save.
 func restart() -> void:
 	_pending_resume = {}
-	run_seed = _new_seed()
+	if not _is_saving() or not save_slots.is_challenge:
+		run_seed = _new_seed()
 	floor_index = 1
 	_start_run()
 	autosave()
