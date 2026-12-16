@@ -73,6 +73,68 @@ func test_project_opens_on_the_slot_screen() -> void:
 	assert_eq(ProjectSettings.get_setting("application/run/main_scene"), "res://scenes/start.tscn")
 
 
+func test_challenge_replays_floor_and_resumes_without_touching_normal_save() -> void:
+	var screen := _screen()
+	var slots := screen.slots
+	slots.remember_seed(1, 77)
+	assert_true(slots.write(1, _snapshot_on_floor(3)))
+	assert_true(slots.record_win(1, EndingRules.Kind.SHEPHERD))
+	var normal := FileAccess.get_file_as_string(slots.slot_path(1))
+	var progress := FileAccess.get_file_as_string(slots.progress_path(1))
+	screen.refresh()
+	await wait_process_frames(2)
+	for index in range(1, 4):
+		var button: TextureButton = screen.find_child("Challenge%d" % index, true, false)
+		assert_gte(button.size.x, float(InputConfig.BUTTON_SIZE))
+		assert_gte(button.size.y, float(InputConfig.BUTTON_SIZE))
+		assert_ne(button.texture_normal, null)
+	screen.find_child("Challenge1", true, false).pressed.emit()
+	var run: Node = screen.main
+	assert_eq(run.run_seed, 503)
+	assert_eq(run.floor_index, 1)
+	assert_eq(run.streak_difficulty, CombatConfig.difficulty_for_streak(1))
+	var cells: PackedByteArray = run.floor_data.grid._cells.duplicate()
+	run.turns.submit_action(TurnAction.wait())
+	run.exit_requested.emit()
+	screen.open_slot(1, true)
+	assert_eq(screen.main.turns.get_turn(), 1)
+	assert_eq(screen.main.run_seed, 503)
+	screen.main.restart()
+	assert_eq(screen.main.floor_data.grid._cells, cells)
+	var basket: Array[StringName] = [&"keen_edge"]
+	screen.main._on_upgrades_purchased(basket)
+	_win_active_run(screen.main, true)
+	screen.main.exit_requested.emit()
+	assert_eq(FileAccess.get_file_as_string(slots.progress_path(1)), progress)
+	assert_eq(SaveSlots.new(_temp_dir, true).read(1).error, ERR_FILE_NOT_FOUND)
+	screen.open_slot(1, true)
+	screen.main.apply_hit_to_player(
+		screen.main.health.half_hearts, screen.main.player.cell + Vector2i.UP
+	)
+	assert_eq(SaveSlots.new(_temp_dir, true).read(1).error, ERR_FILE_NOT_FOUND)
+	assert_eq(FileAccess.get_file_as_string(slots.progress_path(1)), progress)
+	assert_eq(FileAccess.get_file_as_string(slots.slot_path(1)), normal)
+
+
+func test_empty_challenge_records_seed_and_normal_finish_supersedes_it() -> void:
+	var screen := _screen()
+	screen.open_slot(2, true)
+	var first: int = screen.main.run_seed
+	assert_eq(screen.main.streak_difficulty, 0)
+	assert_eq(screen.slots.read(2).error, ERR_FILE_NOT_FOUND)
+	assert_eq(screen.slots.challenge_seed(2, first + 1), first)
+	_win_active_run(screen.main, false)
+	screen.main.exit_requested.emit()
+	assert_false(FileAccess.file_exists(screen.slots.progress_path(2)))
+	assert_true(screen.slots.write(2, _snapshot_on_floor(2)))
+	screen.open_slot(2)
+	_win_active_run(screen.main, false)
+	screen.main.exit_requested.emit()
+	screen.open_slot(2, true)
+	assert_eq(screen.main.run_seed, 502)
+	assert_eq(screen.main.floor_index, 1)
+
+
 func test_cards_show_empty_or_floor_number() -> void:
 	var slots := SaveSlots.new(_temp_dir)
 	assert_true(slots.write(2, _snapshot_on_floor(4)))

@@ -7,11 +7,12 @@ const MAIN_SCENE := "res://scenes/main.tscn"
 const RUN_ICON := "res://assets/placeholder/slot_saved_floppy_placeholder.svg"
 const EMPTY_ICON := "res://assets/placeholder/button_plus_placeholder.svg"
 const DELETE_ICON := "res://assets/placeholder/button_delete_placeholder.svg"
+const CHALLENGE_ICON := "res://assets/placeholder/button_restart_placeholder.svg"
 const STREAK_ICON := "res://assets/placeholder/slot_streak_placeholder.svg"
 const SHIELD_ICON := "res://assets/placeholder/slot_shield_wings_placeholder.svg"
 const _BACKGROUND := Color(0.05, 0.02, 0.04)
 const _SPACING := 60
-const _CARD_SIZE := Vector2(600, 260)
+const _CARD_SIZE := Vector2(540, 260)
 const _NUMBER_COLOR := Color(1, 0.84, 0.54, 1)
 const _STREAK_ICON_SIZE := 40
 const _STREAK_ZERO_MODULATE := Color(0.55, 0.52, 0.58, 0.7)
@@ -55,13 +56,14 @@ func _confirm_delete() -> void:
 
 
 ## Opens slot `index`: resumes its suspended run, or starts a new run there.
-func open_slot(index: int) -> void:
+func open_slot(index: int, challenge := false) -> void:
 	if main != null or _delete_popup.visible or not SaveSlots.is_valid_index(index):
 		return
 	var next: Node = load(MAIN_SCENE).instantiate()
 	next.active_slot = index
-	next.save_slots = slots
-	var saved := slots.read(index)
+	var storage := SaveSlots.new(save_dir, true) if challenge else slots
+	next.save_slots = storage
+	var saved := storage.read(index)
 	if saved["error"] == OK:
 		next.resume_from(saved["snapshot"])
 	next.exit_requested.connect(_on_main_exit_requested)
@@ -134,7 +136,8 @@ func _build_cards() -> void:
 		number.name = "Number"
 		number.add_theme_color_override(&"font_color", _NUMBER_COLOR)
 		number.add_theme_constant_override(&"outline_size", 12)
-		number.add_theme_font_size_override(&"font_size", 96)
+		number.add_theme_font_size_override(&"font_size", 80)
+		number.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		number.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(number)
 
@@ -197,6 +200,10 @@ func _build_cards() -> void:
 		line.add_theme_constant_override(&"separation", InputConfig.BUTTON_SPACING)
 		column.add_child(line)
 		line.add_child(button)
+		var replay := ConfirmPopup.add_icon(
+			line, "Challenge%d" % index, CHALLENGE_ICON, open_slot.bind(index, true)
+		)
+		replay.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		var trash := ConfirmPopup.add_icon(
 			line, "Delete%d" % index, DELETE_ICON, _request_delete.bind(index)
 		)
