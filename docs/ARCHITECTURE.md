@@ -472,7 +472,7 @@ Main
   After altar and table checks, interacting on or facing the lit beacon is free. Main disables
   gameplay input and emits `run_won(kind, sanctified_count)` once. `EndingRules` selects Shepherd
   for all ten sanctified floors and Call of Aid otherwise. `EndingScreen` shows the corresponding
-  emblem and one pip per floor, then routes share and restart to Main.
+  emblem and one pip per floor, then routes share and restart to Main. No result is persisted.
 - **Death:** Main unregisters every demon, which also stops those that haven't acted yet this turn,
   turns off `PlayerInput`'s input handling, and shows `GameOverScreen`, which catches all touches
   and routes share and restart to Main.
