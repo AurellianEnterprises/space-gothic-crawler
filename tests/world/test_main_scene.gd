@@ -157,10 +157,11 @@ func test_toggling_the_overlay_is_not_a_turn() -> void:
 
 func test_floor_spawns_and_draws_basic_demons() -> void:
 	var expected := CombatConfig.basic_demon_count_for_floor(main.floor_index)
-	# The floor's Warden comes after the demons.
-	assert_eq(main.enemies.size(), expected + 1)
+	# The floor's Warden (and optional currency guard) come after the demons.
+	var minibosses := 1 + int(main.floor_data.currency_room.has_area())
+	assert_eq(main.enemies.size(), expected + minibosses)
 	var enemies_node: Node2D = main.get_node("World/Enemies")
-	assert_eq(enemies_node.get_child_count(), expected + 1)
+	assert_eq(enemies_node.get_child_count(), expected + minibosses)
 	for i in expected:
 		var demon: BasicDemon = main.enemies[i]
 		var view: DemonView = enemies_node.get_child(i)

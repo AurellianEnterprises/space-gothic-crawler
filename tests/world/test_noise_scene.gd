@@ -101,7 +101,7 @@ func test_scene_shot_wakes_in_range_swarm_group_only_and_ignores_other_types() -
 			swarms.append(enemy)
 		elif enemy is RangedUnit:
 			ranged_units.append(enemy)
-		elif enemy is Miniboss:
+		elif enemy is Miniboss and not enemy.guards_currency:
 			wardens.append(enemy)
 
 	assert_gt(demons.size(), 0)

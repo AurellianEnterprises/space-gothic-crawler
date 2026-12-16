@@ -77,8 +77,14 @@ func test_art_matches_the_tile_size() -> void:
 
 
 func test_planting_dusts_every_normal_enemy_without_kills_or_currency() -> void:
-	var dusted: Array[DamageableEntity] = main.enemies.duplicate()
-	var warden: Miniboss = dusted.pop_back()
+	var dusted: Array[DamageableEntity] = []
+	var survivors: Array[DamageableEntity] = []
+	for enemy: DamageableEntity in main.enemies:
+		if enemy is Miniboss:
+			survivors.append(enemy)
+		else:
+			dusted.append(enemy)
+	assert_gt(survivors.size(), 0)
 	assert_true(dusted.any(func(enemy: Object) -> bool: return enemy is BasicDemon))
 	assert_true(dusted.any(func(enemy: Object) -> bool: return enemy is SwarmUnit))
 	assert_true(dusted.any(func(enemy: Object) -> bool: return enemy is RangedUnit))
@@ -88,10 +94,10 @@ func test_planting_dusts_every_normal_enemy_without_kills_or_currency() -> void:
 
 	_key(KEY_SPACE)
 
-	assert_eq(main.enemies, [warden])
-	assert_eq(main.turns.get_actors(), [warden])
-	assert_eq(main.attacks.get_targets(), [warden])
-	assert_eq(main.get_node("World/Enemies").get_child_count(), 1)
+	assert_eq(main.enemies, survivors)
+	assert_eq(main.turns.get_actors(), survivors)
+	assert_eq(main.attacks.get_targets(), survivors)
+	assert_eq(main.get_node("World/Enemies").get_child_count(), survivors.size())
 	var puffs := _dust_puffs()
 	assert_eq(puffs.size(), dusted.size() + 1)
 	assert_eq(puffs.back().position, WorldConfig.cell_center(main.demonstration.cell))
@@ -168,7 +174,7 @@ func test_planting_again_waits_and_does_not_heal_again() -> void:
 
 func test_planting_cancels_a_ranged_warning() -> void:
 	_move_enemies_away()
-	var unit: RangedUnit = main.enemies[-2] # The Warden is last.
+	var unit: RangedUnit = main.enemies.filter(func(e: Object) -> bool: return e is RangedUnit)[0]
 	unit.cell = altar + Vector2i.UP
 	_place_knight(altar, Facing.Dir.SOUTH)
 	_key(KEY_J) # Swing away from the unit to spend a turn so the unit starts its warning.
@@ -191,7 +197,7 @@ func test_caged_demon_fears_last_kill_then_dusts_without_reward() -> void:
 	for collection in [main.turns.get_actors(), main.attacks.get_targets(), main.enemies]:
 		for member in collection:
 			assert_ne(member, demo)
-	var normal: Array = main.enemies.slice(0, -1)
+	var normal: Array = main.enemies.filter(func(enemy: Object) -> bool: return not (enemy is Miniboss))
 	for enemy in normal:
 		assert_eq(demo.state, DemonstrationDemon.State.MENACING)
 		enemy.take_damage(99)

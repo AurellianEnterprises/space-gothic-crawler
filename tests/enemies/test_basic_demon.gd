@@ -322,7 +322,12 @@ func _simulate_floor(run_seed: int, floor_index: int, moves: Array[Facing.Dir]) 
 
 
 func test_same_seed_and_actions_produce_identical_demon_positions() -> void:
-	var actions: Array[Facing.Dir] = [W, S, S, S, S, E, E, E, S, S, W, W, N, E, S, S]
+	var actions: Array[Facing.Dir] = [
+		E, E, E, E, E, E, E, E, E, E, E, E,
+		W, W, W, W, W, W, W, W, W, W, W, W,
+		S, S, S, S, S, S, S, S, S, S, S, S,
+		E, E, E, E, E, E, E, E, E, E, E, E,
+	]
 	var first := _simulate_floor(42, 3, actions)
 	var second := _simulate_floor(42, 3, actions)
 	assert_eq(first, second)
