@@ -548,11 +548,15 @@ static func _apply_doors(raw_doors: Variant, grid: GridMapData) -> bool:
 	return true
 
 
-## "investigate" is optional (older saves) and is either [] or an in-bounds cell
-## held by an awake unit.
+## "investigate" and "patrolling" are optional (older saves). When present,
+## "investigate" is [] or an in-bounds cell held by an awake unit, and
+## "patrolling" requires an investigation cell.
 static func _valid_investigation(row: Dictionary, grid: GridMapData) -> bool:
 	var target: Variant = row.get("investigate", [])
-	if not target is Array:
+	var patrolling: Variant = row.get("patrolling", false)
+	if not target is Array or not patrolling is bool:
+		return false
+	if patrolling and target.is_empty():
 		return false
 	if target.is_empty():
 		return true

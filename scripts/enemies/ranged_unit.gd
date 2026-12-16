@@ -6,6 +6,7 @@ var _interrupted := false
 var awake := false
 ## True while walking toward the last heard noise without sight of the knight.
 var investigating := false
+var patrolling := false
 var investigate_cell := Vector2i.ZERO
 ## True only while this unit's own door break (and its noise) is resolving.
 var _breaking_door := false
@@ -56,13 +57,15 @@ func on_noise(source_cell: Vector2i, _loudness: int) -> void:
 	if not is_alive() or _breaking_door:
 		return
 	awake = true
+	patrolling = false
 	investigating = true
 	investigate_cell = source_cell
 
 
 ## One step toward the noise source. Arriving (or being stopped next to it by
 ## someone standing on it, or finding no route) ends the investigation, and the
-## unit waits there asleep until it sees the knight.
+## unit stays awake to patrol near the noise cell until it sees the knight or
+## hears another noise.
 func _investigate_step() -> void:
 	if cell == investigate_cell:
 		_stop_investigating()
@@ -89,7 +92,22 @@ func _investigate_step() -> void:
 
 func _stop_investigating() -> void:
 	investigating = false
-	awake = false
+	patrolling = true
+
+
+func _patrol_step() -> void:
+	var actors := _actors()
+	var next := Elite.choose_patrol_cell(
+		_grid, cell, facing, investigate_cell,
+		func(tile: Vector2i) -> bool:
+			return tile == _player.cell or _occupied(tile, actors)
+	)
+	if next == cell:
+		return
+	_face(next - cell)
+	if _try_break_door(next):
+		return
+	cell = next
 
 
 func take_turn(turn: int) -> void:
@@ -98,14 +116,18 @@ func take_turn(turn: int) -> void:
 		return
 	if not is_alive():
 		return
-	# Sight of the knight always ends an investigation, even mid-telegraph.
-	if investigating and BasicDemon.has_line_of_sight(_grid, cell, _player.cell):
+	# Sight of the knight always ends an investigation or patrol, even mid-telegraph.
+	if (investigating or patrolling) and BasicDemon.has_line_of_sight(_grid, cell, _player.cell):
 		investigating = false
+		patrolling = false
 	if attack.is_active():
 		attack.advance(turn, _player.cell)
 		return
 	if investigating:
 		_investigate_step()
+		return
+	if patrolling:
+		_patrol_step()
 		return
 	if not awake:
 		awake = BasicDemon.has_line_of_sight(_grid, cell, _player.cell)
@@ -197,7 +219,8 @@ func to_dict() -> Dictionary:
 	return {
 		"kind": "ranged", "cell": [cell.x, cell.y], "hp": hp, "facing": facing,
 		"awake": awake, "warning": attack.to_dict(),
-		"investigate": [investigate_cell.x, investigate_cell.y] if investigating else [],
+		"investigate": [investigate_cell.x, investigate_cell.y] if investigating or patrolling else [],
+		"patrolling": patrolling,
 	}
 
 
@@ -205,9 +228,10 @@ func restore_state(data: Dictionary, _turn: int) -> void:
 	hp = int(data.hp)
 	facing = int(data.facing) as Facing.Dir
 	awake = data.awake
-	# Saves from before #125 have no "investigate" key.
+	# Saves before #125 omit "investigate"; saves before #150 omit "patrolling".
 	var target: Array = data.get("investigate", [])
-	investigating = target.size() == 2
-	if investigating:
+	patrolling = data.get("patrolling", false)
+	investigating = not patrolling and target.size() == 2
+	if investigating or patrolling:
 		investigate_cell = Vector2i(int(target[0]), int(target[1]))
 	attack.restore_warning(data.warning, _turn)
