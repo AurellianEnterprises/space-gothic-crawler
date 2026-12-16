@@ -756,6 +756,9 @@ func _on_player_acted(action: TurnAction) -> void:
 		_unregister_enemies()
 		_descending = true
 		return
+	# After the knight acts and before enemies do: spotters alert allies that see them.
+	if action.consumes_turn:
+		AggroSpread.spread(enemies, floor_data.grid, player.cell)
 	_refresh()
 
 

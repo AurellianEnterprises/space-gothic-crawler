@@ -62,6 +62,15 @@ func on_noise(source_cell: Vector2i, _loudness: int) -> void:
 	investigate_cell = source_cell
 
 
+## AggroSpread hook: drop any investigation or patrol and act on the knight.
+func alert_from_ally() -> void:
+	if not is_alive():
+		return
+	awake = true
+	investigating = false
+	patrolling = false
+
+
 ## One step toward the noise source. Arriving (or being stopped next to it by
 ## someone standing on it, or finding no route) ends the investigation, and the
 ## unit stays awake to patrol near the noise cell until it sees the knight or
