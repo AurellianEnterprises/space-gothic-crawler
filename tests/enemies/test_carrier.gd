@@ -66,9 +66,9 @@ func test_acid_hits_only_knight_for_three_ticks() -> void:
 	var hit := func(amount: int, _cell: Vector2i): hits.append(amount)
 	for tick in 3:
 		assert_true(field.is_dangerous(unit.cell))
-		field.advance(unit.cell, [unit], hit)
+		field.advance(PlayerState.new(unit.cell), [unit], hit)
 	assert_false(field.is_dangerous(unit.cell))
-	field.advance(unit.cell, [unit], hit)
+	field.advance(PlayerState.new(unit.cell), [unit], hit)
 	assert_eq(hits, [1, 1, 1])
 	assert_eq(unit.hp, 4)
 

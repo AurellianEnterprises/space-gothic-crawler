@@ -72,7 +72,7 @@ func _spawn_enemies(run_seed: int, floor_index: int) -> void:
 
 
 func _advance_hazards(_turn: int) -> void:
-	_hazards.advance(_player.cell, enemies, _on_hit)
+	_hazards.advance(_player, enemies, _on_hit)
 
 
 func _leave_acid(source: WeakRef) -> void:

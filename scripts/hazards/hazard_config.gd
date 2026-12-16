@@ -11,6 +11,15 @@ const STRIP_MAX_LENGTH := 3
 const VENTS_PER_FLOOR: Array[int] = [0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2]
 
 
+const BREACHES_PER_FLOOR: Array[int] = [0, 0, 0, 0, 0, 1, 1, 1, 2, 2, 2]
+
+
+static func breaches_for_floor(floor_index: int) -> int:
+	if floor_index < 0 or floor_index >= BREACHES_PER_FLOOR.size():
+		return 0
+	return BREACHES_PER_FLOOR[floor_index]
+
+
 static func hazards_for_floor(floor_index: int) -> int:
 	if floor_index < 0 or floor_index >= STRIPS_PER_FLOOR.size():
 		return 0

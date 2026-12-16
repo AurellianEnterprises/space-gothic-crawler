@@ -26,7 +26,7 @@ func is_dangerous(cell: Vector2i) -> bool:
 
 ## Resolve each plate independently against final positions. Death removes enemies
 ## synchronously, so iterate a copy whenever a plate is live.
-func advance(player_cell: Vector2i, enemies: Array[DamageableEntity], hit_player: Callable) -> void:
+func advance(player: PlayerState, enemies: Array[DamageableEntity], hit_player: Callable) -> void:
 	if hazards.is_empty():
 		return
 	# A carrier killed by a plate can add acid during this pass.
@@ -34,8 +34,10 @@ func advance(player_cell: Vector2i, enemies: Array[DamageableEntity], hit_player
 		hazard.advance()
 		if hazard.phase() != Hazard.Phase.ON:
 			continue
-		if hazard.cells.has(player_cell):
-			hit_player.call(CombatConfig.HAZARD_DAMAGE_HALF_HEARTS, player_cell)
+		if hazard is VacuumBreach:
+			hazard.pull(player, enemies)
+		if hazard.cells.has(player.cell):
+			hit_player.call(CombatConfig.HAZARD_DAMAGE_HALF_HEARTS, player.cell)
 		if hazard is AcidPool and hazard.remaining <= 0:
 			hazards.erase(hazard)
 		if not hazard.affects_enemies:

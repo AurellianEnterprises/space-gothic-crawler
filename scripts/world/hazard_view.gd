@@ -7,6 +7,11 @@ const ELECTRIC_PLATES := [
 	preload("res://assets/placeholder/tile_electric_warn_placeholder.svg"),
 	preload("res://assets/placeholder/tile_electric_on_placeholder.svg"),
 ]
+const BREACH_PLATES := [
+	preload("res://assets/placeholder/tile_breach_sealed_placeholder.svg"),
+	preload("res://assets/placeholder/tile_breach_warning_placeholder.svg"),
+	preload("res://assets/placeholder/tile_breach_breached_placeholder.svg"),
+]
 const FIRE_VENT_PLATES := [
 	preload("res://assets/placeholder/tile_fire_vent_off_placeholder.svg"),
 	preload("res://assets/placeholder/tile_fire_vent_warn_placeholder.svg"),
@@ -41,6 +46,8 @@ func _refresh() -> void:
 func _texture_for(hazard: Hazard) -> Texture2D:
 	if hazard is AcidPool:
 		return ACID
+	if hazard is VacuumBreach:
+		return BREACH_PLATES[hazard.phase()]
 	if hazard is FireVent:
 		return FIRE_VENT_PLATES[hazard.phase()]
 	return ELECTRIC_PLATES[hazard.phase()]

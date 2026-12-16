@@ -407,21 +407,26 @@ func _enter_floor(state: Dictionary = {}) -> void:
 	_refresh()
 
 
-## A fresh floor places its strips and fire vents from the seed; a restored one reuses saved phases.
+## A fresh floor places cycling hazards from the seed; a restored one reuses saved phases.
 func _place_floor_hazards(state: Dictionary) -> void:
 	var strips: Array[ElectricFloor] = []
 	var vents: Array[FireVent] = []
+	var breaches: Array[VacuumBreach] = []
 	if state.is_empty():
 		var occupied := HazardPlacer.floor_start_occupied(enemies, demonstration)
 		strips = HazardPlacer.place(floor_data, run_seed, floor_index, occupied)
 		vents = HazardPlacer.place_fire_vents(floor_data, run_seed, floor_index, occupied, strips)
+		breaches = HazardPlacer.place_breaches(floor_data, run_seed, floor_index, occupied, strips, vents)
 	else:
 		strips.assign(state.get("electric_floors", []))
 		vents.assign(state.get("fire_vents", []))
+		breaches.assign(state.get("breaches", []))
 	for strip in strips:
 		add_hazard(strip)
 	for vent in vents:
 		add_hazard(vent)
+	for breach in breaches:
+		add_hazard(breach)
 
 
 ## Number of electric strips on this floor, for the debug overlay.
@@ -760,7 +765,7 @@ func _on_player_acted(action: TurnAction) -> void:
 
 
 func _on_turn_ended(_turn: int) -> void:
-	hazard_field.advance(player.cell, enemies, apply_hit_to_player)
+	hazard_field.advance(player, enemies, apply_hit_to_player)
 	if not health.is_alive():
 		_descending = false
 	if _descending:

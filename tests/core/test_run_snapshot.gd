@@ -230,7 +230,7 @@ func test_captures_boss_defeated_and_run_won_flags_without_respawning_the_boss()
 	# Version 1 only knew how to rebuild a fresh floor, even after victory.
 	var legacy := after_win.duplicate(true)
 	legacy.format_version = 1
-	for field in ["cell", "facing", "table_state", "miniboss_defeated", "enemies", "doors", "electric_phases", "fire_vent_phases"]:
+	for field in ["cell", "facing", "table_state", "miniboss_defeated", "enemies", "doors", "electric_phases", "fire_vent_phases", "breach_phases"]:
 		legacy.erase(field)
 	assert_eq(target.resume_from(legacy), OK)
 	assert_false(target.is_run_won)
@@ -293,11 +293,11 @@ func test_bad_data_is_rejected_without_side_effects() -> void:
 		d["format_version"] = bad_ver
 		invalid_payloads.append(d)
 
-	# Missing every required top-level key ("doors", "electric_phases", "fire_vent_phases",
+	# Missing every required top-level key ("doors", "electric_phases", "fire_vent_phases", "breach_phases",
 	# "difficulty", "damage_taken" and "enemies_killed" are optional for older v2 saves).
 	for key: String in baseline.keys():
 		if key in [
-			"doors", "electric_phases", "fire_vent_phases",
+			"doors", "electric_phases", "fire_vent_phases", "breach_phases",
 			"difficulty", "damage_taken", "enemies_killed",
 		]:
 			continue
