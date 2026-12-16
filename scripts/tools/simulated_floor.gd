@@ -49,6 +49,9 @@ func _init(
 		reserved.append_array(strips)
 		reserved.append_array(vents)
 		reserved.append_array(breaches)
+		reserved.append_array(HazardPlacer.place_spikes(
+			_data, run_seed, floor_index, occupied, strips, vents, breaches
+		))
 		var guard := MinibossSpawner.currency_guard(_data, _player, _board, enemies, reserved)
 		if guard != null:
 			_register(guard, RewardConfig.Tier.MINIBOSS)

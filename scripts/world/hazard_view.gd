@@ -1,6 +1,7 @@
 class_name HazardView
 extends Node2D
 
+const SPIKES := preload("res://assets/placeholder/tile_spikes_placeholder.svg")
 const ACID := preload("res://assets/placeholder/acid_placeholder.svg")
 const ELECTRIC_PLATES := [
 	preload("res://assets/placeholder/tile_electric_off_placeholder.svg"),
@@ -44,6 +45,8 @@ func _refresh() -> void:
 
 
 func _texture_for(hazard: Hazard) -> Texture2D:
+	if hazard is SpikeTrap:
+		return SPIKES
 	if hazard is AcidPool:
 		return ACID
 	if hazard is VacuumBreach:
