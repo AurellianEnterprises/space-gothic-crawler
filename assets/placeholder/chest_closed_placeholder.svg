@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <!-- Closed space-gothic reliquary chest: iron-bound wood with brass straps and bone clasp. -->
+  <path fill="#14151c" d="M3 5h18v15H3z"/>
+  <path fill="#7a5a34" d="M4 6h16v13H4z"/>
+  <path fill="#c9ccd6" d="M5 7h14v1H5z"/>
+  <path fill="#b9a06a" d="M4 11h16v2H4z"/>
+  <path fill="#b9a06a" d="M6 6h2v13H6zm10 0h2v13h-2z"/>
+  <path fill="#3a3d4b" d="M4 13h16v1H4z"/>
+  <path fill="#14151c" d="M10 10h4v5h-4z"/>
+  <path fill="#d9cfc1" d="M11 11h2v3h-2z"/>
+</svg>

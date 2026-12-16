@@ -14,6 +14,8 @@ enum Tier {
 
 ## Owner-approved kill currency for normal enemies.
 const NORMAL_KILL_CURRENCY: int = 1
+## Owner-approved kill currency for opening a treasure chest.
+const CHEST_KILL_CURRENCY: int = 2
 
 ## Placeholder values for higher tiers (not yet spawned).
 const ELITE_KILL_CURRENCY: int = 3

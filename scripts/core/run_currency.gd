@@ -73,6 +73,15 @@ func spend(amount: int) -> bool:
 	return true
 
 
+## Adds non-kill currency rewards (such as treasure chests) and notifies listeners.
+func add(amount: int) -> bool:
+	if amount <= 0:
+		return false
+	total += amount
+	total_changed.emit(total)
+	return true
+
+
 ## Replaces the run total when restoring a saved run and notifies listeners if it changed.
 func set_total(amount: int) -> bool:
 	if amount < 0:
