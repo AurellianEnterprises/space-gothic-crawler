@@ -254,7 +254,7 @@ func _open_pause() -> void:
 	turns.paused = true
 	_player_input.set_process_unhandled_input(false)
 	_pause_menu.sync_settings(settings)
-	_pause_menu.open(upgrades)
+	_pause_menu.open(upgrades, _discovered_upgrades())
 
 
 func _apply_settings() -> void:
@@ -631,7 +631,7 @@ func _try_open_upgrade_table() -> bool:
 	if not turns.is_waiting_for_player() or not _can_open_upgrade_table():
 		return false
 	_player_input.set_process_unhandled_input(false)
-	_upgrade_screen.open(upgrade_table, currency)
+	_upgrade_screen.open(upgrade_table, currency, _discovered_upgrades())
 	return turns.submit_action(TurnAction.interact())
 
 
@@ -659,7 +659,13 @@ func _on_upgrade_screen_closed() -> void:
 	autosave()
 
 
-func _on_upgrades_purchased(_basket: Array[StringName]) -> void:
+func _discovered_upgrades() -> Array:
+	return save_slots.discovered_upgrades(active_slot) if _is_saving() else []
+
+
+func _on_upgrades_purchased(basket: Array[StringName]) -> void:
+	if _is_saving() and not save_slots.record_purchase(active_slot, basket):
+		push_warning("Could not persist upgrade discovery for slot %d" % active_slot)
 	var melee_damage := upgrades.melee_damage()
 	for pips: HealthPips in _enemy_pips.values():
 		pips.set_melee_damage(melee_damage)

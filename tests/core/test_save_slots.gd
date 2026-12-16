@@ -367,6 +367,18 @@ func test_corrupt_and_failed_progress_writes_fail_safely() -> void:
 	assert_false(empty_path.record_loss(1))
 
 
+func test_discovery_and_streak_updates_preserve_each_other() -> void:
+	_write_raw(_slots.progress_path(1), JSON.stringify({"format_version": 1, "win_streak": 5}))
+	assert_eq(_slots.discovered_upgrades(1), [])
+	assert_true(_slots.record_win(1, EndingRules.Kind.SHEPHERD))
+	assert_true(_slots.record_purchase(1, [&"keen_edge", &"keen_edge"]))
+	assert_eq(_slots.win_streak(1), 6)
+	assert_true(_slots.has_shield(1))
+	assert_true(_slots.record_loss(1))
+	assert_true(_slots.record_win(1, EndingRules.Kind.CALL_OF_AID))
+	assert_eq(_slots.discovered_upgrades(1), ["keen_edge"])
+
+
 func test_shepherd_stores_one_shield_and_extra_wins_add_streak() -> void:
 	assert_false(_slots.has_shield(1))
 	assert_true(_slots.record_win(1, EndingRules.Kind.SHEPHERD))

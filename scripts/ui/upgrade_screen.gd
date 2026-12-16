@@ -190,7 +190,8 @@ func get_tree_view() -> SkillTreeView:
 	return _tree_view
 
 
-func open(table: UpgradeTable, currency: RunCurrency) -> void:
+func open(table: UpgradeTable, currency: RunCurrency, discovered: Array = []) -> void:
+	_tree_view.discovered = discovered
 	_table = table
 	_currency = currency
 	_showing_tree = false
@@ -302,6 +303,14 @@ func _refresh() -> void:
 		var widgets: Dictionary = _row_widgets[row["id"]]
 		var pips: Array[ColorRect] = widgets["pips"]
 		var owned: int = row["owned"]
+		var panel: PanelContainer = widgets["panel"]
+		var style := panel.get_theme_stylebox(&"panel") as StyleBoxFlat
+		var unknown := owned == 0 and not _tree_view.discovered.has(String(row["id"]))
+		style.bg_color = _PANEL_COLOR
+		if unknown:
+			SkillTreeView.apply_inset(style)
+		else:
+			style.border_width_top = 0
 		var pending: int = row["pending"]
 		for i in pips.size():
 			if i < owned:

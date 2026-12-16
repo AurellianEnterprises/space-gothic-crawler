@@ -5,7 +5,7 @@ extends RefCounted
 ## Each slot stores its active run save (`slot_1.json`..`slot_3.json`, wrapping a `RunSnapshot`
 ## together with `floor_index` and `saved_at`) separately from persistent per-slot progress
 ## (`slot_1_progress.json`..`slot_3_progress.json`, holding `win_streak` and the optional
-## Shepherd `streak_shield`), so clearing or deleting
+## Shepherd `streak_shield` and discovered upgrade IDs), so clearing or deleting
 ## a run save never erases the streak. Writes go through a temp file and rename so an interrupted
 ## write leaves any previous file intact.
 
@@ -57,6 +57,23 @@ func has_shield(index: int) -> bool:
 	return _read_progress(path)["streak_shield"]
 
 
+func discovered_upgrades(index: int) -> Array:
+	var path := progress_path(index)
+	return [] if path.is_empty() else _read_progress(path)["discovered"]
+
+
+func record_purchase(index: int, basket: Array[StringName]) -> bool:
+	var path := progress_path(index)
+	if path.is_empty():
+		return false
+	var progress := _read_progress(path)
+	var known: Array = progress["discovered"]
+	for id in basket:
+		if not known.has(String(id)):
+			known.append(String(id))
+	return _write_progress(path, progress)
+
+
 ## Records a Call of Aid or Shepherd victory for slot `index`. Call of Aid adds 1. Shepherd adds 1
 ## and stores a shield; if a shield is already stored it adds 1 more instead (only one is kept).
 func record_win(index: int, ending: EndingRules.Kind = EndingRules.Kind.CALL_OF_AID) -> bool:
@@ -72,7 +89,9 @@ func record_win(index: int, ending: EndingRules.Kind = EndingRules.Kind.CALL_OF_
 		if shield:
 			streak += 1
 		shield = true
-	return _write_progress(path, streak, shield)
+	progress["win_streak"] = streak
+	progress["streak_shield"] = shield
+	return _write_progress(path, progress)
 
 
 ## Records a death for slot `index`. A stored shield is consumed and keeps the streak;
@@ -82,9 +101,10 @@ func record_loss(index: int) -> bool:
 	if path.is_empty():
 		return false
 	var progress := _read_progress(path)
-	if progress["streak_shield"]:
-		return _write_progress(path, progress["win_streak"], false)
-	return _write_progress(path, 0, false)
+	if not progress["streak_shield"]:
+		progress["win_streak"] = 0
+	progress["streak_shield"] = false
+	return _write_progress(path, progress)
 
 
 ## Returns one summary dictionary per slot (indices 1..SLOT_COUNT) without mutating disk
@@ -191,15 +211,16 @@ func delete(index: int) -> bool:
 static func _read_progress(path: String) -> Dictionary:
 	var parsed := _parse_progress_file(path)
 	if parsed["error"] != OK or parsed["missing"]:
-		return {"win_streak": 0, "streak_shield": false}
-	return {"win_streak": parsed["win_streak"], "streak_shield": parsed["streak_shield"]}
+		return {"win_streak": 0, "streak_shield": false, "discovered": []}
+	return parsed
 
 
-func _write_progress(target_path: String, streak: int, shield: bool) -> bool:
+func _write_progress(target_path: String, progress: Dictionary) -> bool:
 	var payload := JSON.stringify({
 		"format_version": PROGRESS_FORMAT_VERSION,
-		"win_streak": maxi(0, streak),
-		"streak_shield": shield,
+		"win_streak": maxi(0, progress["win_streak"]),
+		"streak_shield": progress["streak_shield"],
+		"discovered": progress["discovered"],
 	})
 	return _write_atomic(target_path, payload)
 
@@ -299,11 +320,18 @@ static func _parse_progress_file(path: String) -> Dictionary:
 	var shield: Variant = dict.get("streak_shield", false)
 	if typeof(shield) != TYPE_BOOL:
 		return {"error": ERR_INVALID_DATA, "missing": false}
+	var discovered: Variant = dict.get("discovered", [])
+	if discovered is not Array:
+		return {"error": ERR_INVALID_DATA, "missing": false}
+	for id in discovered:
+		if id is not String:
+			return {"error": ERR_INVALID_DATA, "missing": false}
 	return {
 		"error": OK,
 		"missing": false,
 		"win_streak": streak,
 		"streak_shield": shield,
+		"discovered": discovered,
 	}
 
 

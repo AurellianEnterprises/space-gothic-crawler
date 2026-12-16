@@ -72,6 +72,7 @@ const _LINE_WIDTH_ACTIVE := 6.0
 		if is_node_ready():
 			refresh()
 
+var discovered: Array = []
 var _table: UpgradeTable
 var _owned_override: Dictionary[StringName, int] = {}
 var _branches_box: HBoxContainer
@@ -219,7 +220,8 @@ func refresh() -> void:
 		var can_interact := not read_only and table_open and (buyable or pending > 0)
 		button.disabled = not can_interact
 		content.modulate.a = _LOCKED_ALPHA if state == NodeState.LOCKED else 1.0
-		_apply_node_style(button, state, buyable, pending > 0)
+		var unknown := owned == 0 and not discovered.has(String(id))
+		_apply_node_style(button, state, buyable, pending > 0, unknown)
 
 	_edges = _compute_edges(visible_defs, basket)
 	_lines_layer.set_data(_nodes, _edges)
@@ -385,7 +387,16 @@ func _build_node(def: UpgradeDef) -> Button:
 	return button
 
 
-func _apply_node_style(button: Button, state: NodeState, buyable: bool, has_pending: bool) -> void:
+static func apply_inset(box: StyleBoxFlat) -> void:
+	box.bg_color = box.bg_color.darkened(0.18)
+	box.border_width_top = box.border_width_left + 4
+	if box.border_width_left == 0:
+		box.border_color = box.bg_color.darkened(0.55)
+
+
+func _apply_node_style(
+	button: Button, state: NodeState, buyable: bool, has_pending: bool, unknown: bool
+) -> void:
 	var bg := _NODE_BG_LOCKED
 	var border := _BORDER_LOCKED
 	var border_width := 2
@@ -404,6 +415,9 @@ func _apply_node_style(button: Button, state: NodeState, buyable: bool, has_pend
 
 	var normal := _make_box(bg, border, border_width)
 	var pressed := _make_box(bg.darkened(0.2), border, border_width)
+	if unknown:
+		apply_inset(normal)
+		apply_inset(pressed)
 	button.add_theme_stylebox_override(&"normal", normal)
 	button.add_theme_stylebox_override(&"hover", normal)
 	button.add_theme_stylebox_override(&"pressed", pressed)
