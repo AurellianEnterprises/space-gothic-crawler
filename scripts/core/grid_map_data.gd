@@ -6,6 +6,10 @@ extends RefCounted
 
 signal door_broken(cell: Vector2i)
 
+## Visual variants of solid wall cells inside rooms.
+enum Cover { PILLAR, CRATE }
+var cover: Dictionary[Vector2i, Cover] = {}
+
 enum Cell {
 	WALL,
 	FLOOR,

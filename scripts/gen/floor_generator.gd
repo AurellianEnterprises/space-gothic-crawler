@@ -8,7 +8,7 @@ const DOOR_CLOSED_CHANCE := 1.0 / 3.0
 
 
 ## Generate any sector independently, without advancing or resetting live run streams.
-static func generate(run_seed: int, floor_index: int) -> FloorData:
+static func generate(run_seed: int, floor_index: int, with_cover: bool = true) -> FloorData:
 	assert(floor_index >= 1 and floor_index <= 10)
 	var service := RngServiceScript.new()
 	service.start_run(("%d:%d" % [run_seed, floor_index]).sha256_buffer().decode_s64(0))
@@ -39,8 +39,28 @@ static func generate(run_seed: int, floor_index: int) -> FloorData:
 	data.upgrade_table_room = data.rooms[data.rooms.size() - 1 - altar]
 	_close_some_doors(data, floor_index, service.stream(&"doors"))
 	_choose_currency_room(data, service.stream(&"currency_miniboss"))
+	if with_cover and floor_index >= 3:
+		_place_cover(data, floor_index, service.stream(&"cover"))
 	service.free()
 	return data
+
+
+## Leave the central cross connecting all doorways and the perimeter clear.
+## One diagonal obstacle per spacious room leaves every other tile reachable.
+static func _place_cover(data: FloorData, depth: int, rng: RandomNumberGenerator) -> void:
+	for room in data.rooms:
+		if room.size.x < 5 or room.size.y < 5:
+			continue
+		if room == data.altar_room or room == data.upgrade_table_room \
+				or room == data.currency_room or room.has_point(data.start_cell):
+			continue
+		if depth == CombatConfig.BOSS_FLOOR and room.has_point(data.elevator_cell):
+			continue
+		var dx := 1 if rng.randi_range(0, 1) else -1
+		var dy := 1 if rng.randi_range(0, 1) else -1
+		var cell := room.get_center() + Vector2i(dx, dy)
+		data.grid.set_cell(cell, GridMapData.Cell.WALL)
+		data.grid.cover[cell] = GridMapData.Cover.PILLAR if rng.randi_range(0, 1) else GridMapData.Cover.CRATE
 
 
 ## Only dead ends off the required route are optional. Generated corridors

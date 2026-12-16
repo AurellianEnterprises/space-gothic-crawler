@@ -92,6 +92,7 @@ static func capture(main: Node) -> Dictionary:
 		"fire_vent_phases": fire_vent_phases,
 		"breach_phases": breach_phases,
 		"spike_cells": spike_cells,
+		"with_cover": not main.floor_data.grid.cover.is_empty(),
 		"format_version": FORMAT_VERSION,
 		"run_seed": int(main.run_seed),
 		"floor_index": int(main.floor_index),
@@ -324,7 +325,11 @@ static func _parse(data: Variant) -> Dictionary:
 
 	# Validate occupancy against a detached floor, including the original altar blocker and door states.
 	var seed_value := int(dict.run_seed)
-	var terrain := FloorGenerator.generate(seed_value, floor_index)
+	# Pre-cover snapshots must regenerate the original spawn and hazard candidates.
+	var with_cover: Variant = dict.get("with_cover", false)
+	if not with_cover is bool:
+		return _fail()
+	var terrain := FloorGenerator.generate(seed_value, floor_index, with_cover)
 	var paid: Variant = dict.get("currency_reward_granted", false)
 	if not paid is bool or (paid and not terrain.currency_room.has_area()):
 		return _fail()
