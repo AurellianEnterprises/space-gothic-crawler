@@ -881,9 +881,21 @@ func _on_player_died() -> void:
 	# A shake from an earlier hit this turn must not keep moving the camera behind game over.
 	_camera.stop()
 	_clear_active_slot()
+	var streak_broken := _death_breaks_streak()
 	if _is_saving():
-		save_slots.record_loss(active_slot)
-	_game_over.show()
+		# Only show the explosion when the reset actually reached disk; a failed write
+		# leaves the saved streak intact, so the station hasn't been lost.
+		var loss_saved := save_slots.record_loss(active_slot)
+		streak_broken = streak_broken and loss_saved
+	_game_over.show_game_over(streak_broken)
+
+
+## True when this death resets a win streak above 0: a saving, non-challenge run
+## with no Shepherd shield to absorb the loss. Read before record_loss changes it.
+func _death_breaks_streak() -> bool:
+	if not _is_saving() or save_slots.is_challenge:
+		return false
+	return save_slots.win_streak(active_slot) > 0 and not save_slots.has_shield(active_slot)
 
 
 func _unregister_enemies() -> void:
