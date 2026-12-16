@@ -35,6 +35,10 @@ func _streak(screen: SlotScreen, index: int) -> Label:
 	return screen.card(index).get_node("StreakBox/StreakRow/Streak")
 
 
+func _shield(screen: SlotScreen, index: int) -> Control:
+	return screen.card(index).get_node("ShieldBox")
+
+
 func _win_active_run(main: Node2D, sanctify_all: bool) -> void:
 	main._unregister_enemies()
 	main.floor_index = CombatConfig.BOSS_FLOOR
@@ -420,7 +424,20 @@ func test_victories_delete_new_run_and_death_update_only_active_slot_streak() ->
 	assert_eq(screen.slots.win_streak(1), 2)
 	assert_eq(_streak(screen, 1).text, "2")
 
-	# Death breaks slot 1's streak back to 0 without affecting slot 3.
+	# The Shepherd ending stored a shield (#129): the first death consumes it and keeps the streak.
+	assert_true(_shield(screen, 1).visible, "Shepherd win shows the wings")
+	screen.open_slot(1)
+	screen.main.apply_hit_to_player(
+		screen.main.health.half_hearts, screen.main.player.cell + Vector2i.UP
+	)
+	assert_true(screen.slots.summary(1)["is_empty"])
+	assert_eq(screen.slots.win_streak(1), 2)
+	assert_false(screen.slots.has_shield(1))
+	screen.main.get_node("Hud/GameOver").restart_requested.emit()
+	assert_eq(_streak(screen, 1).text, "2")
+	assert_false(_shield(screen, 1).visible)
+
+	# With no shield left, death breaks slot 1's streak back to 0 without affecting slot 3.
 	screen.open_slot(1)
 	screen.main.apply_hit_to_player(
 		screen.main.health.half_hearts, screen.main.player.cell + Vector2i.UP
@@ -431,3 +448,28 @@ func test_victories_delete_new_run_and_death_update_only_active_slot_streak() ->
 	screen.main.get_node("Hud/GameOver").restart_requested.emit()
 	assert_eq(_streak(screen, 1).text, "0")
 	assert_eq(_streak(screen, 3).text, "1")
+
+
+func test_cards_show_wings_only_for_slots_with_a_stored_shield() -> void:
+	var slots := SaveSlots.new(_temp_dir)
+	assert_true(slots.record_win(1, EndingRules.Kind.SHEPHERD))
+	assert_true(slots.record_win(2, EndingRules.Kind.CALL_OF_AID))
+	assert_true(slots.write(3, _snapshot_on_floor(5)))
+	assert_true(slots.record_win(3, EndingRules.Kind.SHEPHERD))
+
+	var screen := _screen()
+	await wait_process_frames(2)
+	assert_true(_shield(screen, 1).is_visible_in_tree())
+	assert_false(_shield(screen, 2).visible, "Call of Aid grants no shield")
+	assert_true(_shield(screen, 3).is_visible_in_tree(), "wings show on a card with a saved run too")
+	for index in [1, 3]:
+		var card_rect := screen.card(index).get_global_rect()
+		var wings_rect := _shield(screen, index).get_global_rect()
+		assert_true(card_rect.encloses(wings_rect), "slot %d wings fit in card" % index)
+		var icon_rect: Rect2 = screen.card(index).get_node("Row/Icon").get_global_rect()
+		assert_false(wings_rect.intersects(icon_rect), "slot %d wings avoid main icon" % index)
+		var badge_rect: Rect2 = screen.card(index).get_node("StreakBox").get_global_rect()
+		assert_false(wings_rect.intersects(badge_rect), "slot %d wings avoid streak badge" % index)
+		if _number(screen, index).visible:
+			assert_false(wings_rect.intersects(_number(screen, index).get_global_rect()),
+					"slot %d wings avoid floor number" % index)
