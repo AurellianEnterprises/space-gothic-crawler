@@ -388,6 +388,8 @@ static func _valid_roster(data: Dictionary, grid: GridMapData, player: Vector2i,
 				return false
 		if row.kind == "rush" and not _valid_rush_state(row, grid, cell):
 			return false
+		if row.kind == "ranged" and not _valid_investigation(row, grid):
+			return false
 		if row.tier != tier or not _valid_warning(row, grid, int(data.turn)):
 			return false
 	var boss_alive: bool = data.floor_index == CombatConfig.BOSS_FLOOR and not data.boss_defeated
@@ -480,6 +482,17 @@ static func _apply_doors(raw_doors: Variant, grid: GridMapData) -> bool:
 	for door_cell: Vector2i in updates:
 		grid.set_cell(door_cell, updates[door_cell])
 	return true
+
+
+## "investigate" is optional (older saves) and is either [] or an in-bounds cell
+## held by an awake unit.
+static func _valid_investigation(row: Dictionary, grid: GridMapData) -> bool:
+	var target: Variant = row.get("investigate", [])
+	if not target is Array:
+		return false
+	if target.is_empty():
+		return true
+	return row.awake and _pair(target) and grid.is_in_bounds(Vector2i(target[0], target[1]))
 
 
 static func _valid_rush_state(row: Dictionary, grid: GridMapData, cell: Vector2i) -> bool:

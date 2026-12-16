@@ -145,13 +145,15 @@ func test_other_enemy_types_ignore_noise() -> void:
 	var warden := Miniboss.new(Vector2i(7, 7), grid, player, board, Rect2i(6, 5, 4, 4))
 	var boss := FinalBoss.new(Vector2i(7, 8), grid, player, board, Rect2i(6, 5, 4, 4), Vector2i(8, 6))
 
-	for enemy: DamageableEntity in [demon, ranged, warden, boss]:
+	for enemy: DamageableEntity in [demon, warden, boss]:
 		assert_false(bus.register_listener(enemy), "%s should ignore noise" % enemy.get_script().get_global_name())
+	# Ranged units investigate noise since #125; covered in test_ranged_unit.gd.
+	assert_true(bus.register_listener(ranged))
 
 	var reached := bus.emit_noise(player.cell, CombatConfig.RANGED_NOISE_LOUDNESS)
-	assert_true(reached.is_empty())
+	assert_eq(reached, [ranged])
 	assert_false(demon.awake)
-	assert_false(ranged.awake)
+	assert_true(ranged.awake)
 	assert_false(warden.awake)
 	assert_false(boss.awake)
 

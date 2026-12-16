@@ -4,6 +4,8 @@ extends RefCounted
 ##
 ## Plain RefCounted class (no _process). Listeners implement `on_noise(cell, loudness)`
 ## and expose a `cell: Vector2i` property. Dead or freed listeners are skipped.
+## A listener may also implement `noise_hearing_bonus() -> int` to hear that many
+## cells farther; closed doors still reduce the boosted loudness.
 
 ## Emitted whenever a positive-loudness noise occurs, for visuals and future audio.
 signal noise(cell: Vector2i, loudness: int)
@@ -66,9 +68,12 @@ func emit_noise(cell: Vector2i, loudness: int) -> Array[Object]:
 			continue
 		var listener_cell: Vector2i = listener.get(&"cell")
 		var distance := manhattan_distance(cell, listener_cell)
-		if distance > loudness:
+		var heard := loudness
+		if listener.has_method(&"noise_hearing_bonus"):
+			heard += int(listener.call(&"noise_hearing_bonus"))
+		if distance > heard:
 			continue
-		var received := loudness - _closed_doors(cell, listener_cell) * CombatConfig.CLOSED_DOOR_NOISE_REDUCTION
+		var received := heard - _closed_doors(cell, listener_cell) * CombatConfig.CLOSED_DOOR_NOISE_REDUCTION
 		if received > 0 and distance <= received:
 			reached.append(listener)
 			volumes.append(received)

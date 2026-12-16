@@ -4,6 +4,9 @@ extends DamageableEntity
 var facing := Facing.Dir.SOUTH
 var _interrupted := false
 var awake := false
+## True while walking toward the last heard noise without sight of the knight.
+var investigating := false
+var investigate_cell := Vector2i.ZERO
 var attack: TelegraphedAttack
 var _grid: GridMapData
 var _player: PlayerState
@@ -41,6 +44,52 @@ func on_shoved() -> void:
 		_interrupted = true
 
 
+## NoiseBus hook: ranged units hear this many cells beyond the noise loudness.
+func noise_hearing_bonus() -> int:
+	return CombatConfig.RANGED_UNIT_NOISE_HEARING_BONUS
+
+
+## NoiseBus hook: wake and head for the newest noise source.
+func on_noise(source_cell: Vector2i, _loudness: int) -> void:
+	if not is_alive():
+		return
+	awake = true
+	investigating = true
+	investigate_cell = source_cell
+
+
+## One step toward the noise source. Arriving (or being stopped next to it by
+## someone standing on it, or finding no route) ends the investigation, and the
+## unit waits there asleep until it sees the knight.
+func _investigate_step() -> void:
+	if cell == investigate_cell:
+		_stop_investigating()
+		return
+	var actors := _actors()
+	var blocked := func(tile: Vector2i) -> bool:
+		return tile != investigate_cell and (tile == _player.cell or _occupied(tile, actors))
+	var route := DoorBreaking.path(_grid, cell, {investigate_cell: true}, blocked)
+	if route.is_empty():
+		_stop_investigating()
+		return
+	var next := route[0]
+	_face(next - cell)
+	if DoorBreaking.try_break(_grid, next):
+		return
+	if next == _player.cell or _occupied(next, actors):
+		if next == investigate_cell:
+			_stop_investigating()
+		return
+	cell = next
+	if cell == investigate_cell:
+		_stop_investigating()
+
+
+func _stop_investigating() -> void:
+	investigating = false
+	awake = false
+
+
 func take_turn(turn: int) -> void:
 	if _interrupted:
 		_interrupted = false
@@ -50,6 +99,11 @@ func take_turn(turn: int) -> void:
 	if attack.is_active():
 		attack.advance(turn, _player.cell)
 		return
+	if investigating:
+		if not BasicDemon.has_line_of_sight(_grid, cell, _player.cell):
+			_investigate_step()
+			return
+		investigating = false
 	if not awake:
 		awake = BasicDemon.has_line_of_sight(_grid, cell, _player.cell)
 		if not awake:
@@ -84,12 +138,16 @@ func _face(step: Vector2i) -> void:
 			return
 
 
-func _choose_step(distance: int) -> Vector2i:
-	var actors: Array[Object] = []
+func _actors() -> Array[Object]:
 	if _turns_ref != null:
 		var turns := _turns_ref.get_ref() as TurnManager
 		if turns != null:
-			actors = turns.get_actors()
+			return turns.get_actors()
+	return []
+
+
+func _choose_step(distance: int) -> Vector2i:
+	var actors := _actors()
 	# A door directly between us and the knight blocks a shot even at close range.
 	var delta := _player.cell - cell
 	if distance == 2 and (delta.x == 0 or delta.y == 0):
@@ -127,6 +185,7 @@ func to_dict() -> Dictionary:
 	return {
 		"kind": "ranged", "cell": [cell.x, cell.y], "hp": hp, "facing": facing,
 		"awake": awake, "warning": attack.to_dict(),
+		"investigate": [investigate_cell.x, investigate_cell.y] if investigating else [],
 	}
 
 
@@ -134,4 +193,9 @@ func restore_state(data: Dictionary, _turn: int) -> void:
 	hp = int(data.hp)
 	facing = int(data.facing) as Facing.Dir
 	awake = data.awake
+	# Saves from before #125 have no "investigate" key.
+	var target: Array = data.get("investigate", [])
+	investigating = target.size() == 2
+	if investigating:
+		investigate_cell = Vector2i(int(target[0]), int(target[1]))
 	attack.restore_warning(data.warning, _turn)

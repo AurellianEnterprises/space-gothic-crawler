@@ -156,3 +156,81 @@ func test_floor_ramp_replay_and_spawn_exclusions() -> void:
 				assert_true(data.rooms.any(func(room: Rect2i): return room.has_point(cell)))
 				assert_false(cell in [data.start_cell, data.elevator_cell,
 					data.altar_room.get_center(), data.upgrade_table_room.get_center()])
+
+
+# Walls on all eight neighbours hide the knight from every line of sight.
+func _hide_knight() -> void:
+	for x in range(-1, 2):
+		for y in range(-1, 2):
+			if x != 0 or y != 0:
+				grid.set_cell(player.cell + Vector2i(x, y), GridMapData.Cell.WALL)
+
+
+func test_heard_noise_wakes_and_walks_to_source_then_waits() -> void:
+	_hide_knight()
+	var bus := NoiseBus.new()
+	bus.grid = grid
+	bus.register_listener(unit)
+	var source := Vector2i(1, 2)
+	assert_eq(bus.emit_noise(source, 2), [unit])
+	assert_true(unit.awake)
+	assert_true(unit.investigating)
+	for turn in range(1, 5):
+		unit.take_turn(turn)
+		assert_eq(unit.cell, Vector2i(5 - turn, 2))
+		assert_eq(unit.facing, Facing.Dir.WEST)
+	assert_false(unit.investigating)
+	assert_false(unit.awake)
+	unit.take_turn(5)
+	assert_eq(unit.cell, source)
+
+
+func test_hears_two_cells_beyond_loudness_after_door_reduction() -> void:
+	_hide_knight()
+	var bus := NoiseBus.new()
+	bus.grid = grid
+	bus.register_listener(unit)
+	var swarm := SwarmUnit.new(Vector2i(5, 1), grid, player)
+	bus.register_listener(swarm)
+	# Both listeners are 4 cells from the source in open space.
+	var source := Vector2i(1, 2)
+	var swarm_source := Vector2i(1, 1)
+	assert_eq(bus.emit_noise(source, 1), [])
+	assert_eq(bus.emit_noise(swarm_source, 2), [])
+	assert_false(swarm.awake)
+	assert_eq(bus.emit_noise(source, 2), [unit])
+	unit.investigating = false
+	unit.awake = false
+	grid.set_cell(Vector2i(3, 2), GridMapData.Cell.DOOR_CLOSED)
+	assert_eq(bus.emit_noise(source, 3), [])
+	assert_eq(bus.emit_noise(source, 4), [unit])
+	assert_eq(unit.investigate_cell, source)
+
+
+func test_seeing_knight_cancels_investigation_and_aims() -> void:
+	unit.on_noise(Vector2i(0, 0), 5)
+	assert_true(unit.investigating)
+	unit.take_turn(1)
+	assert_false(unit.investigating)
+	assert_true(unit.awake)
+	assert_eq(unit.cell, Vector2i(5, 2))
+	assert_true(unit.attack.is_active())
+
+
+func test_investigation_round_trips_through_dict() -> void:
+	_hide_knight()
+	unit.on_noise(Vector2i(1, 2), 2)
+	unit.take_turn(1)
+	var copy := RangedUnit.new(unit.cell, grid, player, TelegraphBoard.new())
+	copy.restore_state(unit.to_dict(), 1)
+	assert_true(copy.investigating)
+	assert_eq(copy.investigate_cell, Vector2i(1, 2))
+	assert_eq(copy.to_dict(), unit.to_dict())
+	unit.take_turn(2)
+	copy.take_turn(2)
+	assert_eq(copy.cell, unit.cell)
+	# Rows saved before investigation existed restore as not investigating.
+	var old_row := unit.to_dict()
+	old_row.erase("investigate")
+	copy.restore_state(old_row, 2)
+	assert_false(copy.investigating)
