@@ -35,6 +35,10 @@ const BUTTON_SPACING := 32
 ## Space below the buttons; keeps them clear of the phone's home indicator.
 const BUTTON_BOTTOM_MARGIN := 120
 
+## Small drink button shown above the action row while holding a healing potion.
+const POTION_BUTTON_SIZE := 140
+const POTION_BUTTON_RIGHT_MARGIN := 52
+
 ## Tint while a button is held down.
 const BUTTON_PRESSED_TINT := Color(0.6, 0.6, 0.6)
 

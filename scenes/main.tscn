@@ -23,6 +23,8 @@
 [ext_resource type="Script" path="res://scripts/world/altar_view.gd" id="13_altar"]
 [ext_resource type="Script" path="res://scripts/world/upgrade_table_view.gd" id="15_upgrade_table"]
 [ext_resource type="Script" path="res://scripts/world/chest_view.gd" id="23_chests"]
+[ext_resource type="Script" path="res://scripts/world/potion_view.gd" id="24_potions"]
+[ext_resource type="Script" path="res://scripts/ui/potion_button.gd" id="25_potion_button"]
 [ext_resource type="Script" path="res://scripts/ui/upgrade_screen.gd" id="16_upgrade_screen"]
 [ext_resource type="Script" path="res://scripts/ui/tunables_panel.gd" id="17_tunables"]
 [ext_resource type="Script" path="res://scripts/audio/sound_service.gd" id="20_sound"]
@@ -49,6 +51,9 @@ script = ExtResource("15_upgrade_table")
 
 [node name="Chests" type="Node2D" parent="World"]
 script = ExtResource("23_chests")
+
+[node name="Potions" type="Node2D" parent="World"]
+script = ExtResource("24_potions")
 
 [node name="DemonstrationDemon" type="Sprite2D" parent="World"]
 script = ExtResource("14_demo")
@@ -85,6 +90,9 @@ script = ExtResource("20_sound")
 
 [node name="ActionButtons" type="MarginContainer" parent="Hud"]
 script = ExtResource("6_buttons")
+
+[node name="PotionButton" type="MarginContainer" parent="Hud"]
+script = ExtResource("25_potion_button")
 
 [node name="Hearts" type="MarginContainer" parent="Hud"]
 script = ExtResource("8_hearts")

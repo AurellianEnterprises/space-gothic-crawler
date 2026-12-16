@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <!-- Healing potion vial: brass stopper, glass neck, crimson elixir with highlight. -->
+  <path fill="#14151c" d="M9 2h6v3h-1v2h2v2h2v2h1v8h-1v2h-2v1H8v-1H6v-2H5v-8h1V9h2V7h2V5H9z"/>
+  <path fill="#b9a06a" d="M10 3h4v2h-4z"/>
+  <path fill="#c9ccd6" d="M10 5h4v3h-4z"/>
+  <path fill="#7a2030" d="M8 8h8v2h2v9h-2v2H8v-2H6v-9h2z"/>
+  <path fill="#d02a3c" d="M7 11h10v7h-1v2H8v-2H7z"/>
+  <path fill="#ff8f98" d="M8 12h2v4H8zm1-2h2v1H9z"/>
+  <path fill="#e4e4ea" d="M11 6h2v1h-2z"/>
+</svg>

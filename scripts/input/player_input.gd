@@ -14,6 +14,7 @@ var _turns: TurnManager
 var _attacks: PlayerAttacks
 var _utility: PlayerUtility
 var _interaction_handler: Callable
+var _potion_handler: Callable
 
 
 func set_utility(utility: PlayerUtility) -> void:
@@ -37,6 +38,11 @@ func setup(
 ## returns whether it used the press; if it didn't, the knight waits.
 func set_interaction_handler(handler: Callable) -> void:
 	_interaction_handler = handler
+
+
+## Sets what pressing drink_potion runs.
+func set_potion_handler(handler: Callable) -> void:
+	_potion_handler = handler
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -79,6 +85,9 @@ func _submit(event: InputEvent) -> bool:
 	elif event.is_action_pressed(GameActions.WAIT_INTERACT):
 		if not (_interaction_handler.is_valid() and _interaction_handler.call()):
 			_turns.submit_action(TurnAction.wait())
+	elif event.is_action_pressed(GameActions.DRINK_POTION):
+		if _potion_handler.is_valid():
+			_potion_handler.call()
 	else:
 		return false
 	return true

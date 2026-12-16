@@ -230,7 +230,7 @@ func test_captures_boss_defeated_and_run_won_flags_without_respawning_the_boss()
 	# Version 1 only knew how to rebuild a fresh floor, even after victory.
 	var legacy := after_win.duplicate(true)
 	legacy.format_version = 1
-	for field in ["cell", "facing", "table_state", "miniboss_defeated", "enemies", "doors", "chests", "electric_phases", "fire_vent_phases", "breach_phases", "spike_cells"]:
+	for field in ["cell", "facing", "table_state", "miniboss_defeated", "enemies", "doors", "chests", "potions", "electric_phases", "fire_vent_phases", "breach_phases", "spike_cells"]:
 		legacy.erase(field)
 	assert_eq(target.resume_from(legacy), OK)
 	assert_false(target.is_run_won)
@@ -293,11 +293,11 @@ func test_bad_data_is_rejected_without_side_effects() -> void:
 		d["format_version"] = bad_ver
 		invalid_payloads.append(d)
 
-	# Missing every required top-level key ("doors", "chests", "electric_phases", "fire_vent_phases", "breach_phases", "spike_cells",
+	# Missing every required top-level key ("doors", "chests", "potions", "has_potion", "electric_phases", "fire_vent_phases", "breach_phases", "spike_cells",
 	# "currency_reward_granted", "difficulty", "damage_taken" and "enemies_killed" are optional for older v2 saves).
 	for key: String in baseline.keys():
 		if key in [
-			"doors", "chests", "electric_phases", "fire_vent_phases", "breach_phases", "spike_cells",
+			"doors", "chests", "potions", "has_potion", "electric_phases", "fire_vent_phases", "breach_phases", "spike_cells",
 			"currency_reward_granted", "difficulty", "damage_taken", "enemies_killed",
 		]:
 			continue
@@ -328,6 +328,9 @@ func test_bad_data_is_rejected_without_side_effects() -> void:
 		["currency_reward_granted", 1],
 		["chests", "bad"],
 		["chests", [{"cell": [0, 0], "opened": false}]],
+		["potions", "bad"],
+		["potions", [[0, 0]]],
+		["has_potion", 1],
 		["chests", [{"cell": [1, 1], "opened": 1}]],
 		["currency", -1],
 		["currency", "11"],

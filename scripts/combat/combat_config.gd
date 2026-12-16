@@ -194,6 +194,9 @@ const DIRECTIONAL_DEFENSE_FRONTAL_DAMAGE_HALF_HEARTS: int = 1
 ## Sanctify heals 50% of max hearts, rounded up to whole hearts (3 max -> 2).
 const SANCTIFY_HEAL_RATIO: float = 0.5
 
+## Drinking a held healing potion restores 1 whole heart (2 half-hearts).
+const POTION_HEAL_HALF_HEARTS: int = HALF_HEARTS_PER_HEART
+
 
 ## Number of basic demons to spawn on a floor (floors 1..10 -> 2, 2, 3, 3, 4, 4, 5, 5, 6, 6).
 @warning_ignore("integer_division")
