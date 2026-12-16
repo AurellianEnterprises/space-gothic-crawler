@@ -55,6 +55,9 @@ static func capture(main: Node) -> Dictionary:
 			pools.append({"cell": [tile.x, tile.y], "remaining": hazard.remaining})
 
 	var doors := _capture_doors(main.floor_data.grid)
+	var chests := []
+	for chest: TreasureChest in main.chests:
+		chests.append(chest.to_dict())
 
 	# Cycling hazards are rebuilt from the seed; only their place in the cycle is stored, in order.
 	var electric_phases := []
@@ -76,6 +79,7 @@ static func capture(main: Node) -> Dictionary:
 		"currency_reward_granted": main.currency_reward_granted,
 		"enemies": enemies,
 		"doors": doors,
+		"chests": chests,
 		"electric_phases": electric_phases,
 		"fire_vent_phases": fire_vent_phases,
 		"breach_phases": breach_phases,
@@ -286,7 +290,7 @@ static func _parse(data: Variant) -> Dictionary:
 		if dict.has("acid_pools"):
 			return _fail()
 		# Preserve the floor-start contract without accepting a mislabelled mid-floor save.
-		for field in floor_fields + ["doors", "electric_phases", "fire_vent_phases", "breach_phases"]:
+		for field in floor_fields + ["doors", "electric_phases", "fire_vent_phases", "breach_phases", "chests"]:
 			if dict.has(field):
 				return _fail()
 		state.run_won = false
@@ -356,8 +360,12 @@ static func _parse(data: Variant) -> Dictionary:
 			return _fail()
 		if terrain.grid.get_cell(Vector2i(pool.cell[0], pool.cell[1])) == GridMapData.Cell.WALL:
 			return _fail()
+	var chests: Variant = dict.get("chests", [])
+	if not _valid_chests(chests, terrain, demo, electric, vents, breaches):
+		return _fail()
 	state.merge({
 		"acid_pools": pools.duplicate(true),
+		"chests": chests.duplicate(true),
 		"floor": terrain,
 		"demo": demo,
 		"electric_floors": electric,
@@ -495,6 +503,48 @@ static func _valid_warning(row: Dictionary, grid: GridMapData, turn: int) -> boo
 	for pair: Variant in warning.cells:
 		if not _pair(pair) or not grid.is_in_bounds(Vector2i(pair[0], pair[1])):
 			return false
+	return true
+
+
+static func _valid_chests(
+	raw: Variant,
+	terrain: FloorData,
+	demo: DemonstrationDemon,
+	electric: Array[ElectricFloor],
+	vents: Array[FireVent],
+	breaches: Array[VacuumBreach]
+) -> bool:
+	if not raw is Array:
+		return false
+	var forbidden: Dictionary[Vector2i, bool] = {
+		terrain.start_cell: true,
+		terrain.elevator_cell: true,
+	}
+	if terrain.altar_room.has_area():
+		forbidden[terrain.altar_room.get_center()] = true
+	if terrain.upgrade_table_room.has_area():
+		forbidden[terrain.upgrade_table_room.get_center()] = true
+	if demo != null:
+		forbidden[demo.cell] = true
+	for strip in electric:
+		for tile in strip.cells:
+			forbidden[tile] = true
+	for vent in vents:
+		for tile in vent.cells:
+			forbidden[tile] = true
+	for breach in breaches:
+		for tile in breach.cells:
+			forbidden[tile] = true
+	var seen: Dictionary[Vector2i, bool] = {}
+	for entry: Variant in raw:
+		if not entry is Dictionary or not _pair(entry.get("cell")) or not entry.get("opened") is bool:
+			return false
+		var tile := Vector2i(entry.cell[0], entry.cell[1])
+		if seen.has(tile) or forbidden.has(tile):
+			return false
+		if terrain.grid.get_cell(tile) != GridMapData.Cell.FLOOR:
+			return false
+		seen[tile] = true
 	return true
 
 

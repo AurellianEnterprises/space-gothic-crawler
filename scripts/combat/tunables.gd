@@ -98,6 +98,7 @@ const _COMBAT: Dictionary[String, Array] = {
 
 const _REWARDS: Array[StringName] = [
 	&"NORMAL_KILL_CURRENCY",
+	&"CHEST_KILL_CURRENCY",
 	&"ELITE_KILL_CURRENCY",
 	&"MINIBOSS_KILL_CURRENCY",
 	&"CURRENCY_MINIBOSS_BONUS",

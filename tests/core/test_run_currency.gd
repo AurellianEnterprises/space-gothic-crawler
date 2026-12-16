@@ -3,6 +3,7 @@ extends GutTest
 
 func test_reward_config_values_for_every_tier() -> void:
 	assert_eq(RewardConfig.NORMAL_KILL_CURRENCY, 1)
+	assert_eq(RewardConfig.CHEST_KILL_CURRENCY, 2)
 	assert_eq(RewardConfig.ELITE_KILL_CURRENCY, 3)
 	assert_eq(RewardConfig.MINIBOSS_KILL_CURRENCY, 5)
 	assert_eq(RewardConfig.BOSS_KILL_CURRENCY, 10)
@@ -118,3 +119,17 @@ func _watch_and_discard(currency: RunCurrency) -> WeakRef:
 	var entity := DamageableEntity.new(Vector2i(4, 4), 2)
 	currency.watch(entity, RewardConfig.Tier.NORMAL)
 	return weakref(entity)
+
+
+func test_add_increases_total_for_positive_amounts_only() -> void:
+	var currency := RunCurrency.new()
+	watch_signals(currency)
+	assert_false(currency.add(0))
+	assert_false(currency.add(-2))
+	assert_eq(currency.total, 0)
+	assert_signal_not_emitted(currency, "total_changed")
+
+	assert_true(currency.add(RewardConfig.CHEST_KILL_CURRENCY))
+	assert_eq(currency.total, 2)
+	assert_signal_emit_count(currency, "total_changed", 1)
+	assert_eq(get_signal_parameters(currency, "total_changed"), [2])

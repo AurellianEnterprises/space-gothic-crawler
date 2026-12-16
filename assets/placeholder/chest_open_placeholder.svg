@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <!-- Open empty reliquary chest: lid raised back, dark empty cavity, dimmed straps. -->
+  <path fill="#14151c" d="M3 3h18v17H3z"/>
+  <path fill="#3a3d4b" d="M4 4h16v4H4z"/>
+  <path fill="#8a8fa0" d="M6 4h2v4H6zm10 0h2v4h-2z"/>
+  <path fill="#14151c" d="M5 8h14v6H5z"/>
+  <path fill="#1d1f29" d="M6 9h12v4H6z"/>
+  <path fill="#7a5a34" d="M4 14h16v5H4z"/>
+  <path fill="#8a8fa0" d="M6 14h2v5H6zm10 0h2v5h-2z"/>
+  <path fill="#3a3d4b" d="M4 14h16v1H4z"/>
+  <path fill="#8a8fa0" d="M11 15h2v2h-2z"/>
+</svg>

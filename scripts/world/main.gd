@@ -38,6 +38,7 @@ var noise_bus := NoiseBus.new()
 ## Phone vibration for hits. Turn off with haptics.enabled = false.
 var haptics := Haptics.new()
 var enemies: Array[DamageableEntity] = []
+var chests: Array[TreasureChest] = []
 ## True once this floor's Warden is dead, or if the floor has none.
 var is_miniboss_defeated := false
 var currency_reward_granted := false
@@ -72,6 +73,7 @@ var _enemy_pips: Dictionary[DamageableEntity, HealthPips] = {}
 @onready var _elevator: Sprite2D = $World/Elevator
 @onready var _altar: AltarView = $World/Altar
 @onready var _upgrade_table_view: UpgradeTableView = $World/UpgradeTable
+@onready var _chest_view: ChestView = $World/Chests
 @onready var _demo_view: DemonstrationDemonView = $World/DemonstrationDemon
 @onready var _floor_number: Label = $Hud/FloorCounter/Number
 @onready var _sector_icon: TextureRect = $Hud/FloorCounter/Number/SectorIcon
@@ -409,6 +411,14 @@ func _enter_floor(state: Dictionary = {}) -> void:
 		)
 		if guard != null:
 			_register_floor_enemy(guard, RewardConfig.Tier.MINIBOSS)
+		chests = ChestPlacer.place(
+			floor_data, run_seed, floor_index, enemies, demonstration, hazard_field.hazards
+		)
+	else:
+		chests = []
+		for row: Dictionary in state.get("chests", []):
+			chests.append(TreasureChest.new(Vector2i(row.cell[0], row.cell[1]), row.opened))
+	_chest_view.show_chests(chests)
 	utility = PlayerUtility.new(floor_data.grid, player, turns, attacks)
 	_connect_turn_autosave()
 	if upgrades.level(&"dash") > 0:
@@ -599,12 +609,13 @@ func _show_exit() -> void:
 
 
 ## Returns true when pressing wait/interact right now would perform an interaction
-## (plant the cross, open the upgrade table, light the beacon, or toggle a door) rather than waiting.
+## (plant the cross, open the upgrade table, light the beacon, open a chest, or toggle a door) rather than waiting.
 func can_interact() -> bool:
 	return (
 		_can_plant_cross()
 		or _can_open_upgrade_table()
 		or _can_light_beacon()
+		or _can_open_chest()
 		or _can_toggle_door()
 	)
 
@@ -614,8 +625,37 @@ func _try_interact() -> bool:
 		_try_plant_cross()
 		or _try_open_upgrade_table()
 		or _try_light_beacon()
+		or _try_open_chest()
 		or _try_toggle_door()
 	)
+
+
+func _interactable_chest() -> TreasureChest:
+	if player == null or is_run_won:
+		return null
+	if health != null and not health.is_alive():
+		return null
+	for chest in chests:
+		if chest.can_open(player.cell, player.facing):
+			return chest
+	return null
+
+
+func _can_open_chest() -> bool:
+	return _interactable_chest() != null
+
+
+func _try_open_chest() -> bool:
+	if not turns.is_waiting_for_player():
+		return false
+	var chest := _interactable_chest()
+	if chest == null or not chest.open():
+		return false
+	currency.add(RewardConfig.CHEST_KILL_CURRENCY)
+	_chest_view.show_chests(chests)
+	var ok := turns.submit_action(TurnAction.interact({"chest": chest.cell}))
+	autosave()
+	return ok
 
 
 func _can_toggle_door() -> bool:

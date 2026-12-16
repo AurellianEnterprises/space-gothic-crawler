@@ -22,6 +22,8 @@ const ALTAR_SANCTIFIED_TEXTURE := "res://assets/placeholder/altar_sanctified_pla
 const UPGRADE_TABLE_LOCKED_TEXTURE := "res://assets/placeholder/upgrade_table_placeholder.svg"
 const UPGRADE_TABLE_OPEN_TEXTURE := "res://assets/placeholder/upgrade_table_open_placeholder.svg"
 const UPGRADE_TABLE_USED_TEXTURE := "res://assets/placeholder/upgrade_table_used_placeholder.svg"
+const CHEST_CLOSED_TEXTURE := "res://assets/placeholder/chest_closed_placeholder.svg"
+const CHEST_OPEN_TEXTURE := "res://assets/placeholder/chest_open_placeholder.svg"
 const DUST_TEXTURE := "res://assets/placeholder/fx_dust_placeholder.svg"
 const DANGER_TEXTURE := "res://assets/placeholder/telegraph_danger_placeholder.svg"
 
