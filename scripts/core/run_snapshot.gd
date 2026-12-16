@@ -77,6 +77,7 @@ static func capture(main: Node) -> Dictionary:
 		"format_version": FORMAT_VERSION,
 		"run_seed": int(main.run_seed),
 		"floor_index": int(main.floor_index),
+		"difficulty": int(main.streak_difficulty),
 		"turn": main.turns.get_turn(),
 		"health": {
 			"current": main.health.half_hearts,
@@ -145,6 +146,14 @@ static func _parse(data: Variant) -> Dictionary:
 	var floor_index := int(dict["floor_index"])
 	if floor_index < 1 or floor_index > CombatConfig.BOSS_FLOOR:
 		return _fail()
+
+	var difficulty := 0
+	if dict.has("difficulty"):
+		if not _is_int(dict["difficulty"]):
+			return _fail()
+		difficulty = int(dict["difficulty"])
+		if difficulty < 0 or difficulty > CombatConfig.MAX_STREAK_DIFFICULTY:
+			return _fail()
 
 	if not _is_int(dict["turn"]):
 		return _fail()
@@ -238,6 +247,7 @@ static func _parse(data: Variant) -> Dictionary:
 	var state := {
 		"run_seed": int(dict["run_seed"]),
 		"floor_index": floor_index,
+		"difficulty": difficulty,
 		"turn": turn,
 		"health_current": health_current,
 		"health_max": health_max,
@@ -281,7 +291,7 @@ static func _parse(data: Variant) -> Dictionary:
 		# Legacy pre-door v2 autosaves expect every generated doorway to be open.
 		_open_all_doors(terrain.grid)
 	var initial := EnemySpawner.initial_roster(terrain, seed_value, floor_index,
-			PlayerState.new(terrain.start_cell), TelegraphBoard.new())
+			PlayerState.new(terrain.start_cell), TelegraphBoard.new(), difficulty)
 	var demo := DemonstrationDemon.place(terrain, seed_value, floor_index, initial)
 	var occupied := HazardPlacer.floor_start_occupied(initial, demo)
 	var electric := HazardPlacer.place(terrain, seed_value, floor_index, occupied)
@@ -297,7 +307,7 @@ static func _parse(data: Variant) -> Dictionary:
 	if demo != null and sanctified:
 		demo.sanctify(terrain.grid)
 	var cell := Vector2i(dict.cell[0], dict.cell[1])
-	if not terrain.grid.is_walkable(cell) or not _valid_roster(dict, terrain.grid, cell, sanctified):
+	if not terrain.grid.is_walkable(cell) or not _valid_roster(dict, terrain.grid, cell, sanctified, difficulty):
 		return _fail()
 
 	var pools: Variant = dict.get("acid_pools", [])
@@ -308,7 +318,7 @@ static func _parse(data: Variant) -> Dictionary:
 			return _fail()
 		if not _is_int(pool.get("remaining")) or pool.remaining < 1 or pool.remaining > CombatConfig.ACID_TURNS:
 			return _fail()
-		if floor_index < CombatConfig.CARRIER_FIRST_FLOOR:
+		if not CombatConfig.can_spawn_carrier(floor_index, difficulty):
 			return _fail()
 		if terrain.grid.get_cell(Vector2i(pool.cell[0], pool.cell[1])) == GridMapData.Cell.WALL:
 			return _fail()
@@ -350,7 +360,9 @@ static func _pose_valid(row: Dictionary) -> bool:
 			and Facing.Dir.values().has(int(row.facing))
 
 
-static func _valid_roster(data: Dictionary, grid: GridMapData, player: Vector2i, sanctified: bool) -> bool:
+static func _valid_roster(
+	data: Dictionary, grid: GridMapData, player: Vector2i, sanctified: bool, difficulty: int = 0
+) -> bool:
 	var occupied := {player: true}
 	var max_hp := {
 		"demon": CombatConfig.BASIC_DEMON_HP, "swarm": CombatConfig.SWARM_UNIT_HP,
@@ -391,7 +403,7 @@ static func _valid_roster(data: Dictionary, grid: GridMapData, player: Vector2i,
 		elif row.kind == "elite":
 			elites += 1
 			tier = RewardConfig.Tier.ELITE
-			if sanctified or elites > 1 or data.floor_index < CombatConfig.ELITE_FIRST_FLOOR:
+			if sanctified or elites > 1 or not CombatConfig.can_spawn_elite(int(data.floor_index), difficulty):
 				return false
 			var target: Variant = row.get("investigate")
 			if not target is Array:
@@ -403,7 +415,7 @@ static func _valid_roster(data: Dictionary, grid: GridMapData, player: Vector2i,
 			return false
 		if row.kind == "carrier":
 			carriers += 1
-			if carriers > 1 or data.has("acid_pools") or data.floor_index < CombatConfig.CARRIER_FIRST_FLOOR:
+			if carriers > 1 or data.has("acid_pools") or not CombatConfig.can_spawn_carrier(int(data.floor_index), difficulty):
 				return false
 			if not _is_int(row.get("next_move_turn")) or row.next_move_turn < 0:
 				return false

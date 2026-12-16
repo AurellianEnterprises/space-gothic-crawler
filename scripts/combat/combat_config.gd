@@ -4,6 +4,42 @@ extends RefCounted
 ##
 ## Owner-approved starting balance from issue #13.
 
+# --- Streak difficulty ---
+
+const MAX_STREAK_DIFFICULTY := 7
+const EARLY_SAFE_MAX_FLOOR := 2
+const STREAK_EARLY_CHANCE_STEP := 0.12
+const STREAK_EARLY_CHANCE_MAX := 0.72
+const STREAK_EXTRA_RANGED_CHANCE_STEP := 0.10
+const STREAK_EXTRA_RUSH_CHANCE_STEP := 0.08
+
+
+static func difficulty_for_streak(streak: int) -> int:
+	return clampi(streak, 0, MAX_STREAK_DIFFICULTY)
+
+
+static func early_spawn_chance(first_floor: int, floor_index: int, difficulty: int) -> float:
+	var capped := difficulty_for_streak(difficulty)
+	var gap := first_floor - floor_index
+	if capped <= 0 or gap <= 0 or capped < gap:
+		return 0.0
+	return minf(float(capped - gap + 1) * STREAK_EARLY_CHANCE_STEP, STREAK_EARLY_CHANCE_MAX)
+
+
+static func can_spawn_carrier(floor_index: int, difficulty: int = 0) -> bool:
+	return (
+		floor_index >= CARRIER_FIRST_FLOOR
+		or early_spawn_chance(CARRIER_FIRST_FLOOR, floor_index, difficulty) > 0.0
+	)
+
+
+static func can_spawn_elite(floor_index: int, difficulty: int = 0) -> bool:
+	return (
+		floor_index >= ELITE_FIRST_FLOOR
+		or early_spawn_chance(ELITE_FIRST_FLOOR, floor_index, difficulty) > 0.0
+	)
+
+
 # --- Elite ---
 
 const ELITE_FIRST_FLOOR := 4

@@ -293,10 +293,10 @@ func test_bad_data_is_rejected_without_side_effects() -> void:
 		d["format_version"] = bad_ver
 		invalid_payloads.append(d)
 
-	# Missing every required top-level key ("doors", "electric_phases" and
-	# "fire_vent_phases" are optional for older v2 saves).
+	# Missing every required top-level key ("doors", "electric_phases", "fire_vent_phases"
+	# and "difficulty" are optional for older v2 saves).
 	for key: String in baseline.keys():
-		if key in ["doors", "electric_phases", "fire_vent_phases"]:
+		if key in ["doors", "electric_phases", "fire_vent_phases", "difficulty"]:
 			continue
 		var d := baseline.duplicate(true)
 		d.erase(key)
@@ -338,6 +338,11 @@ func test_bad_data_is_rejected_without_side_effects() -> void:
 		["utility", "shove"],
 		["boss_defeated", 0],
 		["run_won", "false"],
+		["difficulty", -1],
+		["difficulty", CombatConfig.MAX_STREAK_DIFFICULTY + 1],
+		["difficulty", "3"],
+		["difficulty", 1.5],
+		["difficulty", true],
 	]
 	for pair in mutations:
 		var d := baseline.duplicate(true)
