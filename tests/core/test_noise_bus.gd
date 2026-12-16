@@ -154,3 +154,53 @@ func test_other_enemy_types_ignore_noise() -> void:
 	assert_false(ranged.awake)
 	assert_false(warden.awake)
 	assert_false(boss.awake)
+
+
+func test_closed_door_limits_swarm_wake_but_preserves_bubble() -> void:
+	var bus := NoiseBus.new()
+	bus.grid = _open_grid()
+	var player := PlayerState.new(Vector2i(3, 5), Facing.Dir.EAST)
+	var swarm := SwarmUnit.new(Vector2i(7, 5), bus.grid, player, TurnManager.new())
+	bus.grid.set_cell(Vector2i(5, 5), GridMapData.Cell.DOOR_CLOSED)
+	bus.register_listener(swarm)
+	watch_signals(bus)
+	assert_eq(bus.emit_noise(player.cell, 5), [])
+	assert_false(swarm.awake)
+	assert_signal_emitted_with_parameters(bus, "noise", [player.cell, 5])
+	assert_eq(bus.emit_noise(player.cell, 6), [swarm])
+	assert_true(swarm.awake)
+
+
+func test_only_closed_doors_reduce_each_listeners_volume() -> void:
+	var bus := NoiseBus.new()
+	bus.grid = _open_grid()
+	var source := Vector2i(5, 8)
+	var near := _MockListener.new(Vector2i(5, 7))
+	var far := _MockListener.new(Vector2i(5, 3))
+	bus.register_listener(near)
+	bus.register_listener(far)
+	for type in [GridMapData.Cell.DOOR_OPEN, GridMapData.Cell.DOOR_BROKEN]:
+		bus.grid.set_cell(Vector2i(5, 6), type)
+		assert_eq(bus.emit_noise(source, 5), [near, far])
+		assert_eq(far.heard.back(), [source, 5])
+	bus.grid.set_cell(Vector2i(5, 6), GridMapData.Cell.DOOR_CLOSED)
+	bus.grid.set_cell(Vector2i(5, 4), GridMapData.Cell.DOOR_CLOSED)
+	assert_eq(bus.emit_noise(source, 8), [near])
+	assert_eq(bus.emit_noise(source, 9), [near, far])
+	assert_eq(near.heard.back(), [source, 9])
+	assert_eq(far.heard.back(), [source, 5])
+
+
+func test_shortest_path_uses_fewest_doors_even_through_walls() -> void:
+	var bus := NoiseBus.new()
+	bus.grid = _open_grid()
+	var source := Vector2i(6, 6)
+	var listener := _MockListener.new(Vector2i(4, 4))
+	bus.register_listener(listener)
+	bus.grid.set_cell(Vector2i(5, 6), GridMapData.Cell.DOOR_CLOSED)
+	bus.grid.set_cell(Vector2i(6, 5), GridMapData.Cell.WALL)
+	assert_eq(bus.emit_noise(source, 4), [listener])
+	bus.grid.set_cell(Vector2i(6, 5), GridMapData.Cell.DOOR_CLOSED)
+	assert_eq(bus.emit_noise(source, 4), [])
+	assert_eq(bus.emit_noise(source, 6), [listener])
+	assert_eq(listener.heard.back(), [source, 4])

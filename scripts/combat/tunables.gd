@@ -31,6 +31,7 @@ const _COMBAT: Dictionary[String, Array] = {
 	],
 	ENEMIES: [
 		&"DOOR_BREAK_NOISE",
+		&"CLOSED_DOOR_NOISE_REDUCTION",
 		&"CARRIER_FIRST_FLOOR",
 		&"CARRIER_HP",
 		&"CARRIER_BURST_HALF_HEARTS",
