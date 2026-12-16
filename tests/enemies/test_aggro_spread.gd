@@ -54,6 +54,21 @@ func test_closed_door_between_spotter_and_ally_blocks_alert() -> void:
 	assert_false(ally.awake)
 
 
+func test_ally_must_see_spotter_from_its_own_side() -> void:
+	# Regression from review: on a diagonal tie the line from spotter to ally
+	# misses the door, but the line from ally to spotter hits it.
+	var small := GridMapData.new(Vector2i(5, 5), GridMapData.Cell.FLOOR)
+	small.set_cell(Vector2i(2, 2), GridMapData.Cell.DOOR_CLOSED)
+	var knight := PlayerState.new(Vector2i(1, 3))
+	var spotter := BasicDemon.new(Vector2i(1, 1), small, knight)
+	var ally := BasicDemon.new(Vector2i(3, 2), small, knight)
+	assert_false(BasicDemon.has_line_of_sight(small, ally.cell, spotter.cell))
+	assert_false(BasicDemon.has_line_of_sight(small, ally.cell, knight.cell))
+	var alerted := AggroSpread.spread([spotter, ally], small, knight.cell)
+	assert_true(alerted.is_empty())
+	assert_false(ally.awake)
+
+
 func test_alerted_ally_does_not_alert_further_allies() -> void:
 	var ally := _demon(ALLY)
 	var far := _demon(FAR_ALLY)

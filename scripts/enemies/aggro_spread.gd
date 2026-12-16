@@ -25,7 +25,9 @@ static func spread(enemies: Array, grid: GridMapData, knight_cell: Vector2i) -> 
 		if not _eligible(ally) or spotters.has(ally):
 			continue
 		for spotter in spotters:
-			if BasicDemon.has_line_of_sight(grid, spotter.cell, ally.cell):
+			# Trace from the ally's side: the line algorithm is not symmetric on
+			# diagonal ties, and the ally is the one who must see the spotter.
+			if BasicDemon.has_line_of_sight(grid, ally.cell, spotter.cell):
 				ally.call(&"alert_from_ally")
 				alerted.append(ally)
 				break
