@@ -42,6 +42,8 @@ const HEART_HALF_TEXTURE := "res://assets/placeholder/heart_half_placeholder.svg
 const HEART_EMPTY_TEXTURE := "res://assets/placeholder/heart_empty_placeholder.svg"
 const CURRENCY_ICON_TEXTURE := "res://assets/placeholder/hud_currency_placeholder.svg"
 const GAME_OVER_TEXTURE := "res://assets/placeholder/game_over_placeholder.svg"
+## Three frames (hull breach, burst, wreckage), each TILE_SIZE wide, for a streak break.
+const STATION_EXPLOSION_TEXTURE := "res://assets/placeholder/station_explosion_placeholder.svg"
 const RESTART_TEXTURE := "res://assets/placeholder/button_restart_placeholder.svg"
 const BUTTON_SHARE_TEXTURE := "res://assets/placeholder/button_share_placeholder.svg"
 const BUTTON_PLUS_TEXTURE := "res://assets/placeholder/button_plus_placeholder.svg"
