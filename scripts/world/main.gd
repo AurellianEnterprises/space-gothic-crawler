@@ -604,11 +604,15 @@ func _try_light_beacon() -> bool:
 		return false
 	if not turns.submit_action(TurnAction.interact()):
 		return false
+	if not health.is_alive():
+		return false
 	is_run_won = true
 	_player_input.set_process_unhandled_input(false)
 	_clear_active_slot()
 	var count := sanctification.sanctified_count()
 	var kind := EndingRules.kind_for(count)
+	if _is_saving():
+		save_slots.record_win(active_slot, kind)
 	_ending.open(kind, sanctification)
 	sound.play(&"victory")
 	run_won.emit(kind, count)
@@ -755,6 +759,8 @@ func _on_player_died() -> void:
 	# A shake from an earlier hit this turn must not keep moving the camera behind game over.
 	_camera.stop()
 	_clear_active_slot()
+	if _is_saving():
+		save_slots.record_loss(active_slot)
 	_game_over.show()
 
 

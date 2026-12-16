@@ -285,3 +285,80 @@ func test_failed_writes_leave_previous_file_intact() -> void:
 	var empty_path := SaveSlots.new("")
 	assert_false(empty_path.write(1, replacement))
 	assert_eq(empty_path.read(1)["error"], ERR_INVALID_PARAMETER)
+
+
+func test_win_streak_tracks_independently_per_slot_and_survives_clearing_save() -> void:
+	var missing_dir := _temp_dir.path_join("nested/streak_only")
+	var fresh := SaveSlots.new(missing_dir)
+	assert_eq(fresh.win_streak(1), 0)
+	assert_false(DirAccess.dir_exists_absolute(missing_dir))
+	assert_eq(SaveSlots.new().progress_path(2), "user://saves/slot_2_progress.json")
+
+	for bad_index: int in [-1, 0, 4]:
+		assert_eq(_slots.progress_path(bad_index), "")
+		assert_eq(_slots.win_streak(bad_index), 0)
+		assert_false(_slots.record_win(bad_index, EndingRules.Kind.CALL_OF_AID))
+		assert_false(_slots.record_loss(bad_index))
+
+	# Call of Aid and Shepherd victories add 1 to that slot only; Antichrist is ignored.
+	assert_true(_slots.record_win(1, EndingRules.Kind.CALL_OF_AID))
+	assert_true(_slots.record_win(1, EndingRules.Kind.SHEPHERD))
+	assert_false(_slots.record_win(1, EndingRules.Kind.ANTICHRIST))
+	assert_true(_slots.record_win(3, EndingRules.Kind.SHEPHERD))
+	assert_eq(_slots.win_streak(1), 2)
+	assert_eq(_slots.win_streak(2), 0)
+	assert_eq(_slots.win_streak(3), 1)
+	assert_false(FileAccess.file_exists(_slots.progress_path(1) + ".tmp"))
+
+	# Writing, taking, and deleting run saves never clear or change the streak.
+	var snap := _capture_snapshot(42, 4, 1)
+	assert_true(_slots.write(1, snap))
+	assert_eq(_slots.summary(1)["win_streak"], 2)
+	assert_true(_slots.delete(1))
+	assert_true(_slots.summary(1)["is_empty"])
+	assert_eq(_slots.summary(1)["win_streak"], 2)
+	assert_eq(_slots.win_streak(1), 2)
+
+	assert_true(_slots.write(1, snap))
+	assert_eq(_slots.take(1)["error"], OK)
+	assert_eq(_slots.win_streak(1), 2)
+
+	# Loss resets only that slot's streak to 0.
+	assert_true(_slots.record_loss(1))
+	assert_eq(_slots.win_streak(1), 0)
+	assert_eq(_slots.win_streak(3), 1)
+
+
+func test_corrupt_and_failed_progress_writes_fail_safely() -> void:
+	assert_true(_slots.record_win(2, EndingRules.Kind.CALL_OF_AID))
+	assert_true(_slots.record_win(3, EndingRules.Kind.SHEPHERD))
+
+	var bad_contents: Array[String] = [
+		"",
+		"{broken",
+		"[]",
+		"{}",
+		JSON.stringify({"format_version": SaveSlots.PROGRESS_FORMAT_VERSION + 1, "win_streak": 3}),
+		JSON.stringify({"format_version": 1, "win_streak": -1}),
+		JSON.stringify({"format_version": 1, "win_streak": "2"}),
+	]
+	for raw: String in bad_contents:
+		_write_raw(_slots.progress_path(1), raw)
+		assert_eq(_slots.win_streak(1), 0)
+		assert_true(FileAccess.file_exists(_slots.progress_path(1)))
+		assert_eq(_slots.win_streak(2), 1)
+		assert_eq(_slots.win_streak(3), 1)
+
+	# Blocked temp file leaves previous streak intact.
+	var tmp_blocker := _slots.progress_path(2) + ".tmp"
+	assert_eq(DirAccess.make_dir_recursive_absolute(tmp_blocker), OK)
+	assert_false(_slots.record_win(2, EndingRules.Kind.CALL_OF_AID))
+	assert_false(_slots.record_loss(2))
+	assert_eq(_slots.win_streak(2), 1)
+	DirAccess.remove_absolute(tmp_blocker)
+
+	# Empty base_dir fails cleanly.
+	var empty_path := SaveSlots.new("")
+	assert_eq(empty_path.win_streak(1), 0)
+	assert_false(empty_path.record_win(1, EndingRules.Kind.CALL_OF_AID))
+	assert_false(empty_path.record_loss(1))

@@ -31,6 +31,25 @@ func _number(screen: SlotScreen, index: int) -> Label:
 	return screen.card(index).get_node("Row/Number")
 
 
+func _streak(screen: SlotScreen, index: int) -> Label:
+	return screen.card(index).get_node("StreakBox/StreakRow/Streak")
+
+
+func _win_active_run(main: Node2D, sanctify_all: bool) -> void:
+	main._unregister_enemies()
+	main.floor_index = CombatConfig.BOSS_FLOOR
+	main._enter_floor()
+	if sanctify_all:
+		for depth in range(1, CombatConfig.BOSS_FLOOR + 1):
+			main.sanctification.plant(depth)
+	for enemy: DamageableEntity in main.enemies.duplicate():
+		if enemy is FinalBoss:
+			enemy.take_damage(enemy.hp)
+	main.player.cell = main.floor_data.elevator_cell
+	assert_true(main._try_interact())
+	assert_true(main.is_run_won)
+
+
 func _icon_path(screen: SlotScreen, index: int) -> String:
 	var icon: TextureRect = screen.card(index).get_node("Row/Icon")
 	return icon.texture.resource_path
@@ -323,3 +342,92 @@ func test_failed_delete_keeps_saved_card() -> void:
 	assert_eq(_icon_path(screen, 1), SlotScreen.RUN_ICON)
 	assert_true(screen.find_child("Delete1", true, false).visible)
 	assert_eq(slots.read(1)["error"], OK)
+
+
+func test_cards_show_streak_consistently_and_inside_card_bounds() -> void:
+	var slots := SaveSlots.new(_temp_dir)
+	assert_true(slots.write(2, _snapshot_on_floor(10)))
+	assert_true(slots.record_win(1, EndingRules.Kind.CALL_OF_AID))
+	assert_true(slots.record_win(2, EndingRules.Kind.SHEPHERD))
+	assert_true(slots.record_win(2, EndingRules.Kind.CALL_OF_AID))
+
+	var screen := _screen()
+	await wait_process_frames(2)
+	assert_true(_streak(screen, 1).is_visible_in_tree())
+	assert_eq(_streak(screen, 1).text, "1")
+	assert_eq(_icon_path(screen, 1), SlotScreen.EMPTY_ICON)
+	assert_eq(_streak(screen, 2).text, "2")
+	assert_eq(_number(screen, 2).text, "10")
+	assert_eq(_streak(screen, 3).text, "0", "fresh slot consistently shows 0")
+	assert_true(_streak(screen, 3).is_visible_in_tree())
+
+	for index in [1, 2, 3]:
+		var badge: Control = screen.card(index).get_node("StreakBox")
+		var card_rect := screen.card(index).get_global_rect()
+		var badge_rect := badge.get_global_rect()
+		assert_true(card_rect.encloses(badge_rect), "slot %d streak fits inside card" % index)
+		var icon_rect: Rect2 = screen.card(index).get_node("Row/Icon").get_global_rect()
+		assert_false(badge_rect.intersects(icon_rect), "slot %d streak avoids main icon" % index)
+		if _number(screen, index).visible:
+			assert_false(badge_rect.intersects(_number(screen, index).get_global_rect()),
+					"slot %d streak avoids floor number" % index)
+
+
+func test_victories_delete_new_run_and_death_update_only_active_slot_streak() -> void:
+	var screen := _screen()
+	assert_eq(_streak(screen, 1).text, "0")
+	assert_eq(_streak(screen, 2).text, "0")
+	assert_eq(_streak(screen, 3).text, "0")
+
+	# Call of Aid victory in slot 1 increments slot 1 only and survives clearing the run save.
+	screen.open_slot(1)
+	_win_active_run(screen.main, false)
+	assert_true(screen.slots.summary(1)["is_empty"], "victory clears the run save")
+	assert_eq(screen.slots.win_streak(1), 1)
+	assert_eq(screen.slots.win_streak(2), 0)
+	assert_eq(screen.slots.win_streak(3), 0)
+	screen.main.get_node("Hud/Ending").restart_requested.emit()
+	assert_eq(_icon_path(screen, 1), SlotScreen.EMPTY_ICON)
+	assert_eq(_streak(screen, 1).text, "1")
+	assert_eq(_streak(screen, 2).text, "0")
+	assert_eq(_streak(screen, 3).text, "0")
+
+	# Starting a new run in slot 1 keeps the streak; Shepherd victory increments it to 2.
+	screen.open_slot(1)
+	assert_eq(screen.slots.win_streak(1), 1)
+	_win_active_run(screen.main, true)
+	assert_eq(screen.slots.win_streak(1), 2)
+	assert_eq(screen.slots.win_streak(2), 0)
+	screen.main.get_node("Hud/Ending").restart_requested.emit()
+	assert_eq(_streak(screen, 1).text, "2")
+
+	# Also give slot 3 a streak so we can verify slot 1 events never touch slot 3.
+	screen.open_slot(3)
+	_win_active_run(screen.main, false)
+	screen.main.get_node("Hud/Ending").restart_requested.emit()
+	assert_eq(_streak(screen, 3).text, "1")
+
+	# Starting a new run, pause-restarting, then deleting the saved run leaves slot 1's streak at 2.
+	screen.open_slot(1)
+	screen.main.get_node("Hud/PauseMenu").restart_requested.emit()
+	assert_eq(screen.slots.win_streak(1), 2)
+	screen.main.exit_requested.emit()
+	assert_eq(_icon_path(screen, 1), SlotScreen.RUN_ICON)
+	assert_eq(_streak(screen, 1).text, "2")
+	screen.find_child("Delete1", true, false).pressed.emit()
+	screen.find_child("ConfirmDelete", true, false).pressed.emit()
+	assert_eq(_icon_path(screen, 1), SlotScreen.EMPTY_ICON)
+	assert_eq(screen.slots.win_streak(1), 2)
+	assert_eq(_streak(screen, 1).text, "2")
+
+	# Death breaks slot 1's streak back to 0 without affecting slot 3.
+	screen.open_slot(1)
+	screen.main.apply_hit_to_player(
+		screen.main.health.half_hearts, screen.main.player.cell + Vector2i.UP
+	)
+	assert_true(screen.slots.summary(1)["is_empty"])
+	assert_eq(screen.slots.win_streak(1), 0)
+	assert_eq(screen.slots.win_streak(3), 1)
+	screen.main.get_node("Hud/GameOver").restart_requested.emit()
+	assert_eq(_streak(screen, 1).text, "0")
+	assert_eq(_streak(screen, 3).text, "1")

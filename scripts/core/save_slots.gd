@@ -2,13 +2,15 @@ class_name SaveSlots
 extends RefCounted
 ## Local file storage for the three save slots.
 ##
-## Each slot is an independent versioned JSON file (`slot_1.json`..`slot_3.json`) wrapping a
-## `RunSnapshot` together with its `floor_index` and `saved_at` timestamp, so listing slots does
-## not need to validate or rebuild floors. Writes go through a temp file and rename so an
-## interrupted write leaves any previous save intact.
+## Each slot stores its active run save (`slot_1.json`..`slot_3.json`, wrapping a `RunSnapshot`
+## together with `floor_index` and `saved_at`) separately from persistent per-slot progress
+## (`slot_1_progress.json`..`slot_3_progress.json`, holding `win_streak`), so clearing or deleting
+## a run save never erases the streak. Writes go through a temp file and rename so an interrupted
+## write leaves any previous file intact.
 
 const SLOT_COUNT := 3
 const FORMAT_VERSION := 1
+const PROGRESS_FORMAT_VERSION := 1
 const DEFAULT_DIR := "user://saves"
 const _MAX_JSON_SAFE_INT := 9007199254740992.0
 
@@ -30,6 +32,43 @@ func slot_path(index: int) -> String:
 	return base_dir.path_join("slot_%d.json" % index)
 
 
+## Returns the persistent progress path for slot `index` (1..SLOT_COUNT), or "" when invalid.
+func progress_path(index: int) -> String:
+	if base_dir.is_empty() or not is_valid_index(index):
+		return ""
+	return base_dir.path_join("slot_%d_progress.json" % index)
+
+
+## Returns the win streak for slot `index` (>= 0), or 0 when missing, invalid, or unreadable.
+## Does not create directories or mutate disk.
+func win_streak(index: int) -> int:
+	var path := progress_path(index)
+	if path.is_empty():
+		return 0
+	var parsed := _parse_progress_file(path)
+	if parsed["error"] != OK or parsed["missing"]:
+		return 0
+	return parsed["win_streak"]
+
+
+## Adds 1 to slot `index`'s win streak after a Call of Aid or Shepherd victory.
+func record_win(index: int, ending: EndingRules.Kind = EndingRules.Kind.CALL_OF_AID) -> bool:
+	if ending != EndingRules.Kind.CALL_OF_AID and ending != EndingRules.Kind.SHEPHERD:
+		return false
+	var path := progress_path(index)
+	if path.is_empty():
+		return false
+	return _write_progress(path, win_streak(index) + 1)
+
+
+## Breaks slot `index`'s win streak on death, setting it to 0.
+func record_loss(index: int) -> bool:
+	var path := progress_path(index)
+	if path.is_empty():
+		return false
+	return _write_progress(path, 0)
+
+
 ## Returns one summary dictionary per slot (indices 1..SLOT_COUNT) without mutating disk
 ## or running full RunSnapshot validation.
 func list() -> Array[Dictionary]:
@@ -40,23 +79,25 @@ func list() -> Array[Dictionary]:
 
 
 ## Returns the summary dictionary for a single slot:
-## {index, is_empty, floor_index, saved_at, error}.
+## {index, is_empty, floor_index, saved_at, win_streak, error}.
 func summary(index: int) -> Dictionary:
 	if not is_valid_index(index):
 		return _empty_summary(index, ERR_INVALID_PARAMETER)
 	var path := slot_path(index)
 	if path.is_empty():
 		return _empty_summary(index, ERR_INVALID_PARAMETER)
+	var streak := win_streak(index)
 	var parsed := _parse_wrapper_file(path)
 	if parsed["error"] != OK:
-		return _empty_summary(index, parsed["error"])
+		return _empty_summary(index, parsed["error"], streak)
 	if parsed["missing"]:
-		return _empty_summary(index, OK)
+		return _empty_summary(index, OK, streak)
 	return {
 		"index": index,
 		"is_empty": false,
 		"floor_index": parsed["floor_index"],
 		"saved_at": parsed["saved_at"],
+		"win_streak": streak,
 		"error": OK,
 	}
 
@@ -69,38 +110,13 @@ func write(index: int, snapshot: Variant) -> bool:
 	if RunSnapshot.validate(snapshot) != OK:
 		return false
 	var target_path := slot_path(index)
-	if DirAccess.dir_exists_absolute(target_path):
-		return false
-	if not _ensure_dir(base_dir):
-		return false
-
 	var wrapper := {
 		"format_version": FORMAT_VERSION,
 		"saved_at": int(Time.get_unix_time_from_system()),
 		"floor_index": int(snapshot["floor_index"]),
 		"snapshot": snapshot,
 	}
-	var payload := JSON.stringify(wrapper)
-	var tmp_path := target_path + ".tmp"
-	if DirAccess.dir_exists_absolute(tmp_path):
-		return false
-
-	var file := FileAccess.open(tmp_path, FileAccess.WRITE)
-	if file == null:
-		return false
-	file.store_string(payload)
-	var write_err := file.get_error()
-	file.flush()
-	file.close()
-	if write_err != OK:
-		DirAccess.remove_absolute(tmp_path)
-		return false
-
-	var rename_err := DirAccess.rename_absolute(tmp_path, target_path)
-	if rename_err != OK:
-		DirAccess.remove_absolute(tmp_path)
-		return false
-	return true
+	return _write_atomic(target_path, JSON.stringify(wrapper))
 
 
 ## Reads and validates the snapshot stored in slot `index`.
@@ -153,6 +169,41 @@ func delete(index: int) -> bool:
 	return DirAccess.remove_absolute(path) == OK
 
 
+func _write_progress(target_path: String, streak: int) -> bool:
+	var payload := JSON.stringify({
+		"format_version": PROGRESS_FORMAT_VERSION,
+		"win_streak": maxi(0, streak),
+	})
+	return _write_atomic(target_path, payload)
+
+
+func _write_atomic(target_path: String, payload: String) -> bool:
+	if DirAccess.dir_exists_absolute(target_path):
+		return false
+	if not _ensure_dir(base_dir):
+		return false
+	var tmp_path := target_path + ".tmp"
+	if DirAccess.dir_exists_absolute(tmp_path):
+		return false
+
+	var file := FileAccess.open(tmp_path, FileAccess.WRITE)
+	if file == null:
+		return false
+	file.store_string(payload)
+	var write_err := file.get_error()
+	file.flush()
+	file.close()
+	if write_err != OK:
+		DirAccess.remove_absolute(tmp_path)
+		return false
+
+	var rename_err := DirAccess.rename_absolute(tmp_path, target_path)
+	if rename_err != OK:
+		DirAccess.remove_absolute(tmp_path)
+		return false
+	return true
+
+
 static func _ensure_dir(path: String) -> bool:
 	if DirAccess.dir_exists_absolute(path):
 		return true
@@ -173,13 +224,54 @@ static func _has_file_ancestor(path: String) -> bool:
 	return false
 
 
-static func _empty_summary(index: int, err: Error) -> Dictionary:
+static func _empty_summary(index: int, err: Error, streak: int = 0) -> Dictionary:
 	return {
 		"index": index,
 		"is_empty": true,
 		"floor_index": 0,
 		"saved_at": 0,
+		"win_streak": streak,
 		"error": err,
+	}
+
+
+static func _parse_progress_file(path: String) -> Dictionary:
+	if DirAccess.dir_exists_absolute(path):
+		return {"error": ERR_FILE_CANT_OPEN, "missing": false}
+	if not FileAccess.file_exists(path):
+		return {"error": OK, "missing": true}
+
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return {"error": ERR_FILE_CANT_OPEN, "missing": false}
+	var text := file.get_as_text()
+	var read_err := file.get_error()
+	file.close()
+	if read_err != OK and read_err != ERR_FILE_EOF:
+		return {"error": read_err, "missing": false}
+	if text.strip_edges().is_empty():
+		return {"error": ERR_INVALID_DATA, "missing": false}
+
+	var json := JSON.new()
+	if json.parse(text) != OK:
+		return {"error": ERR_INVALID_DATA, "missing": false}
+	if typeof(json.data) != TYPE_DICTIONARY:
+		return {"error": ERR_INVALID_DATA, "missing": false}
+
+	var dict: Dictionary = json.data
+	if not dict.has("format_version") or not dict.has("win_streak"):
+		return {"error": ERR_INVALID_DATA, "missing": false}
+	if not _is_int(dict["format_version"]) or int(dict["format_version"]) != PROGRESS_FORMAT_VERSION:
+		return {"error": ERR_INVALID_DATA, "missing": false}
+	if not _is_int(dict["win_streak"]):
+		return {"error": ERR_INVALID_DATA, "missing": false}
+	var streak := int(dict["win_streak"])
+	if streak < 0:
+		return {"error": ERR_INVALID_DATA, "missing": false}
+	return {
+		"error": OK,
+		"missing": false,
+		"win_streak": streak,
 	}
 
 
