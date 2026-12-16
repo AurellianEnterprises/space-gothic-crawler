@@ -39,6 +39,8 @@ var noise_bus := NoiseBus.new()
 var haptics := Haptics.new()
 var enemies: Array[DamageableEntity] = []
 var chests: Array[TreasureChest] = []
+var potions: Array[HealingPotion] = []
+var has_potion := false
 ## True once this floor's Warden is dead, or if the floor has none.
 var is_miniboss_defeated := false
 var currency_reward_granted := false
@@ -74,6 +76,7 @@ var _enemy_pips: Dictionary[DamageableEntity, HealthPips] = {}
 @onready var _altar: AltarView = $World/Altar
 @onready var _upgrade_table_view: UpgradeTableView = $World/UpgradeTable
 @onready var _chest_view: ChestView = $World/Chests
+@onready var _potion_view: PotionView = $World/Potions
 @onready var _demo_view: DemonstrationDemonView = $World/DemonstrationDemon
 @onready var _floor_number: Label = $Hud/FloorCounter/Number
 @onready var _sector_icon: TextureRect = $Hud/FloorCounter/Number/SectorIcon
@@ -87,6 +90,7 @@ var _enemy_pips: Dictionary[DamageableEntity, HealthPips] = {}
 @onready var _gestures: TouchGestures = $TouchGestures
 @onready var sound: SoundService = $SoundService
 @onready var _action_buttons: ActionButtons = $Hud/ActionButtons
+@onready var _potion_button: PotionButton = $Hud/PotionButton
 @onready var _control_hints: ControlHints = $Hud/ControlHints
 @onready var _hearts: HeartsHud = $Hud/Hearts
 @onready var _currency_counter: CurrencyCounter = $Hud/CurrencyCounter
@@ -111,6 +115,7 @@ func _ready() -> void:
 	currency.total_changed.connect(_currency_counter.show_total)
 	_control_hints.set_melee_button(_action_buttons.get_button(GameActions.MELEE))
 	_player_input.set_interaction_handler(_try_interact)
+	_player_input.set_potion_handler(_try_drink_potion)
 	_player_input.pause_requested.connect(_open_pause)
 	_pause_menu.resume_requested.connect(_resume_play)
 	_pause_menu.restart_requested.connect(restart)
@@ -222,6 +227,7 @@ func apply_run_snapshot(state: Dictionary) -> void:
 	for depth: int in state["sanctified_floors"]:
 		sanctification.plant(depth)
 	is_run_won = false
+	has_potion = state["has_potion"]
 	damage_taken = state["damage_taken"]
 	enemies_killed = state["enemies_killed"]
 	_descending = false
@@ -235,6 +241,7 @@ func apply_run_snapshot(state: Dictionary) -> void:
 		_player_input.set_process_unhandled_input(false)
 		_ending.open(EndingRules.kind_for(sanctification.sanctified_count()), sanctification)
 		_action_buttons.set_interact_available(can_interact())
+		_potion_button.set_available(_can_drink_potion())
 
 	var utility_id: StringName = state["utility_id"]
 	if utility_id == &"dash" and not utility.ability is DashAbility:
@@ -284,6 +291,7 @@ func _start_run() -> void:
 	currency.reset()
 	sanctification = Sanctification.new()
 	is_run_won = false
+	has_potion = false
 	damage_taken = 0
 	enemies_killed = 0
 	_descending = false
@@ -414,11 +422,18 @@ func _enter_floor(state: Dictionary = {}) -> void:
 		chests = ChestPlacer.place(
 			floor_data, run_seed, floor_index, enemies, demonstration, hazard_field.hazards
 		)
+		potions = PotionPlacer.place(
+			floor_data, run_seed, floor_index, enemies, demonstration, hazard_field.hazards, chests
+		)
 	else:
 		chests = []
 		for row: Dictionary in state.get("chests", []):
 			chests.append(TreasureChest.new(Vector2i(row.cell[0], row.cell[1]), row.opened))
+		potions = []
+		for pair: Array in state.get("potions", []):
+			potions.append(HealingPotion.new(Vector2i(pair[0], pair[1])))
 	_chest_view.show_chests(chests)
+	_potion_view.show_potions(potions)
 	utility = PlayerUtility.new(floor_data.grid, player, turns, attacks)
 	_connect_turn_autosave()
 	if upgrades.level(&"dash") > 0:
@@ -666,6 +681,40 @@ func _try_open_chest() -> bool:
 	return ok
 
 
+func _try_pickup_potion() -> bool:
+	if has_potion or player == null or health == null or not health.is_alive():
+		return false
+	for index in potions.size():
+		if potions[index].cell == player.cell:
+			potions.remove_at(index)
+			has_potion = true
+			_potion_view.show_potions(potions)
+			_potion_button.set_available(_can_drink_potion())
+			return true
+	return false
+
+
+func _can_drink_potion() -> bool:
+	return (
+		has_potion
+		and player != null
+		and health != null
+		and health.is_alive()
+		and not is_run_won
+	)
+
+
+func _try_drink_potion() -> bool:
+	if not turns.is_waiting_for_player() or not _can_drink_potion():
+		return false
+	has_potion = false
+	health.heal(CombatConfig.POTION_HEAL_HALF_HEARTS)
+	_potion_button.set_available(false)
+	var ok := turns.submit_action(TurnAction.interact({"potion": true}))
+	autosave()
+	return ok
+
+
 func _can_toggle_door() -> bool:
 	if floor_data == null or player == null or is_run_won:
 		return false
@@ -738,6 +787,7 @@ func _try_light_beacon() -> bool:
 	sound.play(&"victory")
 	run_won.emit(kind, count)
 	_action_buttons.set_interact_available(can_interact())
+	_potion_button.set_available(_can_drink_potion())
 	return true
 
 
@@ -836,6 +886,8 @@ func _on_player_acted(action: TurnAction) -> void:
 		_unregister_enemies()
 		_descending = true
 		return
+	if action.type == TurnAction.Type.MOVE or action.type == TurnAction.Type.UTILITY:
+		_try_pickup_potion()
 	# After the knight acts and before enemies do: spotters alert allies that see them.
 	if action.consumes_turn:
 		AggroSpread.spread(enemies, floor_data.grid, player.cell)
@@ -843,7 +895,10 @@ func _on_player_acted(action: TurnAction) -> void:
 
 
 func _on_turn_ended(_turn: int) -> void:
+	var before_hazards := player.cell
 	hazard_field.advance(player, enemies, apply_hit_to_player)
+	if health.is_alive() and player.cell != before_hazards:
+		_try_pickup_potion()
 	if not health.is_alive():
 		_descending = false
 	if _descending:
@@ -886,6 +941,7 @@ func _on_player_died() -> void:
 	# that haven't acted yet this turn.
 	_unregister_enemies()
 	_player_input.set_process_unhandled_input(false)
+	_potion_button.set_available(false)
 	# A shake from an earlier hit this turn must not keep moving the camera behind game over.
 	_camera.stop()
 	_clear_active_slot()
@@ -1041,6 +1097,7 @@ func _refresh() -> void:
 		if not pips.is_seen() and _is_enemy_seen(enemy):
 			pips.mark_seen()
 	_action_buttons.set_interact_available(can_interact())
+	_potion_button.set_available(_can_drink_potion())
 	_control_hints.set_enemy_adjacent(_awake_enemy_adjacent())
 	_debug_overlay.show_state(run_seed, turns.get_turn(), player.facing, electric_floor_count())
 

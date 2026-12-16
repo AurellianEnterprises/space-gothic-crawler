@@ -24,6 +24,7 @@ const UPGRADE_TABLE_OPEN_TEXTURE := "res://assets/placeholder/upgrade_table_open
 const UPGRADE_TABLE_USED_TEXTURE := "res://assets/placeholder/upgrade_table_used_placeholder.svg"
 const CHEST_CLOSED_TEXTURE := "res://assets/placeholder/chest_closed_placeholder.svg"
 const CHEST_OPEN_TEXTURE := "res://assets/placeholder/chest_open_placeholder.svg"
+const POTION_TEXTURE := "res://assets/placeholder/potion_placeholder.svg"
 const DUST_TEXTURE := "res://assets/placeholder/fx_dust_placeholder.svg"
 const DANGER_TEXTURE := "res://assets/placeholder/telegraph_danger_placeholder.svg"
 
@@ -60,6 +61,7 @@ const BUTTON_VIBRATION_ON_TEXTURE := "res://assets/placeholder/button_vibration_
 const BUTTON_VIBRATION_OFF_TEXTURE := "res://assets/placeholder/button_vibration_off_placeholder.svg"
 const BUTTON_SHAKE_ON_TEXTURE := "res://assets/placeholder/button_shake_on_placeholder.svg"
 const BUTTON_SHAKE_OFF_TEXTURE := "res://assets/placeholder/button_shake_off_placeholder.svg"
+const BUTTON_POTION_TEXTURE := "res://assets/placeholder/button_potion_placeholder.svg"
 
 
 ## Center of a grid cell in art pixels, relative to the floor's top-left corner.

@@ -21,6 +21,7 @@ const MELEE := &"melee"
 const RANGED := &"ranged"
 const UTILITY := &"utility"
 const WAIT_INTERACT := &"wait_interact"
+const DRINK_POTION := &"drink_potion"
 const PAUSE := &"pause"
 
 ## Shows or hides the developer overlay. Never a turn.

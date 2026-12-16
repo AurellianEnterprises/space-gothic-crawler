@@ -58,6 +58,9 @@ static func capture(main: Node) -> Dictionary:
 	var chests := []
 	for chest: TreasureChest in main.chests:
 		chests.append(chest.to_dict())
+	var potions := []
+	for potion: HealingPotion in main.potions:
+		potions.append([potion.cell.x, potion.cell.y])
 
 	# Cycling hazards are rebuilt from the seed; only their place in the cycle is stored, in order.
 	var electric_phases := []
@@ -83,6 +86,8 @@ static func capture(main: Node) -> Dictionary:
 		"enemies": enemies,
 		"doors": doors,
 		"chests": chests,
+		"potions": potions,
+		"has_potion": bool(main.has_potion),
 		"electric_phases": electric_phases,
 		"fire_vent_phases": fire_vent_phases,
 		"breach_phases": breach_phases,
@@ -271,6 +276,12 @@ static func _parse(data: Variant) -> Dictionary:
 			return _fail()
 		enemies_killed = int(dict["enemies_killed"])
 
+	var has_potion := false
+	if dict.has("has_potion"):
+		if typeof(dict["has_potion"]) != TYPE_BOOL:
+			return _fail()
+		has_potion = bool(dict["has_potion"])
+
 	var state := {
 		"run_seed": int(dict["run_seed"]),
 		"floor_index": floor_index,
@@ -288,13 +299,14 @@ static func _parse(data: Variant) -> Dictionary:
 		"run_won": bool(dict["run_won"]),
 		"damage_taken": damage_taken,
 		"enemies_killed": enemies_killed,
+		"has_potion": has_potion,
 	}
 	var floor_fields := ["cell", "facing", "table_state", "miniboss_defeated", "enemies"]
 	if int(dict.format_version) == 1:
 		if dict.has("acid_pools"):
 			return _fail()
 		# Preserve the floor-start contract without accepting a mislabelled mid-floor save.
-		for field in floor_fields + ["doors", "electric_phases", "fire_vent_phases", "breach_phases", "spike_cells", "chests"]:
+		for field in floor_fields + ["doors", "electric_phases", "fire_vent_phases", "breach_phases", "spike_cells", "chests", "potions"]:
 			if dict.has(field):
 				return _fail()
 		state.run_won = false
@@ -382,9 +394,13 @@ static func _parse(data: Variant) -> Dictionary:
 	var chests: Variant = dict.get("chests", [])
 	if not _valid_chests(chests, terrain, demo, electric, vents, breaches, spikes):
 		return _fail()
+	var potions: Variant = dict.get("potions", [])
+	if not _valid_potions(potions, terrain, demo, electric, vents, breaches, spikes, chests):
+		return _fail()
 	state.merge({
 		"acid_pools": pools.duplicate(true),
 		"chests": chests.duplicate(true),
+		"potions": potions.duplicate(true),
 		"floor": terrain,
 		"demo": demo,
 		"electric_floors": electric,
@@ -563,6 +579,54 @@ static func _valid_chests(
 		if not entry is Dictionary or not _pair(entry.get("cell")) or not entry.get("opened") is bool:
 			return false
 		var tile := Vector2i(entry.cell[0], entry.cell[1])
+		if seen.has(tile) or forbidden.has(tile):
+			return false
+		if terrain.grid.get_cell(tile) != GridMapData.Cell.FLOOR:
+			return false
+		seen[tile] = true
+	return true
+
+
+static func _valid_potions(
+	raw: Variant,
+	terrain: FloorData,
+	demo: DemonstrationDemon,
+	electric: Array[ElectricFloor],
+	vents: Array[FireVent],
+	breaches: Array[VacuumBreach],
+	spikes: Array[SpikeTrap],
+	chests: Array
+) -> bool:
+	if not raw is Array:
+		return false
+	var forbidden: Dictionary[Vector2i, bool] = {
+		terrain.start_cell: true,
+		terrain.elevator_cell: true,
+	}
+	if terrain.altar_room.has_area():
+		forbidden[terrain.altar_room.get_center()] = true
+	if terrain.upgrade_table_room.has_area():
+		forbidden[terrain.upgrade_table_room.get_center()] = true
+	if demo != null:
+		forbidden[demo.cell] = true
+	for strip in electric:
+		for tile in strip.cells:
+			forbidden[tile] = true
+	for vent in vents:
+		for tile in vent.cells:
+			forbidden[tile] = true
+	for spike in spikes:
+		forbidden[spike.cells[0]] = true
+	for breach in breaches:
+		for tile in breach.cells:
+			forbidden[tile] = true
+	for entry: Dictionary in chests:
+		forbidden[Vector2i(entry.cell[0], entry.cell[1])] = true
+	var seen: Dictionary[Vector2i, bool] = {}
+	for entry: Variant in raw:
+		if not _pair(entry):
+			return false
+		var tile := Vector2i(entry[0], entry[1])
 		if seen.has(tile) or forbidden.has(tile):
 			return false
 		if terrain.grid.get_cell(tile) != GridMapData.Cell.FLOOR:
