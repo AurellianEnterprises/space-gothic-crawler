@@ -2,10 +2,15 @@ class_name HazardView
 extends Node2D
 
 const ACID := preload("res://assets/placeholder/acid_placeholder.svg")
-const PLATES := [
+const ELECTRIC_PLATES := [
 	preload("res://assets/placeholder/tile_electric_off_placeholder.svg"),
 	preload("res://assets/placeholder/tile_electric_warn_placeholder.svg"),
 	preload("res://assets/placeholder/tile_electric_on_placeholder.svg"),
+]
+const FIRE_VENT_PLATES := [
+	preload("res://assets/placeholder/tile_fire_vent_off_placeholder.svg"),
+	preload("res://assets/placeholder/tile_fire_vent_warn_placeholder.svg"),
+	preload("res://assets/placeholder/tile_fire_vent_on_placeholder.svg"),
 ]
 
 var _field: HazardField
@@ -23,7 +28,7 @@ func _refresh() -> void:
 	for hazard in _field.hazards:
 		for cell in hazard.cells:
 			var plate := Sprite2D.new()
-			plate.texture = ACID if hazard is AcidPool else PLATES[hazard.phase()]
+			plate.texture = _texture_for(hazard)
 			plate.position = WorldConfig.cell_center(cell)
 			add_child(plate)
 			if hazard.phase() == Hazard.Phase.WARN:
@@ -31,3 +36,11 @@ func _refresh() -> void:
 				var pulse := plate.create_tween().set_loops()
 				pulse.tween_property(plate, "modulate:a", 0.45, 0.16)
 				pulse.tween_property(plate, "modulate:a", 1.0, 0.16)
+
+
+func _texture_for(hazard: Hazard) -> Texture2D:
+	if hazard is AcidPool:
+		return ACID
+	if hazard is FireVent:
+		return FIRE_VENT_PLATES[hazard.phase()]
+	return ELECTRIC_PLATES[hazard.phase()]
