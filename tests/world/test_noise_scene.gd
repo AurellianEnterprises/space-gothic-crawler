@@ -143,9 +143,9 @@ func test_scene_shot_wakes_in_range_swarm_group_only_and_ignores_other_types() -
 		assert_false(u.awake, "out-of-range swarm group stays asleep")
 	assert_false(demons[0].awake, "basic demon ignores noise")
 	assert_false(ranged_units[0].awake, "ranged unit ignores noise")
-	assert_false(wardens[0].awake, "Warden ignores noise")
+	assert_false(wardens[0].awake, "Warden only turns toward noise; it does not wake")
 
-	# Final boss on floor 10 also ignores noise.
+	# Final boss on floor 10 only turns toward noise; it does not wake.
 	main = _load_floor(CombatConfig.BOSS_FLOOR, 42)
 	await wait_process_frames(2)
 	var boss: FinalBoss = null
@@ -159,14 +159,18 @@ func test_scene_shot_wakes_in_range_swarm_group_only_and_ignores_other_types() -
 	boss.awake = false
 	main.player.facing = Facing.Dir.WEST
 	_key(KEY_K)
-	assert_false(boss.awake, "final boss ignores noise")
+	assert_false(boss.awake, "final boss does not wake on noise")
+	assert_eq(boss.facing, Facing.Dir.WEST, "final boss turns toward the shot")
 
 
 func test_descent_clears_noise_bubbles_and_old_listeners() -> void:
 	main = _load_floor(2, 42)
 	await wait_process_frames(2)
 	var floor2_swarms: Array = main.enemies.filter(func(e: DamageableEntity) -> bool: return e is SwarmUnit)
-	assert_eq(main.noise_bus.get_listeners(), floor2_swarms)
+	var floor2_listeners: Array = main.enemies.filter(
+		func(e: DamageableEntity) -> bool: return e is SwarmUnit or e is Miniboss
+	)
+	assert_eq(main.noise_bus.get_listeners(), floor2_listeners)
 
 	_key(KEY_K)
 	assert_eq(noise_effects.get_child_count(), 1)

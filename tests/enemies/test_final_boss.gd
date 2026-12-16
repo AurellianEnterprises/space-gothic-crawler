@@ -258,3 +258,49 @@ func _other_spawns(data: FloorData, run_seed: int, depth: int) -> Array[Vector2i
 	if warden != MinibossSpawner.NO_CELL:
 		cells.append(warden)
 	return cells
+
+
+func _wall_off_knight() -> void:
+	for x in 13:
+		grid.set_cell(Vector2i(x, 11), GridMapData.Cell.WALL)
+
+
+func test_noise_turns_the_boss_toward_it_without_leaving_the_beacon_room() -> void:
+	_wall_off_knight()
+	var bus := NoiseBus.new()
+	bus.grid = grid
+	assert_true(bus.register_listener(boss), "the final boss listens for noise")
+	assert_true(bus.emit_noise(Vector2i(0, 3), 10).has(boss))
+	assert_eq(boss.facing, Facing.Dir.WEST)
+	bus.emit_noise(Vector2i(6, 0), 10)
+	assert_eq(boss.facing, Facing.Dir.NORTH)
+	bus.emit_noise(Vector2i(12, 4), 10)
+	assert_eq(boss.facing, Facing.Dir.EAST)
+	for i in 6:
+		_wait()
+	assert_eq(boss.cell, Vector2i(6, 3), "it turns but does not walk toward the noise")
+	assert_false(boss.awake, "noise alone does not wake it")
+	assert_eq(boss.facing, Facing.Dir.EAST)
+
+
+func test_noise_outside_the_room_never_draws_the_boss_out() -> void:
+	_wall_off_knight()
+	var bus := NoiseBus.new()
+	bus.grid = grid
+	bus.register_listener(boss)
+	for i in 8:
+		bus.emit_noise(Vector2i(0, 0), 12)
+		_wait()
+		assert_true(ROOM.has_point(boss.cell))
+	assert_eq(boss.cell, Vector2i(6, 3))
+	assert_eq(boss.facing, Facing.Dir.WEST)
+
+
+func test_noise_does_not_turn_the_boss_mid_telegraph() -> void:
+	player.cell = Vector2i(6, 4)
+	_wait()
+	assert_true(boss.attack.is_active())
+	var warning := boss.attack.to_dict()
+	boss.on_noise(Vector2i(0, 3), 10)
+	assert_eq(boss.facing, Facing.Dir.SOUTH)
+	assert_eq(boss.attack.to_dict(), warning, "the warned attack keeps its cells")

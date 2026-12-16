@@ -64,3 +64,11 @@ func test_rotation_wraps_around() -> void:
 	assert_eq(Facing.turned_left(Facing.Dir.EAST), Facing.Dir.NORTH)
 	assert_eq(Facing.opposite(Facing.Dir.NORTH), Facing.Dir.SOUTH)
 	assert_eq(Facing.opposite(Facing.Dir.WEST), Facing.Dir.EAST)
+
+
+func test_toward_picks_the_longer_axis_and_prefers_vertical_on_ties() -> void:
+	assert_eq(Facing.toward(Vector2i(3, -1), Facing.Dir.SOUTH), Facing.Dir.EAST)
+	assert_eq(Facing.toward(Vector2i(-3, 2), Facing.Dir.SOUTH), Facing.Dir.WEST)
+	assert_eq(Facing.toward(Vector2i(1, 4), Facing.Dir.NORTH), Facing.Dir.SOUTH)
+	assert_eq(Facing.toward(Vector2i(-2, -2), Facing.Dir.EAST), Facing.Dir.NORTH)
+	assert_eq(Facing.toward(Vector2i.ZERO, Facing.Dir.WEST), Facing.Dir.WEST)
