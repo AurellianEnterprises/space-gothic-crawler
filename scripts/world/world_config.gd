@@ -11,6 +11,8 @@ const PIXEL_SCALE := 5
 
 ## One row of tiles, in the order of GridMapData.Cell.
 const TILES_TEXTURE := "res://assets/placeholder/tiles_placeholder.svg"
+## One row of biomechanical wall-corruption overlay tiles (light, medium, heavy).
+const CORRUPTION_TEXTURE := "res://assets/placeholder/tile_corruption_placeholder.svg"
 const ELEVATOR_TEXTURE := "res://assets/placeholder/elevator_placeholder.svg"
 const BEACON_TEXTURE := "res://assets/placeholder/beacon_placeholder.svg"
 const AID_TEXTURE := "res://assets/placeholder/ending_aid_placeholder.svg"

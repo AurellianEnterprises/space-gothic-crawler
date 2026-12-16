@@ -5,6 +5,7 @@
 [ext_resource type="Script" path="res://scripts/world/screen_shake.gd" id="21_shake"]
 [ext_resource type="Script" path="res://scripts/world/main.gd" id="1_main"]
 [ext_resource type="Script" path="res://scripts/world/floor_view.gd" id="2_floor"]
+[ext_resource type="Script" path="res://scripts/world/corruption_view.gd" id="22_corruption"]
 [ext_resource type="Script" path="res://scripts/world/knight_view.gd" id="3_knight"]
 [ext_resource type="Script" path="res://scripts/input/player_input.gd" id="4_input"]
 [ext_resource type="Script" path="res://scripts/input/touch_gestures.gd" id="5_touch"]
@@ -33,6 +34,9 @@ texture_filter = 1
 
 [node name="FloorView" type="TileMapLayer" parent="World"]
 script = ExtResource("2_floor")
+
+[node name="CorruptionView" type="TileMapLayer" parent="World"]
+script = ExtResource("22_corruption")
 
 [node name="Elevator" type="Sprite2D" parent="World"]
 
