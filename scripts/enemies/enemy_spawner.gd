@@ -81,11 +81,76 @@ static func _collect_candidates(floor_data: FloorData) -> Array[Vector2i]:
 	return candidates
 
 
+## Deterministically plans dangerous-archetype counts for (run_seed, floor_index, difficulty).
+## Difficulty 0 keeps the base per-floor rules unchanged; floors 1..2 never enable more than
+## one dangerous archetype (ranged, rush, carrier, elite) at a time.
+static func composition_plan(run_seed: int, floor_index: int, difficulty: int = 0) -> Dictionary:
+	var capped := CombatConfig.difficulty_for_streak(difficulty)
+	var plan := {
+		"ranged_count": CombatConfig.ranged_count_for_floor(floor_index),
+		"rush_packs": CombatConfig.rush_pack_count_for_floor(floor_index),
+		"carrier": floor_index >= CombatConfig.CARRIER_FIRST_FLOOR,
+		"elite": floor_index >= CombatConfig.ELITE_FIRST_FLOOR,
+	}
+	if capped <= 0:
+		return plan
+
+	var service := RngServiceScript.new()
+	service.start_run(("%d:%d" % [run_seed, floor_index]).sha256_buffer().decode_s64(0))
+	var rng := service.stream(&"difficulty")
+	service.free()
+
+	var ranged_roll := rng.randf()
+	var rush_roll := rng.randf()
+	var elite_roll := rng.randf()
+	var carrier_roll := rng.randf()
+	var early_pick_roll := rng.randf()
+
+	var early_triggered: Array[StringName] = []
+	if plan.ranged_count == 0:
+		if ranged_roll < CombatConfig.early_spawn_chance(CombatConfig.RANGED_FIRST_FLOOR, floor_index, capped):
+			early_triggered.append(&"ranged")
+	elif ranged_roll < float(capped) * CombatConfig.STREAK_EXTRA_RANGED_CHANCE_STEP:
+		plan.ranged_count += 1
+
+	if plan.rush_packs == 0:
+		if rush_roll < CombatConfig.early_spawn_chance(CombatConfig.RUSH_FIRST_FLOOR, floor_index, capped):
+			early_triggered.append(&"rush")
+	elif rush_roll < float(capped) * CombatConfig.STREAK_EXTRA_RUSH_CHANCE_STEP:
+		plan.rush_packs += 1
+
+	if not plan.elite:
+		if elite_roll < CombatConfig.early_spawn_chance(CombatConfig.ELITE_FIRST_FLOOR, floor_index, capped):
+			early_triggered.append(&"elite")
+
+	if not plan.carrier:
+		if carrier_roll < CombatConfig.early_spawn_chance(CombatConfig.CARRIER_FIRST_FLOOR, floor_index, capped):
+			early_triggered.append(&"carrier")
+
+	if floor_index <= CombatConfig.EARLY_SAFE_MAX_FLOOR and early_triggered.size() > 1:
+		var chosen_idx := mini(int(early_pick_roll * early_triggered.size()), early_triggered.size() - 1)
+		early_triggered = [early_triggered[chosen_idx]]
+
+	for kind: StringName in early_triggered:
+		match kind:
+			&"ranged":
+				plan.ranged_count = 1
+			&"rush":
+				plan.rush_packs = 1
+			&"elite":
+				plan.elite = true
+			&"carrier":
+				plan.carrier = true
+
+	return plan
+
+
 ## Also used to reproduce the altar corner blocked at floor entry, before any actors move.
 static func initial_roster(
 	floor_data: FloorData, run_seed: int, floor_index: int, player: PlayerState,
-	telegraph_board: TelegraphBoard
+	telegraph_board: TelegraphBoard, difficulty: int = 0
 ) -> Array[DamageableEntity]:
+	var plan := composition_plan(run_seed, floor_index, difficulty)
 	var result: Array[DamageableEntity] = []
 	var occupied: Array[Vector2i] = []
 	for demon in EnemySpawner.spawn_basic_demons(floor_data, run_seed, floor_index, player, null):
@@ -94,7 +159,9 @@ static func initial_roster(
 	for unit in SwarmSpawner.spawn_swarm_groups(floor_data, run_seed, floor_index, player, null, occupied):
 		occupied.append(unit.cell)
 		result.append(unit)
-	for cell in RangedUnitSpawner.choose_spawn_cells(floor_data, run_seed, floor_index, occupied):
+	for cell in RangedUnitSpawner.choose_spawn_cells(
+		floor_data, run_seed, floor_index, occupied, plan.ranged_count
+	):
 		var ranged := RangedUnit.new(cell, floor_data.grid, player, telegraph_board)
 		occupied.append(cell)
 		result.append(ranged)
@@ -116,22 +183,16 @@ static func initial_roster(
 		result.append(boss)
 		occupied.append(boss_cell)
 	for crawler in RushCrawlerSpawner.spawn_pack(
-		floor_data, run_seed, floor_index, player, telegraph_board, null, occupied
+		floor_data, run_seed, floor_index, player, telegraph_board, null, occupied, plan.rush_packs
 	):
 		occupied.append(crawler.cell)
 		result.append(crawler)
-	if floor_index >= mini(CombatConfig.ELITE_FIRST_FLOOR, CombatConfig.CARRIER_FIRST_FLOOR):
-		var candidates := _collect_candidates(floor_data)
-		var beacon := BossSpawner.beacon_room(floor_data)
-		for i in range(candidates.size() - 1, -1, -1):
-			var cell := candidates[i]
-			if occupied.has(cell) or floor_data.altar_room.has_point(cell) \
-					or floor_data.upgrade_table_room.has_point(cell) or beacon.has_point(cell):
-				candidates.remove_at(i)
+	if plan.carrier or plan.elite:
+		var candidates := _special_enemy_candidates(floor_data, floor_index, occupied)
 		var service := RngServiceScript.new()
 		service.start_run(("%d:%d" % [run_seed, floor_index]).sha256_buffer().decode_s64(0))
 		var carrier: Carrier
-		if floor_index >= CombatConfig.CARRIER_FIRST_FLOOR and not candidates.is_empty():
+		if plan.carrier and not candidates.is_empty():
 			var pick := service.stream(&"carrier").randi_range(0, candidates.size() - 1)
 			var spawn: Vector2i = candidates.pop_at(pick)
 			occupied.append(spawn)
@@ -143,13 +204,37 @@ static func initial_roster(
 				candidates.erase(tile)
 		for vent in HazardPlacer.place_fire_vents(floor_data, run_seed, floor_index, occupied, strips):
 			candidates.erase(vent.cells[0])
-		if floor_index >= CombatConfig.ELITE_FIRST_FLOOR and not candidates.is_empty():
+		if plan.elite and not candidates.is_empty():
 			var index := service.stream(&"elite").randi_range(0, candidates.size() - 1)
 			result.append(Elite.new(candidates[index], floor_data.grid, player, telegraph_board))
 		if carrier != null:
 			result.append(carrier)
 		service.free()
 	return result
+
+
+## Collects free cells outside start, altar, upgrade-table and beacon rooms. On 4-room early
+## floors (floors 1..3) where no non-special rooms exist, falls back to the elevator room
+## (still excluding elevator_cell via _collect_candidates).
+static func _special_enemy_candidates(
+	floor_data: FloorData, floor_index: int, occupied: Array[Vector2i]
+) -> Array[Vector2i]:
+	var all_candidates := _collect_candidates(floor_data)
+	var beacon := BossSpawner.beacon_room(floor_data)
+	var candidates: Array[Vector2i] = []
+	for cell in all_candidates:
+		if occupied.has(cell) or floor_data.altar_room.has_point(cell) \
+				or floor_data.upgrade_table_room.has_point(cell) or beacon.has_point(cell):
+			continue
+		candidates.append(cell)
+	if not candidates.is_empty() or floor_index == CombatConfig.BOSS_FLOOR:
+		return candidates
+	for cell in all_candidates:
+		if occupied.has(cell) or floor_data.altar_room.has_point(cell) \
+				or floor_data.upgrade_table_room.has_point(cell):
+			continue
+		candidates.append(cell)
+	return candidates
 
 
 static func from_dict(

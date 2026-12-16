@@ -16,6 +16,8 @@ const LAST_FLOOR := CombatConfig.BOSS_FLOOR
 ## The first run of every launch uses this seed. Restarting picks a new one.
 @export var run_seed: int = 42
 @export_range(1, LAST_FLOOR) var floor_index: int = 1
+## Capped streak difficulty (0..7) active for this run.
+@export_range(0, CombatConfig.MAX_STREAK_DIFFICULTY) var streak_difficulty: int = 0
 
 var floor_data: FloorData
 var player: PlayerState
@@ -171,6 +173,7 @@ func apply_run_snapshot(state: Dictionary) -> void:
 		return
 	run_seed = state["run_seed"]
 	floor_index = state["floor_index"]
+	streak_difficulty = state["difficulty"]
 	RngService.start_run(run_seed)
 	turns = TurnManager.new()
 	turns.set_turn(state["turn"])
@@ -233,6 +236,10 @@ func _big_kill_shake() -> void:
 
 
 func _start_run() -> void:
+	if _is_saving():
+		streak_difficulty = CombatConfig.difficulty_for_streak(save_slots.win_streak(active_slot))
+	else:
+		streak_difficulty = CombatConfig.difficulty_for_streak(streak_difficulty)
 	RngService.start_run(run_seed)
 	turns = TurnManager.new()
 	health = PlayerHealth.new()
@@ -415,7 +422,9 @@ func _spawn_enemies(state: Dictionary) -> void:
 	if state.is_empty():
 		is_miniboss_defeated = true
 		is_boss_defeated = floor_index == LAST_FLOOR
-		for enemy in EnemySpawner.initial_roster(floor_data, run_seed, floor_index, player, telegraph_board):
+		for enemy in EnemySpawner.initial_roster(
+			floor_data, run_seed, floor_index, player, telegraph_board, streak_difficulty
+		):
 			var tier := RewardConfig.Tier.NORMAL
 			if enemy is Miniboss:
 				is_miniboss_defeated = false

@@ -5,10 +5,14 @@ const RngServiceScript := preload("res://scripts/core/rng_service.gd")
 
 
 static func choose_spawn_cells(
-	floor_data: FloorData, run_seed: int, floor_index: int, occupied: Array[Vector2i]
+	floor_data: FloorData,
+	run_seed: int,
+	floor_index: int,
+	occupied: Array[Vector2i],
+	count_override: int = -1
 ) -> Array[Vector2i]:
-	var count := CombatConfig.ranged_count_for_floor(floor_index)
-	if count == 0:
+	var count := CombatConfig.ranged_count_for_floor(floor_index) if count_override < 0 else count_override
+	if count <= 0:
 		return []
 	# Share landmark and start-room exclusions without consuming the demon stream.
 	var candidates := EnemySpawner._collect_candidates(floor_data)
