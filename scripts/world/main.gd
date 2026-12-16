@@ -355,7 +355,7 @@ func _enter_floor(state: Dictionary = {}) -> void:
 	if demonstration != null and sanctification.is_sanctified(floor_index):
 		demonstration.sanctify(floor_data.grid)
 	_demo_view.refresh(demonstration)
-	_place_electric_floors(state)
+	_place_floor_hazards(state)
 	utility = PlayerUtility.new(floor_data.grid, player, turns, attacks)
 	_connect_turn_autosave()
 	if upgrades.level(&"dash") > 0:
@@ -370,21 +370,31 @@ func _enter_floor(state: Dictionary = {}) -> void:
 	_refresh()
 
 
-## A fresh floor places its strips from the seed; a restored one reuses the saved phases.
-func _place_electric_floors(state: Dictionary) -> void:
+## A fresh floor places its strips and fire vents from the seed; a restored one reuses saved phases.
+func _place_floor_hazards(state: Dictionary) -> void:
 	var strips: Array[ElectricFloor] = []
+	var vents: Array[FireVent] = []
 	if state.is_empty():
 		var occupied := HazardPlacer.floor_start_occupied(enemies, demonstration)
 		strips = HazardPlacer.place(floor_data, run_seed, floor_index, occupied)
+		vents = HazardPlacer.place_fire_vents(floor_data, run_seed, floor_index, occupied, strips)
 	else:
 		strips.assign(state.get("electric_floors", []))
+		vents.assign(state.get("fire_vents", []))
 	for strip in strips:
 		add_hazard(strip)
+	for vent in vents:
+		add_hazard(vent)
 
 
 ## Number of electric strips on this floor, for the debug overlay.
 func electric_floor_count() -> int:
 	return hazard_field.hazards.filter(func(h: Hazard) -> bool: return h is ElectricFloor).size()
+
+
+## Number of fire vents on this floor.
+func fire_vent_count() -> int:
+	return hazard_field.hazards.filter(func(h: Hazard) -> bool: return h is FireVent).size()
 
 
 ## The clock only chooses which run comes next, so every run still replays from its seed.
