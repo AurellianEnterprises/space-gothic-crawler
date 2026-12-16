@@ -1,30 +1,35 @@
 # Roadmap
 
-Snapshot of `main` at `493ebfa` and the open queue on 15 December 2026.
+Snapshot of `main` at `6594769` and the open queue on 16 December 2026.
 See [project state](PROJECT_STATE.md) for playable features, [architecture](ARCHITECTURE.md)
 for implementation details and the [design priorities](design/GAME_DESIGN.md#development-priority) for direction.
 
 ## Now
 
-Gemini is working on door interaction. Codex is refreshing the project documentation.
+Claude is refreshing the project state and roadmap (#123). No other `agent-ready` issue is claimed.
 
 ## Next
 
-The open `agent-ready` queue includes claimed work. Only the two door-dependent tasks need to wait.
+The open `agent-ready` queue, oldest first. #129 and #131 build on the per-slot win
+streak, so they should wait for #128.
 
-- #92 Make wait/interact open and close doors for free. Gemini has claimed this work.
-- #93 Place cycling electric floors during generation once door interaction merges.
-- #95 Let awake enemies break closed doors and alert others with noise once door interaction merges.
-- #97 Refresh project state, roadmap and architecture. Codex has claimed this work.
-- #115 Show a checkmark and an X in a separate popup to confirm a restart from pause.
-- #116 Keep saves when loading and let players delete a run from its slot card.
+- #124 Closed doors reduce noise range.
+- #125 Ranged enemies investigate noise.
+- #126 Elite enemy v1: a tougher counterpart that investigates noise.
+- #127 Fire vents: a second cycling floor hazard.
+- #128 Win streak per save slot.
+- #129 Shepherd streak shield, once the per-slot win streak (#128) merges.
+- #130 Persistent upgrade discovery per save slot.
+- #131 Streak difficulty changes enemy composition. It reads the per-slot streak from #128.
+- #132 Bosses and the Warden turn toward noise.
+- #133 Challenge runs that do not change slot progress.
+- #134 Share card: a mission debrief image after a run.
 
 ## Later
 
-- Add streak difficulty, persistent discovery, challenge runs and share cards.
-- Add counterpart and elite enemies and more hazard types.
 - Refine the art and audio.
-- Have the owner tune enemy movement styles, health, damage and prices using playtests and balance reports.
+- Have the owner tune enemy movement styles, health, damage, prices, electric strip counts
+  and door noise using playtests and balance reports.
 
 ## Deferred
 
