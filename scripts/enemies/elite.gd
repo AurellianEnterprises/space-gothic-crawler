@@ -69,17 +69,34 @@ func take_turn(turn: int) -> void:
 
 
 func _patrol_step() -> void:
-	# Saved facing determines the route. Reverse only at dead ends.
+	var next := choose_patrol_cell(
+		_grid, cell, facing, investigate_cell,
+		func(tile: Vector2i) -> bool:
+			return tile == _player.cell or _is_occupied_by_other_demon(tile)
+	)
+	if next != cell:
+		_try_step(next)
+
+
+## Picks the next patrol cell within PATROL_RADIUS of center using saved facing.
+## Reverses only at dead ends; returns from when no legal neighbor is in range.
+static func choose_patrol_cell(
+	grid: GridMapData,
+	from: Vector2i,
+	dir: Facing.Dir,
+	center: Vector2i,
+	is_blocked: Callable
+) -> Vector2i:
 	var choices: Array[Vector2i] = [
-		Facing.cell_front(cell, facing), Facing.cell_right(cell, facing),
-		Facing.cell_left(cell, facing), Facing.cell_behind(cell, facing),
+		Facing.cell_front(from, dir), Facing.cell_right(from, dir),
+		Facing.cell_left(from, dir), Facing.cell_behind(from, dir),
 	]
 	for next in choices:
-		var delta := next - investigate_cell
-		if absi(delta.x) + absi(delta.y) > PATROL_RADIUS:
+		if NoiseBus.manhattan_distance(next, center) > PATROL_RADIUS:
 			continue
-		if DoorBreaking.can_enter(_grid, next) and _try_step(next):
-			return
+		if DoorBreaking.can_enter(grid, next) and not is_blocked.call(next):
+			return next
+	return from
 
 
 func _step_toward(target: Vector2i) -> bool:

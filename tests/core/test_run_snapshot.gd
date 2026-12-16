@@ -715,3 +715,55 @@ func test_ranged_investigation_survives_midfloor_save() -> void:
 			if row.kind == "ranged":
 				row.investigate = bad_value
 		assert_eq(source.resume_from(bad), ERR_INVALID_DATA)
+
+
+func test_ranged_patrol_resumes_same_route_and_accepts_legacy_save() -> void:
+	var source := _spawn_main(42, 10)
+	var shooter: RangedUnit
+	for enemy in source.enemies:
+		if enemy is RangedUnit and not BasicDemon.has_line_of_sight(source.floor_data.grid, enemy.cell, source.player.cell):
+			shooter = enemy
+			break
+	assert_not_null(shooter)
+	shooter.on_noise(shooter.cell, 10)
+	shooter.take_turn(1)
+	assert_true(shooter.patrolling)
+	var resumed := _round_trip(source)
+	var restored: RangedUnit
+	for enemy in resumed.enemies:
+		if enemy is RangedUnit and enemy.cell == shooter.cell:
+			restored = enemy
+			break
+	assert_not_null(restored)
+	assert_true(restored.patrolling)
+	assert_eq(restored.investigate_cell, shooter.investigate_cell)
+	for turn in range(2, 8):
+		shooter.take_turn(turn)
+		restored.take_turn(turn)
+		assert_eq(restored.to_dict(), shooter.to_dict())
+
+	# Legacy saves without "patrolling" (or without "investigate") still load.
+	var pre_patrol := RunSnapshot.capture(resumed)
+	for row in pre_patrol.enemies:
+		if row.kind == "ranged":
+			row.erase("patrolling")
+	assert_eq(_spawn_main().resume_from(pre_patrol), OK)
+	var pre_investigate := RunSnapshot.capture(resumed)
+	for row in pre_investigate.enemies:
+		if row.kind == "ranged":
+			row.erase("patrolling")
+			row.erase("investigate")
+	assert_eq(_spawn_main().resume_from(pre_investigate), OK)
+
+	# Invalid patrolling payloads are rejected.
+	var snap := RunSnapshot.capture(resumed)
+	for mutation in [
+		func(row: Dictionary) -> void: row.investigate = [],
+		func(row: Dictionary) -> void: row.awake = false,
+		func(row: Dictionary) -> void: row.patrolling = "yes",
+	]:
+		var bad := snap.duplicate(true)
+		for row in bad.enemies:
+			if row.kind == "ranged" and row.get("patrolling", false):
+				mutation.call(row)
+		assert_eq(RunSnapshot.validate(bad), ERR_INVALID_DATA)

@@ -142,7 +142,8 @@ func test_scene_shot_wakes_in_range_swarm_group_only_and_ignores_other_types() -
 	for u in far_group:
 		assert_false(u.awake, "out-of-range swarm group stays asleep")
 	assert_false(demons[0].awake, "basic demon ignores noise")
-	assert_false(ranged_units[0].awake, "ranged unit ignores noise")
+	assert_true(ranged_units[0].awake, "ranged unit wakes on noise and stays awake to patrol")
+	assert_true(ranged_units[0].patrolling, "blocked ranged investigation enters patrol")
 	assert_false(wardens[0].awake, "Warden only turns toward noise; it does not wake")
 
 	# Final boss on floor 10 only turns toward noise; it does not wake.

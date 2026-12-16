@@ -166,7 +166,7 @@ func _hide_knight() -> void:
 				grid.set_cell(player.cell + Vector2i(x, y), GridMapData.Cell.WALL)
 
 
-func test_heard_noise_wakes_and_walks_to_source_then_waits() -> void:
+func test_heard_noise_wakes_and_walks_to_source_then_patrols() -> void:
 	_hide_knight()
 	var bus := NoiseBus.new()
 	bus.grid = grid
@@ -180,9 +180,12 @@ func test_heard_noise_wakes_and_walks_to_source_then_waits() -> void:
 		assert_eq(unit.cell, Vector2i(5 - turn, 2))
 		assert_eq(unit.facing, Facing.Dir.WEST)
 	assert_false(unit.investigating)
-	assert_false(unit.awake)
+	assert_true(unit.awake)
+	assert_true(unit.patrolling)
 	unit.take_turn(5)
-	assert_eq(unit.cell, source)
+	assert_ne(unit.cell, source)
+	assert_lte(NoiseBus.manhattan_distance(unit.cell, source), Elite.PATROL_RADIUS)
+	assert_true(unit.patrolling)
 
 
 func test_hears_two_cells_beyond_loudness_after_door_reduction() -> void:
@@ -229,11 +232,18 @@ func test_investigation_round_trips_through_dict() -> void:
 	unit.take_turn(2)
 	copy.take_turn(2)
 	assert_eq(copy.cell, unit.cell)
-	# Rows saved before investigation existed restore as not investigating.
+	# Rows saved before investigation or patrol existed restore cleanly.
+	var pre_patrol := unit.to_dict()
+	pre_patrol.erase("patrolling")
+	copy.restore_state(pre_patrol, 2)
+	assert_true(copy.investigating)
+	assert_false(copy.patrolling)
 	var old_row := unit.to_dict()
 	old_row.erase("investigate")
+	old_row.erase("patrolling")
 	copy.restore_state(old_row, 2)
 	assert_false(copy.investigating)
+	assert_false(copy.patrolling)
 
 
 func test_noise_heard_mid_telegraph_with_knight_visible_is_cancelled() -> void:
@@ -297,3 +307,80 @@ func test_own_door_break_while_chasing_keeps_pursuit() -> void:
 	assert_eq(grid.get_cell(door), GridMapData.Cell.DOOR_BROKEN)
 	assert_false(unit.investigating)
 	assert_true(unit.awake)
+
+
+func test_patrol_replays_within_radius_and_redirects_to_noise() -> void:
+	_hide_knight()
+	var source := Vector2i(3, 2)
+	var route: Array[Vector2i] = []
+	for replay in 2:
+		var enemy := RangedUnit.new(source, grid, player, TelegraphBoard.new())
+		enemy.on_noise(source, 10)
+		enemy.take_turn(1)
+		assert_true(enemy.awake)
+		assert_false(enemy.investigating)
+		assert_true(enemy.patrolling)
+		for i in 16:
+			var previous := enemy.cell
+			enemy.take_turn(i + 2)
+			assert_true(enemy.awake)
+			assert_true(enemy.patrolling)
+			assert_eq((enemy.cell - previous).length_squared(), 1)
+			assert_lte(NoiseBus.manhattan_distance(enemy.cell, source), Elite.PATROL_RADIUS)
+			if replay == 0:
+				route.append(enemy.cell)
+			else:
+				assert_eq(enemy.cell, route[i])
+		enemy.on_noise(Vector2i(9, enemy.cell.y), 10)
+		assert_false(enemy.patrolling)
+		assert_true(enemy.investigating)
+		var before := enemy.cell
+		enemy.take_turn(18)
+		assert_eq(enemy.cell, before + Vector2i.RIGHT)
+
+
+func test_seeing_knight_ends_patrol_and_starts_ranged_attack() -> void:
+	_hide_knight()
+	unit.on_noise(unit.cell, 10)
+	unit.take_turn(1)
+	assert_true(unit.patrolling)
+	unit.take_turn(2)
+	assert_true(unit.patrolling)
+	assert_ne(unit.cell, Vector2i(5, 2))
+	# Reveal the knight in an open cardinal lane from the patrolling unit.
+	for x in range(grid.size.x):
+		for y in range(grid.size.y):
+			grid.set_cell(Vector2i(x, y), GridMapData.Cell.FLOOR)
+	player.cell = unit.cell + Vector2i.RIGHT * 3
+	unit.take_turn(3)
+	assert_false(unit.patrolling)
+	assert_true(unit.awake)
+	assert_true(unit.attack.is_active())
+	assert_has(board.active_cells(), player.cell)
+
+
+func test_patrol_avoids_occupied_cell_and_ignores_own_door_break_noise() -> void:
+	_hide_knight()
+	var source := Vector2i(2, 2)
+	unit.cell = source
+	unit.facing = Facing.Dir.EAST
+	var blocker := BasicDemon.new(Vector2i(3, 2), grid, player, turns)
+	blocker.register_with(turns)
+	grid.set_cell(Vector2i(2, 3), GridMapData.Cell.DOOR_CLOSED)
+	var bus := NoiseBus.new()
+	bus.grid = grid
+	bus.register_listener(unit)
+	grid.door_broken.connect(func(c: Vector2i) -> void:
+		bus.emit_noise(c, CombatConfig.DOOR_BREAK_NOISE))
+	unit.on_noise(source, 10)
+	unit.take_turn(1)
+	assert_true(unit.patrolling)
+	# Front (east) is occupied, so right (south) breaks the closed door without exiting patrol.
+	unit.take_turn(2)
+	assert_eq(grid.get_cell(Vector2i(2, 3)), GridMapData.Cell.DOOR_BROKEN)
+	assert_eq(unit.cell, source)
+	assert_true(unit.patrolling)
+	assert_eq(unit.investigate_cell, source)
+	unit.take_turn(3)
+	assert_eq(unit.cell, Vector2i(2, 3))
+	assert_true(unit.patrolling)
