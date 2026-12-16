@@ -10,7 +10,10 @@
 - While it can't see the knight, an investigating unit steps toward the source each
   turn (breaking closed doors like a normal chase). On arrival it stops, goes back to
   sleep and waits there until it sees the knight. Seeing the knight cancels the
-  investigation and resumes the normal ranged behavior.
+  investigation and resumes the normal ranged behavior, including on turns where a
+  warning shot is already telegraphed.
+- A ranged unit ignores the noise of a door it breaks itself (other listeners still
+  hear it), so breaking a door doesn't replace its investigation or chase target.
 - The investigation target is saved in the mid-floor snapshot (`investigate` field on
   ranged rows). Older saves without the field still load.
 

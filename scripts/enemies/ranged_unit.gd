@@ -7,6 +7,8 @@ var awake := false
 ## True while walking toward the last heard noise without sight of the knight.
 var investigating := false
 var investigate_cell := Vector2i.ZERO
+## True only while this unit's own door break (and its noise) is resolving.
+var _breaking_door := false
 var attack: TelegraphedAttack
 var _grid: GridMapData
 var _player: PlayerState
@@ -51,7 +53,7 @@ func noise_hearing_bonus() -> int:
 
 ## NoiseBus hook: wake and head for the newest noise source.
 func on_noise(source_cell: Vector2i, _loudness: int) -> void:
-	if not is_alive():
+	if not is_alive() or _breaking_door:
 		return
 	awake = true
 	investigating = true
@@ -74,7 +76,7 @@ func _investigate_step() -> void:
 		return
 	var next := route[0]
 	_face(next - cell)
-	if DoorBreaking.try_break(_grid, next):
+	if _try_break_door(next):
 		return
 	if next == _player.cell or _occupied(next, actors):
 		if next == investigate_cell:
@@ -96,14 +98,15 @@ func take_turn(turn: int) -> void:
 		return
 	if not is_alive():
 		return
+	# Sight of the knight always ends an investigation, even mid-telegraph.
+	if investigating and BasicDemon.has_line_of_sight(_grid, cell, _player.cell):
+		investigating = false
 	if attack.is_active():
 		attack.advance(turn, _player.cell)
 		return
 	if investigating:
-		if not BasicDemon.has_line_of_sight(_grid, cell, _player.cell):
-			_investigate_step()
-			return
-		investigating = false
+		_investigate_step()
+		return
 	if not awake:
 		awake = BasicDemon.has_line_of_sight(_grid, cell, _player.cell)
 		if not awake:
@@ -126,9 +129,18 @@ func take_turn(turn: int) -> void:
 	var next := _choose_step(distance)
 	if next != cell:
 		_face(next - cell)
-		if DoorBreaking.try_break(_grid, next):
+		if _try_break_door(next):
 			return
 		cell = next
+
+
+## Breaks a closed door without hearing the noise of our own break (other
+## listeners still hear it), so the break doesn't replace our current target.
+func _try_break_door(target: Vector2i) -> bool:
+	_breaking_door = true
+	var broke := DoorBreaking.try_break(_grid, target)
+	_breaking_door = false
+	return broke
 
 
 func _face(step: Vector2i) -> void:

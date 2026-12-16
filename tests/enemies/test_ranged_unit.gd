@@ -234,3 +234,66 @@ func test_investigation_round_trips_through_dict() -> void:
 	old_row.erase("investigate")
 	copy.restore_state(old_row, 2)
 	assert_false(copy.investigating)
+
+
+func test_noise_heard_mid_telegraph_with_knight_visible_is_cancelled() -> void:
+	unit.take_turn(1)
+	assert_true(unit.attack.is_active())
+	unit.on_noise(Vector2i(0, 0), 5)
+	assert_true(unit.investigating)
+	unit.take_turn(2)
+	assert_signal_emit_count(unit.attack, "hit_player", 1)
+	assert_false(unit.attack.is_active())
+	assert_false(unit.investigating)
+	# Hidden next turn, it must not walk off toward the stale noise.
+	_hide_knight()
+	unit.take_turn(3)
+	assert_false(unit.investigating)
+	assert_ne(unit.cell, Vector2i(4, 2))
+
+
+func test_own_door_break_noise_does_not_replace_investigation() -> void:
+	_hide_knight()
+	for y in range(grid.size.y):
+		grid.set_cell(Vector2i(4, y), GridMapData.Cell.WALL)
+	var door := Vector2i(4, 2)
+	grid.set_cell(door, GridMapData.Cell.DOOR_CLOSED)
+	var bus := NoiseBus.new()
+	bus.grid = grid
+	bus.register_listener(unit)
+	var other := RangedUnit.new(Vector2i(6, 2), grid, player, TelegraphBoard.new())
+	bus.register_listener(other)
+	grid.door_broken.connect(func(c: Vector2i) -> void:
+		bus.emit_noise(c, CombatConfig.DOOR_BREAK_NOISE))
+	var source := Vector2i(1, 2)
+	unit.on_noise(source, 2)
+	unit.take_turn(1)
+	assert_eq(grid.get_cell(door), GridMapData.Cell.DOOR_BROKEN)
+	assert_eq(unit.cell, Vector2i(5, 2))
+	assert_true(unit.investigating)
+	assert_eq(unit.investigate_cell, source)
+	# Other listeners still hear the break.
+	assert_true(other.investigating)
+	assert_eq(other.investigate_cell, door)
+	for turn in range(2, 6):
+		unit.take_turn(turn)
+	assert_eq(unit.cell, source)
+	assert_false(unit.investigating)
+
+
+func test_own_door_break_while_chasing_keeps_pursuit() -> void:
+	# Knight is out of sight behind a door; the awake unit breaks through.
+	for x in range(grid.size.x):
+		grid.set_cell(Vector2i(x, 3), GridMapData.Cell.WALL)
+	var door := Vector2i(5, 3)
+	grid.set_cell(door, GridMapData.Cell.DOOR_CLOSED)
+	var bus := NoiseBus.new()
+	bus.grid = grid
+	bus.register_listener(unit)
+	grid.door_broken.connect(func(c: Vector2i) -> void:
+		bus.emit_noise(c, CombatConfig.DOOR_BREAK_NOISE))
+	unit.awake = true
+	unit.take_turn(1)
+	assert_eq(grid.get_cell(door), GridMapData.Cell.DOOR_BROKEN)
+	assert_false(unit.investigating)
+	assert_true(unit.awake)
