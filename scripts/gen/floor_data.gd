@@ -1,6 +1,6 @@
 class_name FloorData
 extends RefCounted
-## Room rectangles contain floor cells only. Doors sit just outside them.
+## Room rectangles contain floor and solid cover. Doors sit just outside them.
 
 var grid: GridMapData
 var rooms: Array[Rect2i] = []
