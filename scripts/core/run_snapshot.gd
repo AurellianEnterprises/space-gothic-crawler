@@ -56,14 +56,17 @@ static func capture(main: Node) -> Dictionary:
 
 	var doors := _capture_doors(main.floor_data.grid)
 
-	# Strips and vents are rebuilt from the seed; only their place in the cycle is stored, in order.
+	# Cycling hazards are rebuilt from the seed; only their place in the cycle is stored, in order.
 	var electric_phases := []
 	var fire_vent_phases := []
+	var breach_phases := []
 	for hazard: Hazard in main.hazard_field.hazards:
 		if hazard is ElectricFloor:
 			electric_phases.append(hazard.tick())
 		elif hazard is FireVent:
 			fire_vent_phases.append(hazard.tick())
+		elif hazard is VacuumBreach:
+			breach_phases.append(hazard.tick())
 
 	var snapshot := {
 		"cell": [main.player.cell.x, main.player.cell.y],
@@ -74,6 +77,7 @@ static func capture(main: Node) -> Dictionary:
 		"doors": doors,
 		"electric_phases": electric_phases,
 		"fire_vent_phases": fire_vent_phases,
+		"breach_phases": breach_phases,
 		"format_version": FORMAT_VERSION,
 		"run_seed": int(main.run_seed),
 		"floor_index": int(main.floor_index),
@@ -281,7 +285,7 @@ static func _parse(data: Variant) -> Dictionary:
 		if dict.has("acid_pools"):
 			return _fail()
 		# Preserve the floor-start contract without accepting a mislabelled mid-floor save.
-		for field in floor_fields + ["doors", "electric_phases", "fire_vent_phases"]:
+		for field in floor_fields + ["doors", "electric_phases", "fire_vent_phases", "breach_phases"]:
 			if dict.has(field):
 				return _fail()
 		state.run_won = false
@@ -318,6 +322,16 @@ static func _parse(data: Variant) -> Dictionary:
 	if dict.has("fire_vent_phases"):
 		if not _apply_fire_vent_phases(dict.fire_vent_phases, vents):
 			return _fail()
+	var breaches := HazardPlacer.place_breaches(terrain, seed_value, floor_index, occupied, electric, vents)
+	if dict.has("breach_phases"):
+		var phases: Variant = dict.breach_phases
+		if not phases is Array or phases.size() != breaches.size():
+			return _fail()
+		for i in breaches.size():
+			var tick: Variant = phases[i]
+			if not _is_int(tick) or int(tick) < 0 or int(tick) >= breaches[i].period():
+				return _fail()
+			breaches[i] = VacuumBreach.new(breaches[i].cells[0], int(tick))
 	# Legacy v2 saves from before placement keep the floor-start phases.
 	var sanctified := seen_floors.has(floor_index)
 	if demo != null and sanctified:
@@ -344,6 +358,7 @@ static func _parse(data: Variant) -> Dictionary:
 		"demo": demo,
 		"electric_floors": electric,
 		"fire_vents": vents,
+		"breaches": breaches,
 		"cell": cell,
 		"facing": int(dict.facing),
 		"table_state": int(dict.table_state),

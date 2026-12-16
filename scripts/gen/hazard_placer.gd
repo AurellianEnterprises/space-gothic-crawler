@@ -56,13 +56,39 @@ static func place_fire_vents(
 	electric_floors: Array[ElectricFloor] = []
 ) -> Array[FireVent]:
 	var placed: Array[FireVent] = []
-	var wanted := HazardConfig.fire_vents_for_floor(floor_index)
+	placed.assign(_place_single_cells(data, run_seed, floor_index, occupied, electric_floors,
+			HazardConfig.fire_vents_for_floor(floor_index), &"fire_vents", FireVent))
+	return placed
+
+
+static func place_breaches(
+	data: FloorData, run_seed: int, floor_index: int, occupied: Array[Vector2i],
+	strips: Array[ElectricFloor], vents: Array[FireVent]
+) -> Array[VacuumBreach]:
+	var blocked := occupied.duplicate()
+	# The exit must stay safe during the turn that transitions floors.
+	if data != null:
+		for step: Vector2i in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+			blocked.append(data.elevator_cell + step)
+	for vent in vents:
+		blocked.append_array(vent.cells)
+	var placed: Array[VacuumBreach] = []
+	placed.assign(_place_single_cells(data, run_seed, floor_index, blocked, strips,
+			HazardConfig.breaches_for_floor(floor_index), &"vacuum_breaches", VacuumBreach))
+	return placed
+
+
+static func _place_single_cells(
+	data: FloorData, run_seed: int, floor_index: int, occupied: Array[Vector2i],
+	electric_floors: Array[ElectricFloor], wanted: int, stream: StringName, kind: GDScript
+) -> Array[Hazard]:
+	var placed: Array[Hazard] = []
 	if wanted <= 0 or data == null or data.rooms.size() <= 1:
 		return placed
 
 	var service := RngServiceScript.new()
 	service.start_run(("%d:%d" % [run_seed, floor_index]).sha256_buffer().decode_s64(0))
-	var rng := service.stream(&"fire_vents")
+	var rng := service.stream(stream)
 	service.free()
 
 	var blocked: Dictionary[Vector2i, bool] = {
@@ -94,7 +120,7 @@ static func place_fire_vents(
 		var cells := _vent_cells_in(data, room, blocked)
 		var cell: Vector2i = cells[rng.randi_range(0, cells.size() - 1)]
 		blocked[cell] = true
-		placed.append(FireVent.new(cell, phase_base + i))
+		placed.append(kind.new(cell, phase_base + i))
 	return placed
 
 
