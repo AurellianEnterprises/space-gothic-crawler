@@ -45,6 +45,8 @@ const RANGED_DAMAGE: int = MELEE_DAMAGE / RANGED_DAMAGE_DIVISOR
 ## Melee attacks are silent and emit no noise event.
 const DOOR_BREAK_NOISE := 8
 const CLOSED_DOOR_NOISE_REDUCTION := 2
+## Extra cells of noise hearing range for ranged units, applied before door reduction.
+const RANGED_UNIT_NOISE_HEARING_BONUS := 2
 const DOOR_TOGGLE_NOISE := ceili(DOOR_BREAK_NOISE * 0.25)
 const RANGED_NOISE_LOUDNESS: int = 8
 

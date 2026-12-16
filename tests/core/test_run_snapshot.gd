@@ -230,7 +230,7 @@ func test_captures_boss_defeated_and_run_won_flags_without_respawning_the_boss()
 	# Version 1 only knew how to rebuild a fresh floor, even after victory.
 	var legacy := after_win.duplicate(true)
 	legacy.format_version = 1
-	for field in ["cell", "facing", "table_state", "miniboss_defeated", "enemies", "doors", "electric_phases"]:
+	for field in ["cell", "facing", "table_state", "miniboss_defeated", "enemies", "doors", "electric_phases", "fire_vent_phases"]:
 		legacy.erase(field)
 	assert_eq(target.resume_from(legacy), OK)
 	assert_false(target.is_run_won)
@@ -293,10 +293,10 @@ func test_bad_data_is_rejected_without_side_effects() -> void:
 		d["format_version"] = bad_ver
 		invalid_payloads.append(d)
 
-	# Missing every required top-level key ("doors" and "electric_phases" are optional
-	# for older v2 saves).
+	# Missing every required top-level key ("doors", "electric_phases" and
+	# "fire_vent_phases" are optional for older v2 saves).
 	for key: String in baseline.keys():
-		if key in ["doors", "electric_phases"]:
+		if key in ["doors", "electric_phases", "fire_vent_phases"]:
 			continue
 		var d := baseline.duplicate(true)
 		d.erase(key)
@@ -642,3 +642,32 @@ func test_elite_restores_investigation_and_reward() -> void:
 	assert_eq(restored.to_dict(), elite.to_dict())
 	restored.take_damage(restored.hp)
 	assert_eq(resumed.currency.total, RewardConfig.ELITE_KILL_CURRENCY)
+
+
+func test_ranged_investigation_survives_midfloor_save() -> void:
+	var source := _spawn_main(42, 10)
+	var shooter: RangedUnit
+	for enemy in source.enemies:
+		if enemy is RangedUnit:
+			shooter = enemy
+			break
+	assert_not_null(shooter)
+	shooter.on_noise(source.player.cell, 1)
+	var target := _round_trip(source)
+	var restored: RangedUnit
+	for enemy in target.enemies:
+		if enemy is RangedUnit and enemy.cell == shooter.cell:
+			restored = enemy
+	assert_not_null(restored)
+	assert_true(restored.investigating)
+	assert_eq(restored.investigate_cell, source.player.cell)
+	for scene in [source, target]:
+		assert_true(scene.turns.submit_action(TurnAction.wait()))
+	assert_eq(RunSnapshot.capture(target), RunSnapshot.capture(source))
+	var snap := RunSnapshot.capture(source)
+	for bad_value in [[1], "x", [0.5, 1]]:
+		var bad := snap.duplicate(true)
+		for row in bad.enemies:
+			if row.kind == "ranged":
+				row.investigate = bad_value
+		assert_eq(source.resume_from(bad), ERR_INVALID_DATA)

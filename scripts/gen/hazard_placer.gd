@@ -46,6 +46,58 @@ static func place(
 	return placed
 
 
+## Places single-cell fire vents on a dedicated "fire_vents" stream so existing terrain,
+## doors, enemies and electric strips stay identical for a seed.
+static func place_fire_vents(
+	data: FloorData,
+	run_seed: int,
+	floor_index: int,
+	occupied: Array[Vector2i] = [],
+	electric_floors: Array[ElectricFloor] = []
+) -> Array[FireVent]:
+	var placed: Array[FireVent] = []
+	var wanted := HazardConfig.fire_vents_for_floor(floor_index)
+	if wanted <= 0 or data == null or data.rooms.size() <= 1:
+		return placed
+
+	var service := RngServiceScript.new()
+	service.start_run(("%d:%d" % [run_seed, floor_index]).sha256_buffer().decode_s64(0))
+	var rng := service.stream(&"fire_vents")
+	service.free()
+
+	var blocked: Dictionary[Vector2i, bool] = {
+		data.start_cell: true,
+		data.elevator_cell: true,
+	}
+	for cell in occupied:
+		blocked[cell] = true
+	for strip in electric_floors:
+		for cell in strip.cells:
+			blocked[cell] = true
+
+	var beacon := BossSpawner.beacon_room(data) if floor_index == CombatConfig.BOSS_FLOOR else Rect2i()
+	var rooms: Array[Rect2i] = []
+	for room in eligible_rooms(data, floor_index):
+		if beacon.has_area() and room == beacon:
+			continue
+		rooms.append(room)
+	var unused := rooms.duplicate()
+	var period := HazardConfig.fire_vent_period()
+	var phase_base := rng.randi_range(0, period - 1)
+	for i in wanted:
+		var room := _pick_vent_room(data, unused, blocked, rng)
+		if room == Rect2i():
+			room = _pick_vent_room(data, rooms.duplicate(), blocked, rng)
+		if room == Rect2i():
+			break
+		unused.erase(room)
+		var cells := _vent_cells_in(data, room, blocked)
+		var cell: Vector2i = cells[rng.randi_range(0, cells.size() - 1)]
+		blocked[cell] = true
+		placed.append(FireVent.new(cell, phase_base + i))
+	return placed
+
+
 ## Cells taken at floor start: the initial roster and the demonstration demon. Saves rebuild
 ## the same list, so placement never depends on where actors moved later.
 static func floor_start_occupied(
@@ -105,3 +157,31 @@ static func _strips_in(
 					if strip.size() == length:
 						strips.append(strip)
 	return strips
+
+
+static func _pick_vent_room(
+	data: FloorData, candidates: Array[Rect2i], blocked: Dictionary[Vector2i, bool],
+	rng: RandomNumberGenerator
+) -> Rect2i:
+	var open: Array[Rect2i] = []
+	for room in candidates:
+		if not _vent_cells_in(data, room, blocked).is_empty():
+			open.append(room)
+	if open.is_empty():
+		return Rect2i()
+	return open[rng.randi_range(0, open.size() - 1)]
+
+
+static func _vent_cells_in(
+	data: FloorData, room: Rect2i, blocked: Dictionary[Vector2i, bool]
+) -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	for y in range(room.position.y, room.end.y):
+		for x in range(room.position.x, room.end.x):
+			var cell := Vector2i(x, y)
+			if blocked.has(cell):
+				continue
+			if data.grid.get_cell(cell) != GridMapData.Cell.FLOOR:
+				continue
+			cells.append(cell)
+	return cells

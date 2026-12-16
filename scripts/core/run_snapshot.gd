@@ -56,11 +56,14 @@ static func capture(main: Node) -> Dictionary:
 
 	var doors := _capture_doors(main.floor_data.grid)
 
-	# Strips are rebuilt from the seed; only their place in the cycle is stored, in order.
+	# Strips and vents are rebuilt from the seed; only their place in the cycle is stored, in order.
 	var electric_phases := []
+	var fire_vent_phases := []
 	for hazard: Hazard in main.hazard_field.hazards:
 		if hazard is ElectricFloor:
 			electric_phases.append(hazard.tick())
+		elif hazard is FireVent:
+			fire_vent_phases.append(hazard.tick())
 
 	var snapshot := {
 		"cell": [main.player.cell.x, main.player.cell.y],
@@ -70,6 +73,7 @@ static func capture(main: Node) -> Dictionary:
 		"enemies": enemies,
 		"doors": doors,
 		"electric_phases": electric_phases,
+		"fire_vent_phases": fire_vent_phases,
 		"format_version": FORMAT_VERSION,
 		"run_seed": int(main.run_seed),
 		"floor_index": int(main.floor_index),
@@ -251,7 +255,7 @@ static func _parse(data: Variant) -> Dictionary:
 		if dict.has("acid_pools"):
 			return _fail()
 		# Preserve the floor-start contract without accepting a mislabelled mid-floor save.
-		for field in floor_fields + ["doors", "electric_phases"]:
+		for field in floor_fields + ["doors", "electric_phases", "fire_vent_phases"]:
 			if dict.has(field):
 				return _fail()
 		state.run_won = false
@@ -279,10 +283,14 @@ static func _parse(data: Variant) -> Dictionary:
 	var initial := EnemySpawner.initial_roster(terrain, seed_value, floor_index,
 			PlayerState.new(terrain.start_cell), TelegraphBoard.new())
 	var demo := DemonstrationDemon.place(terrain, seed_value, floor_index, initial)
-	var electric := HazardPlacer.place(terrain, seed_value, floor_index,
-			HazardPlacer.floor_start_occupied(initial, demo))
+	var occupied := HazardPlacer.floor_start_occupied(initial, demo)
+	var electric := HazardPlacer.place(terrain, seed_value, floor_index, occupied)
 	if dict.has("electric_phases"):
 		if not _apply_electric_phases(dict.electric_phases, electric):
+			return _fail()
+	var vents := HazardPlacer.place_fire_vents(terrain, seed_value, floor_index, occupied, electric)
+	if dict.has("fire_vent_phases"):
+		if not _apply_fire_vent_phases(dict.fire_vent_phases, vents):
 			return _fail()
 	# Legacy v2 saves from before placement keep the floor-start phases.
 	var sanctified := seen_floors.has(floor_index)
@@ -309,6 +317,7 @@ static func _parse(data: Variant) -> Dictionary:
 		"floor": terrain,
 		"demo": demo,
 		"electric_floors": electric,
+		"fire_vents": vents,
 		"cell": cell,
 		"facing": int(dict.facing),
 		"table_state": int(dict.table_state),
@@ -400,6 +409,8 @@ static func _valid_roster(data: Dictionary, grid: GridMapData, player: Vector2i,
 				return false
 		if row.kind == "rush" and not _valid_rush_state(row, grid, cell):
 			return false
+		if row.kind == "ranged" and not _valid_investigation(row, grid):
+			return false
 		if row.tier != tier or not _valid_warning(row, grid, int(data.turn)):
 			return false
 	var boss_alive: bool = data.floor_index == CombatConfig.BOSS_FLOOR and not data.boss_defeated
@@ -438,6 +449,19 @@ static func _apply_electric_phases(raw: Variant, strips: Array[ElectricFloor]) -
 			return false
 	for index in strips.size():
 		strips[index] = ElectricFloor.new(strips[index].cells, int(raw[index]))
+	return true
+
+
+## Replaces each placed fire vent with one at the saved tick. One tick per vent, in placement order.
+static func _apply_fire_vent_phases(raw: Variant, vents: Array[FireVent]) -> bool:
+	if not raw is Array or raw.size() != vents.size():
+		return false
+	for index in vents.size():
+		var tick: Variant = raw[index]
+		if not _is_int(tick) or int(tick) < 0 or int(tick) >= vents[index].period():
+			return false
+	for index in vents.size():
+		vents[index] = FireVent.new(vents[index].cells[0], int(raw[index]))
 	return true
 
 
@@ -492,6 +516,17 @@ static func _apply_doors(raw_doors: Variant, grid: GridMapData) -> bool:
 	for door_cell: Vector2i in updates:
 		grid.set_cell(door_cell, updates[door_cell])
 	return true
+
+
+## "investigate" is optional (older saves) and is either [] or an in-bounds cell
+## held by an awake unit.
+static func _valid_investigation(row: Dictionary, grid: GridMapData) -> bool:
+	var target: Variant = row.get("investigate", [])
+	if not target is Array:
+		return false
+	if target.is_empty():
+		return true
+	return row.awake and _pair(target) and grid.is_in_bounds(Vector2i(target[0], target[1]))
 
 
 static func _valid_rush_state(row: Dictionary, grid: GridMapData, cell: Vector2i) -> bool:
