@@ -7,6 +7,7 @@ extends DamageableEntity
 
 var facing := Facing.Dir.SOUTH
 var awake := false
+var guards_currency := false
 var attack: TelegraphedAttack
 
 var _grid: GridMapData
@@ -122,7 +123,7 @@ func _on_died() -> void:
 
 func to_dict() -> Dictionary:
 	return {
-		"kind": "miniboss", "cell": [cell.x, cell.y], "hp": hp, "facing": facing,
+		"kind": "currency_miniboss" if guards_currency else "miniboss", "cell": [cell.x, cell.y], "hp": hp, "facing": facing,
 		"awake": awake, "warning": attack.to_dict(),
 		"next_move_turn": _next_move_turn,
 	}

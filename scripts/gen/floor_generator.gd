@@ -38,8 +38,37 @@ static func generate(run_seed: int, floor_index: int) -> FloorData:
 	data.altar_room = data.rooms[altar]
 	data.upgrade_table_room = data.rooms[data.rooms.size() - 1 - altar]
 	_close_some_doors(data, floor_index, service.stream(&"doors"))
+	_choose_currency_room(data, service.stream(&"currency_miniboss"))
 	service.free()
 	return data
+
+
+## Only dead ends off the required route are optional. Generated corridors
+## always meet a room at the midpoint of one side.
+static func _choose_currency_room(data: FloorData, rng: RandomNumberGenerator) -> void:
+	if rng.randi_range(0, 1) == 0:
+		return
+	var candidates: Array[Rect2i] = []
+	var doors: Array[Vector2i] = []
+	for room in data.rooms:
+		if room.has_point(data.start_cell) or room.has_point(data.elevator_cell) \
+				or room == data.altar_room or room == data.upgrade_table_room:
+			continue
+		var entrances: Array[Vector2i] = []
+		for dir: Facing.Dir in Facing.Dir.values():
+			var step := Facing.offset(dir)
+			var tile := room.get_center()
+			while room.has_point(tile):
+				tile += step
+			if data.grid.get_cell(tile) in [GridMapData.Cell.DOOR_OPEN, GridMapData.Cell.DOOR_CLOSED]:
+				entrances.append(tile)
+		if entrances.size() == 1:
+			candidates.append(room)
+			doors.append(entrances[0])
+	if not candidates.is_empty():
+		var pick := rng.randi_range(0, candidates.size() - 1)
+		data.currency_room = candidates[pick]
+		data.currency_door = doors[pick]
 
 
 ## Closes a deterministic share of doorways on a separate stream so rooms and placements

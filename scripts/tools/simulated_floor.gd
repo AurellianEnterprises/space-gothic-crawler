@@ -38,7 +38,20 @@ func _init(
 	_movement = PlayerMovement.new(_data.grid, _player, _turns)
 	_health.died.connect(_on_player_died)
 	_spawn_enemies(run_seed, floor_index)
-	DemonstrationDemon.place(_data, run_seed, floor_index, enemies)
+	var demo := DemonstrationDemon.place(_data, run_seed, floor_index, enemies)
+	if _data.currency_room.has_area():
+		# Reserve the same cells as Main without changing simulated hazards.
+		var occupied := HazardPlacer.floor_start_occupied(enemies, demo)
+		var strips := HazardPlacer.place(_data, run_seed, floor_index, occupied)
+		var vents := HazardPlacer.place_fire_vents(_data, run_seed, floor_index, occupied, strips)
+		var breaches := HazardPlacer.place_breaches(_data, run_seed, floor_index, occupied, strips, vents)
+		var reserved: Array = []
+		reserved.append_array(strips)
+		reserved.append_array(vents)
+		reserved.append_array(breaches)
+		var guard := MinibossSpawner.currency_guard(_data, _player, _board, enemies, reserved)
+		if guard != null:
+			_register(guard, RewardConfig.Tier.MINIBOSS)
 
 
 ## Plays until every enemy is dead, the knight dies, or max_turns have passed.

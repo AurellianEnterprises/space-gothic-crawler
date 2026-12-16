@@ -27,6 +27,8 @@ func watch(
 	if _watched.has(id):
 		return false
 	var amount := RewardConfig.value_for(tier)
+	if entity is Miniboss and entity.guards_currency:
+		amount += RewardConfig.CURRENCY_MINIBOSS_BONUS
 	var callback := _on_entity_died.bind(id, amount)
 	_watched[id] = {
 		"ref": weakref(entity),
