@@ -36,6 +36,8 @@ func advance(player: PlayerState, enemies: Array[DamageableEntity], hit_player: 
 			continue
 		if hazard is VacuumBreach:
 			hazard.pull(player, enemies)
+		if hazard is SpikeTrap and not hazard.update_occupant(player, enemies):
+			continue
 		if hazard.cells.has(player.cell):
 			hit_player.call(CombatConfig.HAZARD_DAMAGE_HALF_HEARTS, player.cell)
 		if hazard is AcidPool and hazard.remaining <= 0:

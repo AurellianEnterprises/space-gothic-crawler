@@ -438,21 +438,29 @@ func _place_floor_hazards(state: Dictionary) -> void:
 	var strips: Array[ElectricFloor] = []
 	var vents: Array[FireVent] = []
 	var breaches: Array[VacuumBreach] = []
+	var spikes: Array[SpikeTrap] = []
 	if state.is_empty():
 		var occupied := HazardPlacer.floor_start_occupied(enemies, demonstration)
 		strips = HazardPlacer.place(floor_data, run_seed, floor_index, occupied)
 		vents = HazardPlacer.place_fire_vents(floor_data, run_seed, floor_index, occupied, strips)
 		breaches = HazardPlacer.place_breaches(floor_data, run_seed, floor_index, occupied, strips, vents)
+		spikes = HazardPlacer.place_spikes(
+			floor_data, run_seed, floor_index, occupied, strips, vents, breaches
+		)
 	else:
 		strips.assign(state.get("electric_floors", []))
 		vents.assign(state.get("fire_vents", []))
 		breaches.assign(state.get("breaches", []))
+		spikes.assign(state.get("spikes", []))
 	for strip in strips:
 		add_hazard(strip)
 	for vent in vents:
 		add_hazard(vent)
 	for breach in breaches:
 		add_hazard(breach)
+	for spike in spikes:
+		spike.update_occupant(player, enemies)
+		add_hazard(spike)
 
 
 ## Number of electric strips on this floor, for the debug overlay.

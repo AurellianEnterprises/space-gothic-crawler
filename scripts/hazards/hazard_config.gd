@@ -14,6 +14,15 @@ const VENTS_PER_FLOOR: Array[int] = [0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2]
 const BREACHES_PER_FLOOR: Array[int] = [0, 0, 0, 0, 0, 1, 1, 1, 2, 2, 2]
 
 
+const SPIKES_PER_FLOOR: Array[int] = [0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 2]
+
+
+static func spikes_for_floor(floor_index: int) -> int:
+	if floor_index < 0 or floor_index >= SPIKES_PER_FLOOR.size():
+		return 0
+	return SPIKES_PER_FLOOR[floor_index]
+
+
 static func breaches_for_floor(floor_index: int) -> int:
 	if floor_index < 0 or floor_index >= BREACHES_PER_FLOOR.size():
 		return 0

@@ -78,6 +78,21 @@ static func place_breaches(
 	return placed
 
 
+static func place_spikes(
+	data: FloorData, run_seed: int, floor_index: int, occupied: Array[Vector2i],
+	strips: Array[ElectricFloor], vents: Array[FireVent], breaches: Array[VacuumBreach]
+) -> Array[SpikeTrap]:
+	var blocked := occupied.duplicate()
+	for vent in vents:
+		blocked.append_array(vent.cells)
+	for breach in breaches:
+		blocked.append_array(breach.cells)
+	var placed: Array[SpikeTrap] = []
+	placed.assign(_place_single_cells(data, run_seed, floor_index, blocked, strips,
+			HazardConfig.spikes_for_floor(floor_index), &"spikes", SpikeTrap))
+	return placed
+
+
 static func _place_single_cells(
 	data: FloorData, run_seed: int, floor_index: int, occupied: Array[Vector2i],
 	electric_floors: Array[ElectricFloor], wanted: int, stream: StringName, kind: GDScript

@@ -63,6 +63,7 @@ static func capture(main: Node) -> Dictionary:
 	var electric_phases := []
 	var fire_vent_phases := []
 	var breach_phases := []
+	var spike_cells := []
 	for hazard: Hazard in main.hazard_field.hazards:
 		if hazard is ElectricFloor:
 			electric_phases.append(hazard.tick())
@@ -70,6 +71,8 @@ static func capture(main: Node) -> Dictionary:
 			fire_vent_phases.append(hazard.tick())
 		elif hazard is VacuumBreach:
 			breach_phases.append(hazard.tick())
+		elif hazard is SpikeTrap:
+			spike_cells.append([hazard.cells[0].x, hazard.cells[0].y])
 
 	var snapshot := {
 		"cell": [main.player.cell.x, main.player.cell.y],
@@ -83,6 +86,7 @@ static func capture(main: Node) -> Dictionary:
 		"electric_phases": electric_phases,
 		"fire_vent_phases": fire_vent_phases,
 		"breach_phases": breach_phases,
+		"spike_cells": spike_cells,
 		"format_version": FORMAT_VERSION,
 		"run_seed": int(main.run_seed),
 		"floor_index": int(main.floor_index),
@@ -290,7 +294,7 @@ static func _parse(data: Variant) -> Dictionary:
 		if dict.has("acid_pools"):
 			return _fail()
 		# Preserve the floor-start contract without accepting a mislabelled mid-floor save.
-		for field in floor_fields + ["doors", "electric_phases", "fire_vent_phases", "breach_phases", "chests"]:
+		for field in floor_fields + ["doors", "electric_phases", "fire_vent_phases", "breach_phases", "spike_cells", "chests"]:
 			if dict.has(field):
 				return _fail()
 		state.run_won = false
@@ -340,6 +344,21 @@ static func _parse(data: Variant) -> Dictionary:
 			if not _is_int(tick) or int(tick) < 0 or int(tick) >= breaches[i].period():
 				return _fail()
 			breaches[i] = VacuumBreach.new(breaches[i].cells[0], int(tick))
+	# Older saves keep their current floor spike-free, even after another save.
+	var spikes: Array[SpikeTrap] = []
+	var saved_spikes: Variant = dict.get("spike_cells", [])
+	if not saved_spikes is Array:
+		return _fail()
+	if not saved_spikes.is_empty():
+		spikes = HazardPlacer.place_spikes(
+			terrain, seed_value, floor_index, occupied, electric, vents, breaches
+		)
+		if saved_spikes.size() != spikes.size():
+			return _fail()
+		for i in spikes.size():
+			var coords: Variant = saved_spikes[i]
+			if not _pair(coords) or Vector2i(coords[0], coords[1]) != spikes[i].cells[0]:
+				return _fail()
 	# Legacy v2 saves from before placement keep the floor-start phases.
 	var sanctified := seen_floors.has(floor_index)
 	if demo != null and sanctified:
@@ -361,7 +380,7 @@ static func _parse(data: Variant) -> Dictionary:
 		if terrain.grid.get_cell(Vector2i(pool.cell[0], pool.cell[1])) == GridMapData.Cell.WALL:
 			return _fail()
 	var chests: Variant = dict.get("chests", [])
-	if not _valid_chests(chests, terrain, demo, electric, vents, breaches):
+	if not _valid_chests(chests, terrain, demo, electric, vents, breaches, spikes):
 		return _fail()
 	state.merge({
 		"acid_pools": pools.duplicate(true),
@@ -371,6 +390,7 @@ static func _parse(data: Variant) -> Dictionary:
 		"electric_floors": electric,
 		"fire_vents": vents,
 		"breaches": breaches,
+		"spikes": spikes,
 		"cell": cell,
 		"facing": int(dict.facing),
 		"table_state": int(dict.table_state),
@@ -512,7 +532,8 @@ static func _valid_chests(
 	demo: DemonstrationDemon,
 	electric: Array[ElectricFloor],
 	vents: Array[FireVent],
-	breaches: Array[VacuumBreach]
+	breaches: Array[VacuumBreach],
+	spikes: Array[SpikeTrap]
 ) -> bool:
 	if not raw is Array:
 		return false
@@ -532,6 +553,8 @@ static func _valid_chests(
 	for vent in vents:
 		for tile in vent.cells:
 			forbidden[tile] = true
+	for spike in spikes:
+		forbidden[spike.cells[0]] = true
 	for breach in breaches:
 		for tile in breach.cells:
 			forbidden[tile] = true
