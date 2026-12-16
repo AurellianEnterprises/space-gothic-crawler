@@ -74,7 +74,8 @@ func _ready() -> void:
 	_refresh_toggle_icons()
 
 
-func open(upgrades: RunUpgrades) -> void:
+func open(upgrades: RunUpgrades, discovered: Array = []) -> void:
+	_tree.discovered = discovered
 	_tree.show_upgrades(upgrades)
 	_show_tree(false)
 	show()

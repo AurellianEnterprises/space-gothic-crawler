@@ -450,6 +450,45 @@ func test_victories_delete_new_run_and_death_update_only_active_slot_streak() ->
 	assert_eq(_streak(screen, 3).text, "1")
 
 
+func test_discovery_requires_payment_and_survives_death_and_deletion() -> void:
+	var screen := _screen()
+	screen.open_slot(1)
+	var main := screen.main
+	var table: UpgradeTable = main.upgrade_table
+	assert_true(table.unlock())
+	main.player.cell = main.floor_data.upgrade_table_room.get_center()
+	assert_true(main._try_open_upgrade_table())
+	var shop: UpgradeScreen = main.get_node("Hud/UpgradeScreen")
+	var panel: PanelContainer = shop.find_child("keen_edge", true, false)
+	assert_gt(panel.get_theme_stylebox("panel").get_border_width(SIDE_TOP), 0)
+	assert_true(table.add(&"keen_edge"))
+	assert_true(table.add(&"wide_sweep"))
+	main.currency.total = 0
+	assert_false(table.confirm(main.currency))
+	assert_eq(screen.slots.discovered_upgrades(1), [])
+	main.currency.total = 100
+	assert_true(table.confirm(main.currency))
+	shop.hide()
+	main.apply_hit_to_player(main.health.half_hearts, main.player.cell + Vector2i.UP)
+	main.get_node("Hud/GameOver").restart_requested.emit()
+	var slots := SaveSlots.new(_temp_dir)
+	assert_eq(slots.discovered_upgrades(1), ["keen_edge", "wide_sweep"])
+	assert_eq(slots.discovered_upgrades(2), [])
+	screen.open_slot(1)
+	assert_eq(screen.main.upgrades.level(&"keen_edge"), 0)
+	screen.main._open_pause()
+	var tree: SkillTreeView = screen.main.get_node("Hud/PauseMenu").find_child("SkillTreeView", true, false)
+	var known := tree.get_node_control(&"wide_sweep")
+	assert_eq(tree.get_node_state(&"wide_sweep"), SkillTreeView.NodeState.LOCKED)
+	assert_lt(known.get_node("Content").modulate.a, 1.0)
+	var unknown := tree.get_node_control(&"piercing_shot")
+	assert_gt(unknown.get_theme_stylebox("disabled").get_border_width(SIDE_TOP),
+			known.get_theme_stylebox("disabled").get_border_width(SIDE_TOP))
+	assert_true(slots.delete(1))
+	assert_eq(slots.discovered_upgrades(1), ["keen_edge", "wide_sweep"])
+	await wait_process_frames(2)
+
+
 func test_cards_show_wings_only_for_slots_with_a_stored_shield() -> void:
 	var slots := SaveSlots.new(_temp_dir)
 	assert_true(slots.record_win(1, EndingRules.Kind.SHEPHERD))
