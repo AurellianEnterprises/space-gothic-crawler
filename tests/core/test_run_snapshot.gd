@@ -294,11 +294,11 @@ func test_bad_data_is_rejected_without_side_effects() -> void:
 		invalid_payloads.append(d)
 
 	# Missing every required top-level key ("doors", "electric_phases", "fire_vent_phases", "breach_phases",
-	# "difficulty", "damage_taken" and "enemies_killed" are optional for older v2 saves).
+	# "currency_reward_granted", "difficulty", "damage_taken" and "enemies_killed" are optional for older v2 saves).
 	for key: String in baseline.keys():
 		if key in [
 			"doors", "electric_phases", "fire_vent_phases", "breach_phases",
-			"difficulty", "damage_taken", "enemies_killed",
+			"currency_reward_granted", "difficulty", "damage_taken", "enemies_killed",
 		]:
 			continue
 		var d := baseline.duplicate(true)
@@ -325,6 +325,7 @@ func test_bad_data_is_rejected_without_side_effects() -> void:
 		["floor_index", "3"],
 		["turn", -1],
 		["turn", 2.5],
+		["currency_reward_granted", 1],
 		["currency", -1],
 		["currency", "11"],
 		["health", "bad"],
@@ -423,7 +424,8 @@ func test_midfloor_replay_with_pending_lane_and_all_enemy_kinds() -> void:
 		if enemy is Miniboss or enemy is FinalBoss or enemy is BasicDemon:
 			enemy.awake = true
 			enemy.take_damage(1)
-	assert_eq(kinds.size(), 8)
+	assert_eq(kinds.size(), 9)
+	assert_has(kinds, "currency_miniboss")
 	assert_has(kinds, "elite")
 	assert_has(kinds, "carrier")
 	# Put a shooter beside the knight and let its regular AI aim.
@@ -601,9 +603,16 @@ func test_paused_rush_crawler_round_trips_jump_line_and_telegraph() -> void:
 	assert_eq(RunSnapshot.capture(target), RunSnapshot.capture(source))
 
 
+func _carrier(main: Node2D) -> Carrier:
+	for enemy in main.enemies:
+		if enemy is Carrier:
+			return enemy
+	return null
+
+
 func test_carrier_warning_burst_and_acid_resume() -> void:
 	var main := _spawn_main(42, 5)
-	var carrier := main.enemies.back() as Carrier
+	var carrier := _carrier(main)
 	carrier.cell = main.floor_data.grid.get_walkable_neighbors(main.player.cell)[0]
 	main.turns.submit_action(TurnAction.wait())
 	assert_true(carrier.attack.is_active())
@@ -622,7 +631,7 @@ func test_carrier_warning_burst_and_acid_resume() -> void:
 
 func test_carrier_kill_leaves_acid_but_dusting_does_not() -> void:
 	var main := _spawn_main(42, 5)
-	var carrier := main.enemies.back() as Carrier
+	var carrier := _carrier(main)
 	carrier.take_damage(carrier.hp)
 	assert_true(main.hazard_field.is_dangerous(carrier.cell))
 	var bad := RunSnapshot.capture(main)
@@ -631,8 +640,13 @@ func test_carrier_kill_leaves_acid_but_dusting_does_not() -> void:
 	var other := _spawn_main(42, 5)
 	var legacy := RunSnapshot.capture(other)
 	assert_false(legacy.has("acid_pools"))
-	legacy.enemies.pop_back()
+	legacy.enemies = legacy.enemies.filter(func(row: Dictionary) -> bool:
+		return row.kind != "carrier" and row.kind != "currency_miniboss"
+	)
+	legacy.erase("currency_reward_granted")
 	assert_eq(main.resume_from(legacy), OK)
+	assert_false(main.currency_reward_granted)
+	assert_false(main.get_node("World/FloorView/CurrencyDoor").visible)
 	assert_true(_acid(main).is_empty())
 	other._dust_normal_enemies()
 	assert_true(_acid(other).is_empty())

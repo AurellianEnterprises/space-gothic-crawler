@@ -73,6 +73,7 @@ static func capture(main: Node) -> Dictionary:
 		"facing": main.player.facing,
 		"table_state": main.upgrade_table.state,
 		"miniboss_defeated": main.is_miniboss_defeated,
+		"currency_reward_granted": main.currency_reward_granted,
 		"enemies": enemies,
 		"doors": doors,
 		"electric_phases": electric_phases,
@@ -304,6 +305,9 @@ static func _parse(data: Variant) -> Dictionary:
 	# Validate occupancy against a detached floor, including the original altar blocker and door states.
 	var seed_value := int(dict.run_seed)
 	var terrain := FloorGenerator.generate(seed_value, floor_index)
+	var paid: Variant = dict.get("currency_reward_granted", false)
+	if not paid is bool or (paid and not terrain.currency_room.has_area()):
+		return _fail()
 	if dict.has("doors"):
 		if not _apply_doors(dict.doors, terrain.grid):
 			return _fail()
@@ -337,7 +341,7 @@ static func _parse(data: Variant) -> Dictionary:
 	if demo != null and sanctified:
 		demo.sanctify(terrain.grid)
 	var cell := Vector2i(dict.cell[0], dict.cell[1])
-	if not terrain.grid.is_walkable(cell) or not _valid_roster(dict, terrain.grid, cell, sanctified, difficulty):
+	if not terrain.grid.is_walkable(cell) or not _valid_roster(dict, terrain, cell, sanctified, difficulty):
 		return _fail()
 
 	var pools: Variant = dict.get("acid_pools", [])
@@ -363,6 +367,7 @@ static func _parse(data: Variant) -> Dictionary:
 		"facing": int(dict.facing),
 		"table_state": int(dict.table_state),
 		"miniboss_defeated": dict.miniboss_defeated,
+		"currency_reward_granted": paid,
 		"enemies": dict.enemies.duplicate(true),
 	})
 	return {"error": OK, "state": state}
@@ -392,17 +397,20 @@ static func _pose_valid(row: Dictionary) -> bool:
 
 
 static func _valid_roster(
-	data: Dictionary, grid: GridMapData, player: Vector2i, sanctified: bool, difficulty: int = 0
+	data: Dictionary, terrain: FloorData, player: Vector2i, sanctified: bool, difficulty: int = 0
 ) -> bool:
+	var grid := terrain.grid
 	var occupied := {player: true}
 	var max_hp := {
 		"demon": CombatConfig.BASIC_DEMON_HP, "swarm": CombatConfig.SWARM_UNIT_HP,
 		"rush": CombatConfig.RUSH_CRAWLER_HP, "carrier": CombatConfig.CARRIER_HP,
 		"ranged": CombatConfig.RANGED_UNIT_HP, "miniboss": CombatConfig.MINIBOSS_HP,
+		"currency_miniboss": CombatConfig.MINIBOSS_HP,
 		"boss": CombatConfig.BOSS_HP, "elite": CombatConfig.ELITE_HP,
 	}
 	var elites := 0
 	var carriers := 0
+	var currency_guards := 0
 	var wardens := 0
 	var bosses := 0
 	for row: Variant in data.enemies:
@@ -423,8 +431,14 @@ static func _valid_roster(
 			return false
 		occupied[cell] = true
 		var tier := RewardConfig.Tier.NORMAL
-		if row.kind == "miniboss":
-			wardens += 1
+		if row.kind in ["miniboss", "currency_miniboss"]:
+			if row.kind == "currency_miniboss":
+				currency_guards += 1
+				if currency_guards > 1 or data.get("currency_reward_granted", false) \
+						or not terrain.currency_room.has_point(cell):
+					return false
+			else:
+				wardens += 1
 			tier = RewardConfig.Tier.MINIBOSS
 			if not _is_int(row.get("next_move_turn")) or row.next_move_turn < 0:
 				return false

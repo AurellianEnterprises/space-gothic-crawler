@@ -29,3 +29,27 @@ static func choose_spawn_cell(
 	var rng := service.stream(&"miniboss")
 	service.free()
 	return candidates[rng.randi_range(0, candidates.size() - 1)]
+
+
+## Called after the normal roster and hazards so neither is displaced.
+static func currency_guard(
+	data: FloorData, player: PlayerState, board: TelegraphBoard,
+	enemies: Array[DamageableEntity], hazards: Array
+) -> Miniboss:
+	var room := data.currency_room
+	if not room.has_area():
+		return null
+	var occupied: Array[Vector2i] = []
+	for enemy in enemies:
+		occupied.append(enemy.cell)
+	for hazard: Hazard in hazards:
+		occupied.append_array(hazard.cells)
+	for y in range(room.position.y, room.end.y):
+		for x in range(room.position.x, room.end.x):
+			var tile := Vector2i(x, y)
+			if occupied.has(tile) or tile == room.get_center():
+				continue
+			var guard := Miniboss.new(tile, data.grid, player, board, room)
+			guard.guards_currency = true
+			return guard
+	return null

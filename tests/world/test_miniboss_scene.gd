@@ -23,7 +23,7 @@ func _load_main(floor_index: int) -> void:
 
 
 func _wardens() -> Array:
-	return main.enemies.filter(func(enemy: Object) -> bool: return enemy is Miniboss)
+	return main.enemies.filter(func(enemy: Object) -> bool: return enemy is Miniboss and not enemy.guards_currency)
 
 
 func _key(physical_keycode: Key) -> void:
@@ -140,3 +140,71 @@ func test_same_seed_and_keys_give_the_same_fight() -> void:
 			])
 		results.append(trace)
 	assert_eq(results[0], results[1])
+
+
+func _currency_guard() -> Miniboss:
+	for enemy in main.enemies:
+		if enemy is Miniboss and enemy.guards_currency:
+			return enemy
+	return null
+
+
+func test_currency_room_is_optional_repeatable_and_marked() -> void:
+	_load_main(10)
+	var data: FloorData = main.floor_data
+	var guard := _currency_guard()
+	assert_not_null(guard)
+	var room := data.currency_room
+	assert_true(room.has_point(guard.cell))
+	assert_false(room.has_point(data.start_cell))
+	assert_false(room.has_point(data.elevator_cell))
+	assert_ne(room, data.altar_room)
+	assert_ne(room, data.upgrade_table_room)
+	var marker: Sprite2D = main.get_node("World/FloorView/CurrencyDoor")
+	assert_true(marker.is_visible_in_tree())
+	assert_eq(marker.texture, load(WorldConfig.CURRENCY_ICON_TEXTURE))
+	assert_eq(marker.position, WorldConfig.cell_center(data.currency_door))
+	assert_true(data.grid.get_cell(data.currency_door) in [GridMapData.Cell.DOOR_OPEN, GridMapData.Cell.DOOR_CLOSED])
+	data.grid.set_cell(data.currency_door, GridMapData.Cell.DOOR_CLOSED)
+	assert_true(DoorBreaking.try_break(data.grid, data.currency_door))
+	assert_true(marker.visible)
+	var tile := guard.cell
+	_load_main(10)
+	assert_eq(main.floor_data.currency_room, room)
+	assert_eq(main.floor_data.currency_door, data.currency_door)
+	assert_eq(_currency_guard().cell, tile)
+	_load_main(1)
+	assert_null(_currency_guard())
+	assert_false(main.get_node("World/FloorView/CurrencyDoor").visible)
+
+
+func test_currency_guard_save_reward_and_warden_are_independent() -> void:
+	_load_main(10)
+	_currency_guard().take_damage(1)
+	var live := RunSnapshot.capture(main)
+	_load_main(1)
+	assert_eq(RunSnapshot.restore(main, JSON.parse_string(JSON.stringify(live))), OK)
+	var guard := _currency_guard()
+	assert_eq(guard.hp, CombatConfig.MINIBOSS_HP - 1)
+	assert_true(main.get_node("World/FloorView/CurrencyDoor").visible)
+	assert_false(main.currency_reward_granted)
+	guard.take_damage(99)
+	guard.take_damage(99)
+	assert_eq(main.currency.total, RewardConfig.MINIBOSS_KILL_CURRENCY + 5)
+	assert_true(main.currency_reward_granted)
+	assert_false(main.is_miniboss_defeated)
+	assert_eq(main.upgrade_table.state, UpgradeTable.State.LOCKED)
+	assert_true(main.currency.spend(5))
+	var paid := RunSnapshot.capture(main)
+	_load_main(1)
+	assert_eq(RunSnapshot.restore(main, paid), OK)
+	assert_null(_currency_guard())
+	assert_false(main.get_node("World/FloorView/CurrencyDoor").visible)
+	assert_true(main.currency_reward_granted)
+	assert_eq(main.currency.total, RewardConfig.MINIBOSS_KILL_CURRENCY)
+	assert_eq(_wardens().size(), 1)
+	_wardens()[0].take_damage(99)
+	assert_eq(main.currency.total, 2 * RewardConfig.MINIBOSS_KILL_CURRENCY)
+	assert_ne(main.upgrade_table.state, UpgradeTable.State.LOCKED)
+	live.currency_reward_granted = true
+	assert_eq(RunSnapshot.restore(main, live), ERR_INVALID_DATA)
