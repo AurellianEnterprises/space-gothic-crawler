@@ -19,6 +19,8 @@ func after_each() -> void:
 	if dir != null:
 		for file: String in dir.get_files():
 			DirAccess.remove_absolute(_temp_dir.path_join(file))
+		for sub: String in dir.get_directories():
+			DirAccess.remove_absolute(_temp_dir.path_join(sub))
 	DirAccess.remove_absolute(_temp_dir)
 
 
@@ -57,6 +59,21 @@ func test_death_that_breaks_streak_shows_explosion() -> void:
 	assert_eq(game_over.explosion_frame(), GameOverScreen.EXPLOSION_FRAMES - 1, "ends on wreckage")
 	var explosion: TextureRect = game_over.find_child("StationExplosion", true, false)
 	assert_eq(explosion.modulate, Color.WHITE)
+
+
+func test_failed_loss_write_keeps_streak_and_shows_no_explosion() -> void:
+	var screen := _screen()
+	for _i in 3:
+		assert_true(screen.slots.record_win(1, EndingRules.Kind.CALL_OF_AID))
+	screen.open_slot(1)
+	# A directory where the temp file should go makes the atomic progress write fail.
+	var blocker := screen.slots.progress_path(1) + ".tmp"
+	assert_eq(DirAccess.make_dir_recursive_absolute(blocker), OK)
+	_kill_knight(screen.main)
+	var game_over := _game_over(screen.main)
+	assert_true(game_over.visible)
+	assert_false(game_over.is_explosion_shown(), "no explosion when the reset never saved")
+	assert_eq(screen.slots.win_streak(1), 3, "failed write leaves the saved streak intact")
 
 
 func test_shield_absorbed_death_shows_no_explosion() -> void:

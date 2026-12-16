@@ -843,7 +843,10 @@ func _on_player_died() -> void:
 	_clear_active_slot()
 	var streak_broken := _death_breaks_streak()
 	if _is_saving():
-		save_slots.record_loss(active_slot)
+		# Only show the explosion when the reset actually reached disk; a failed write
+		# leaves the saved streak intact, so the station hasn't been lost.
+		var loss_saved := save_slots.record_loss(active_slot)
+		streak_broken = streak_broken and loss_saved
 	_game_over.show_game_over(streak_broken)
 
 
