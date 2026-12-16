@@ -25,6 +25,16 @@ static func offset(dir: Dir) -> Vector2i:
 	return _OFFSETS[dir]
 
 
+## The cardinal direction that points most directly along delta. When both axes are
+## equally long, the vertical one wins. A zero delta returns fallback.
+static func toward(delta: Vector2i, fallback: Dir) -> Dir:
+	if delta == Vector2i.ZERO:
+		return fallback
+	if absi(delta.y) >= absi(delta.x):
+		return Dir.SOUTH if delta.y > 0 else Dir.NORTH
+	return Dir.EAST if delta.x > 0 else Dir.WEST
+
+
 static func turned_right(dir: Dir) -> Dir:
 	return ((dir + 1) % 4) as Dir
 

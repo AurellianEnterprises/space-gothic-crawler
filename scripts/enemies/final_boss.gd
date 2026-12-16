@@ -46,6 +46,14 @@ func blocks_cell(target: Vector2i) -> bool:
 	return is_alive() and cell == target
 
 
+## NoiseBus hook: turn to face the noise. The boss never leaves the beacon room to
+## investigate, and an attack it has already warned for keeps its cells.
+func on_noise(source_cell: Vector2i, _loudness: int) -> void:
+	if not is_alive() or attack.is_active():
+		return
+	facing = Facing.toward(source_cell - cell, facing)
+
+
 func take_turn(turn: int) -> void:
 	if not is_alive():
 		return

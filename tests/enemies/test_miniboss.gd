@@ -204,3 +204,55 @@ func _other_spawns(data: FloorData, run_seed: int, depth: int) -> Array[Vector2i
 		cells.append_array(group)
 	cells.append_array(RangedUnitSpawner.choose_spawn_cells(data, run_seed, depth, cells))
 	return cells
+
+
+func _wall_off_knight() -> void:
+	for x in 11:
+		grid.set_cell(Vector2i(x, 8), GridMapData.Cell.WALL)
+
+
+func test_noise_turns_the_warden_toward_it_without_leaving_the_room() -> void:
+	_wall_off_knight()
+	var bus := NoiseBus.new()
+	bus.grid = grid
+	assert_true(bus.register_listener(warden), "the Warden listens for noise")
+	assert_true(bus.emit_noise(Vector2i(0, 3), 10).has(warden))
+	assert_eq(warden.facing, Facing.Dir.WEST)
+	bus.emit_noise(Vector2i(5, 0), 10)
+	assert_eq(warden.facing, Facing.Dir.NORTH)
+	bus.emit_noise(Vector2i(9, 4), 10)
+	assert_eq(warden.facing, Facing.Dir.EAST)
+	for i in 6:
+		_wait()
+	assert_eq(warden.cell, Vector2i(5, 3), "it turns but does not walk toward the noise")
+	assert_false(warden.awake, "noise alone does not wake it")
+	assert_eq(warden.facing, Facing.Dir.EAST)
+
+
+func test_noise_outside_the_room_never_draws_the_warden_out() -> void:
+	_wall_off_knight()
+	var bus := NoiseBus.new()
+	bus.grid = grid
+	bus.register_listener(warden)
+	for i in 8:
+		bus.emit_noise(Vector2i(1, 1), 10)
+		_wait()
+		assert_true(ROOM.has_point(warden.cell))
+	assert_eq(warden.cell, Vector2i(5, 3))
+	assert_eq(warden.facing, Facing.Dir.WEST)
+
+
+func test_noise_does_not_turn_a_warden_mid_telegraph() -> void:
+	player.cell = Vector2i(5, 4)
+	_wait()
+	assert_true(warden.attack.is_active())
+	var warning := warden.attack.to_dict()
+	warden.on_noise(Vector2i(0, 3), 10)
+	assert_eq(warden.facing, Facing.Dir.SOUTH)
+	assert_eq(warden.attack.to_dict(), warning, "the warned slam keeps its arc")
+
+
+func test_a_dead_warden_ignores_noise() -> void:
+	warden.take_damage(warden.hp)
+	warden.on_noise(Vector2i(0, 3), 10)
+	assert_eq(warden.facing, Facing.Dir.SOUTH)
