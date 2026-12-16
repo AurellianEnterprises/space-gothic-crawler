@@ -2,7 +2,10 @@ class_name Elite
 extends BasicDemon
 ## Close-range counterpart. A heard noise gives it a destination without revealing the knight.
 
+const PATROL_RADIUS := 2
+
 var attack: TelegraphedAttack
+var patrolling := false
 var investigating := false
 var investigate_cell := Vector2i.ZERO
 var _breaking_door := false
@@ -16,6 +19,7 @@ func _init(start: Vector2i, grid: GridMapData, player: PlayerState, board: Teleg
 func on_noise(source_cell: Vector2i, _loudness: int) -> void:
 	if _breaking_door or not is_alive():
 		return
+	patrolling = false
 	investigating = true
 	investigate_cell = source_cell
 	_wake()
@@ -38,6 +42,7 @@ func take_turn(turn: int) -> void:
 	if not is_alive():
 		return
 	if has_line_of_sight(_grid, cell, _player.cell):
+		patrolling = false
 		investigating = false
 		_wake()
 	if _interrupted:
@@ -53,11 +58,28 @@ func take_turn(turn: int) -> void:
 		facing = _dir_from_offset(offset)
 		attack.begin(cell, [_player.cell], CombatConfig.ELITE_OR_MINIBOSS_DAMAGE_HALF_HEARTS, turn)
 		return
+	if patrolling:
+		_patrol_step()
+		return
 	var target := investigate_cell if investigating else _player.cell
 	var progressed := cell != target and _step_toward(target)
 	if investigating and (cell == target or not progressed):
 		investigating = false
-		awake = false
+		patrolling = true
+
+
+func _patrol_step() -> void:
+	# Saved facing determines the route. Reverse only at dead ends.
+	var choices: Array[Vector2i] = [
+		Facing.cell_front(cell, facing), Facing.cell_right(cell, facing),
+		Facing.cell_left(cell, facing), Facing.cell_behind(cell, facing),
+	]
+	for next in choices:
+		var delta := next - investigate_cell
+		if absi(delta.x) + absi(delta.y) > PATROL_RADIUS:
+			continue
+		if DoorBreaking.can_enter(_grid, next) and _try_step(next):
+			return
 
 
 func _step_toward(target: Vector2i) -> bool:
@@ -66,7 +88,10 @@ func _step_toward(target: Vector2i) -> bool:
 	var path := DoorBreaking.path(_grid, cell, {target: true}, blocked)
 	if path.is_empty():
 		return false
-	var next := path[0]
+	return _try_step(path[0])
+
+
+func _try_step(next: Vector2i) -> bool:
 	if next == _player.cell or _is_occupied_by_other_demon(next):
 		return false
 	facing = _dir_from_offset(next - cell)
@@ -86,13 +111,15 @@ func to_dict() -> Dictionary:
 	var row := super()
 	row.kind = "elite"
 	row.warning = attack.to_dict()
-	row.investigate = [investigate_cell.x, investigate_cell.y] if investigating else []
+	row.investigate = [investigate_cell.x, investigate_cell.y] if investigating or patrolling else []
+	row.patrolling = patrolling
 	return row
 
 
 func restore_state(data: Dictionary, turn: int) -> void:
 	super(data, turn)
-	investigating = not data.investigate.is_empty()
-	if investigating:
+	patrolling = data.get("patrolling", false)
+	investigating = not patrolling and not data.investigate.is_empty()
+	if investigating or patrolling:
 		investigate_cell = Vector2i(data.investigate[0], data.investigate[1])
 	attack.restore_warning(data.warning, turn)

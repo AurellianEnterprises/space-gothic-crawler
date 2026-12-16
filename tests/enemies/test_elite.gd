@@ -41,7 +41,7 @@ func test_elites_avoid_fire_vents() -> void:
 						assert_false(vent.cells.has(enemy.cell), "seed %d floor %d" % [run_seed, depth])
 
 
-func test_noise_walk_wait_and_melee() -> void:
+func test_noise_walk_patrol_and_melee() -> void:
 	var grid := GridMapData.new(Vector2i(9, 9), GridMapData.Cell.FLOOR)
 	for y in 9:
 		grid.set_cell(Vector2i(5, y), GridMapData.Cell.WALL)
@@ -64,16 +64,18 @@ func test_noise_walk_wait_and_melee() -> void:
 	assert_eq(elite.cell, source)
 	assert_false(elite.investigating)
 	elite.take_turn(4)
-	assert_eq(elite.cell, source)
-	knight.cell = source + Vector2i.DOWN
+	assert_ne(elite.cell, source)
+	assert_true(elite.patrolling)
+	knight.cell = elite.cell + Vector2i.DOWN
 	watch_signals(elite.attack)
 	elite.take_turn(5)
+	assert_false(elite.patrolling)
 	assert_has(board.active_cells(), knight.cell)
 	assert_signal_not_emitted(elite.attack, "hit_player")
 	elite.on_noise(Vector2i.ZERO, 8)
 	elite.take_turn(6)
 	assert_false(elite.investigating)
-	assert_signal_emitted_with_parameters(elite.attack, "hit_player", [2, source])
+	assert_signal_emitted_with_parameters(elite.attack, "hit_player", [2, elite.cell])
 	assert_true(board.active_cells().is_empty())
 
 
@@ -125,4 +127,37 @@ func test_stops_at_unreachable_or_occupied_noise() -> void:
 		elite.take_turn(1)
 		assert_eq(elite.cell, Vector2i.ZERO)
 		assert_false(elite.investigating)
-		assert_false(elite.awake)
+		assert_true(elite.awake)
+		assert_true(elite.patrolling)
+		elite.take_turn(2)
+		assert_eq(elite.cell, Vector2i.ZERO)
+
+
+func test_patrol_replays_within_radius_and_redirects_to_noise() -> void:
+	var grid := GridMapData.new(Vector2i(10, 7), GridMapData.Cell.FLOOR)
+	for y in 7:
+		grid.set_cell(Vector2i(7, y), GridMapData.Cell.WALL)
+	var knight := PlayerState.new(Vector2i(9, 3))
+	var source := Vector2i(3, 3)
+	var route: Array[Vector2i] = []
+	for replay in 2:
+		var elite := Elite.new(source, grid, knight, TelegraphBoard.new())
+		elite.on_noise(source, 10)
+		elite.take_turn(1)
+		for i in 16:
+			var previous := elite.cell
+			elite.take_turn(i + 2)
+			assert_true(elite.awake)
+			assert_eq((elite.cell - previous).length_squared(), 1)
+			var delta := elite.cell - source
+			assert_lte(absi(delta.x) + absi(delta.y), 2)
+			if replay == 0:
+				route.append(elite.cell)
+			else:
+				assert_eq(elite.cell, route[i])
+		elite.on_noise(Vector2i(6, elite.cell.y), 10)
+		assert_false(elite.patrolling)
+		assert_true(elite.investigating)
+		var before := elite.cell
+		elite.take_turn(18)
+		assert_eq(elite.cell, before + Vector2i.RIGHT)

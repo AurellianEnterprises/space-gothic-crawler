@@ -639,6 +639,34 @@ func test_carrier_kill_leaves_acid_but_dusting_does_not() -> void:
 	assert_eq(other.currency.total, 0)
 
 
+func test_elite_patrol_resumes_same_route_and_accepts_legacy_save() -> void:
+	var main := _spawn_main(42, 4)
+	var elite: Elite
+	for enemy in main.enemies:
+		if enemy is Elite:
+			elite = enemy
+	elite.on_noise(elite.cell, 10)
+	elite.take_turn(1)
+	assert_true(elite.patrolling)
+	var resumed := _round_trip(main)
+	var restored: Elite
+	for enemy in resumed.enemies:
+		if enemy is Elite:
+			restored = enemy
+	assert_true(restored.patrolling)
+	for turn in range(2, 8):
+		elite.take_turn(turn)
+		restored.take_turn(turn)
+		assert_eq(restored.to_dict(), elite.to_dict())
+
+	var legacy := RunSnapshot.capture(resumed)
+	for row in legacy.enemies:
+		if row.kind == "elite":
+			row.erase("patrolling")
+			row.investigate = []
+	assert_eq(_spawn_main().resume_from(legacy), OK)
+
+
 func test_elite_restores_investigation_and_reward() -> void:
 	var main := _spawn_main(42, 4)
 	var elite: Elite
