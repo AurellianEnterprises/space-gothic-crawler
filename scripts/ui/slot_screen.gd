@@ -8,6 +8,7 @@ const RUN_ICON := "res://assets/placeholder/slot_saved_floppy_placeholder.svg"
 const EMPTY_ICON := "res://assets/placeholder/button_plus_placeholder.svg"
 const DELETE_ICON := "res://assets/placeholder/button_delete_placeholder.svg"
 const STREAK_ICON := "res://assets/placeholder/slot_streak_placeholder.svg"
+const SHIELD_ICON := "res://assets/placeholder/slot_shield_wings_placeholder.svg"
 const _BACKGROUND := Color(0.05, 0.02, 0.04)
 const _SPACING := 60
 const _CARD_SIZE := Vector2(600, 260)
@@ -170,6 +171,27 @@ func _build_cards() -> void:
 		streak_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		streak_row.add_child(streak_label)
 
+		# Stored Shepherd shield: angel wings in the bottom-right corner, under the streak crown.
+		var shield_box := MarginContainer.new()
+		shield_box.name = "ShieldBox"
+		shield_box.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+		shield_box.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		shield_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		shield_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		shield_box.add_theme_constant_override(&"margin_bottom", 14)
+		shield_box.add_theme_constant_override(&"margin_right", 20)
+		shield_box.hide()
+		button.add_child(shield_box)
+
+		var shield_icon := TextureRect.new()
+		shield_icon.name = "ShieldIcon"
+		shield_icon.texture = load(SHIELD_ICON)
+		shield_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		shield_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		shield_icon.custom_minimum_size = Vector2.ONE * _STREAK_ICON_SIZE
+		shield_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		shield_box.add_child(shield_icon)
+
 		var line := HBoxContainer.new()
 		line.alignment = BoxContainer.ALIGNMENT_CENTER
 		line.add_theme_constant_override(&"separation", InputConfig.BUTTON_SPACING)
@@ -205,3 +227,5 @@ func _show_card(i: int, result: Dictionary) -> void:
 	streak_label.text = str(streak)
 	streak_box.modulate = Color.WHITE if streak > 0 else _STREAK_ZERO_MODULATE
 	streak_box.show()
+	var shield_box: MarginContainer = button.get_node("ShieldBox")
+	shield_box.visible = slots.has_shield(i + 1)

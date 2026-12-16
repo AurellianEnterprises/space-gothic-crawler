@@ -323,7 +323,10 @@ func test_win_streak_tracks_independently_per_slot_and_survives_clearing_save() 
 	assert_eq(_slots.take(1)["error"], OK)
 	assert_eq(_slots.win_streak(1), 2)
 
-	# Loss resets only that slot's streak to 0.
+	# Slot 1's Shepherd win stored a shield (#129), so the first loss only consumes it.
+	assert_true(_slots.record_loss(1))
+	assert_eq(_slots.win_streak(1), 2)
+	# The next loss resets only that slot's streak to 0.
 	assert_true(_slots.record_loss(1))
 	assert_eq(_slots.win_streak(1), 0)
 	assert_eq(_slots.win_streak(3), 1)
@@ -362,3 +365,77 @@ func test_corrupt_and_failed_progress_writes_fail_safely() -> void:
 	assert_eq(empty_path.win_streak(1), 0)
 	assert_false(empty_path.record_win(1, EndingRules.Kind.CALL_OF_AID))
 	assert_false(empty_path.record_loss(1))
+
+
+func test_shepherd_stores_one_shield_and_extra_wins_add_streak() -> void:
+	assert_false(_slots.has_shield(1))
+	assert_true(_slots.record_win(1, EndingRules.Kind.SHEPHERD))
+	assert_eq(_slots.win_streak(1), 1)
+	assert_true(_slots.has_shield(1), "first Shepherd ending stores a shield")
+
+	# Shield already stored: +2 total, still only one shield.
+	assert_true(_slots.record_win(1, EndingRules.Kind.SHEPHERD))
+	assert_eq(_slots.win_streak(1), 3)
+	assert_true(_slots.has_shield(1))
+
+	# Call of Aid adds 1 and keeps the stored shield without granting another.
+	assert_true(_slots.record_win(1, EndingRules.Kind.CALL_OF_AID))
+	assert_eq(_slots.win_streak(1), 4)
+	assert_true(_slots.has_shield(1))
+	assert_true(_slots.record_win(2, EndingRules.Kind.CALL_OF_AID))
+	assert_false(_slots.has_shield(2), "Call of Aid never grants a shield")
+	assert_false(_slots.has_shield(3))
+
+	# Only one shield exists, so one death consumes it and the next one breaks the streak.
+	assert_true(_slots.record_loss(1))
+	assert_eq(_slots.win_streak(1), 4, "the shield keeps the streak")
+	assert_false(_slots.has_shield(1), "the shield is consumed")
+	assert_true(_slots.record_loss(1))
+	assert_eq(_slots.win_streak(1), 0)
+	assert_false(_slots.has_shield(1))
+	assert_eq(_slots.win_streak(2), 1)
+
+
+func test_shield_is_not_retroactive_and_survives_run_save_changes() -> void:
+	# A streak earned before any Shepherd ending has no shield, so death still breaks it.
+	assert_true(_slots.record_win(1, EndingRules.Kind.CALL_OF_AID))
+	assert_true(_slots.record_win(1, EndingRules.Kind.CALL_OF_AID))
+	assert_true(_slots.record_loss(1))
+	assert_eq(_slots.win_streak(1), 0)
+
+	# After a shield is consumed, a new Shepherd ending stores a fresh one (+1, not +2).
+	assert_true(_slots.record_win(1, EndingRules.Kind.SHEPHERD))
+	assert_true(_slots.record_loss(1))
+	assert_true(_slots.record_win(1, EndingRules.Kind.SHEPHERD))
+	assert_eq(_slots.win_streak(1), 2)
+	assert_true(_slots.has_shield(1))
+
+	var snap := _capture_snapshot(42, 4, 1)
+	assert_true(_slots.write(1, snap))
+	assert_eq(_slots.take(1)["error"], OK)
+	assert_true(_slots.write(1, snap))
+	assert_true(_slots.delete(1))
+	assert_true(_slots.has_shield(1), "deleting or taking a run save keeps the shield")
+	assert_eq(_slots.win_streak(1), 2)
+
+
+func test_progress_without_shield_field_stays_valid_and_bad_shield_is_rejected() -> void:
+	# Progress files written before shields existed have no `streak_shield` key.
+	_write_raw(_slots.progress_path(1), JSON.stringify({"format_version": 1, "win_streak": 5}))
+	assert_eq(_slots.win_streak(1), 5)
+	assert_false(_slots.has_shield(1))
+	assert_true(_slots.record_win(1, EndingRules.Kind.SHEPHERD))
+	assert_eq(_slots.win_streak(1), 6)
+	assert_true(_slots.has_shield(1))
+
+	for bad: Variant in ["yes", 1, null]:
+		_write_raw(_slots.progress_path(2), JSON.stringify(
+			{"format_version": 1, "win_streak": 3, "streak_shield": bad}
+		))
+		assert_eq(_slots.win_streak(2), 0, "invalid shield value makes progress unreadable")
+		assert_false(_slots.has_shield(2))
+
+	var empty_path := SaveSlots.new("")
+	assert_false(empty_path.has_shield(1))
+	assert_false(_slots.has_shield(0))
+	assert_false(_slots.has_shield(4))
