@@ -472,14 +472,24 @@ Main
   After altar and table checks, interacting on or facing the lit beacon is free. Main disables
   gameplay input and emits `run_won(kind, sanctified_count)` once. `EndingRules` selects Shepherd
   for all ten sanctified floors and Call of Aid otherwise. `EndingScreen` shows the corresponding
-  emblem and one pip per floor, then routes restart to Main. No result is persisted.
+  emblem and one pip per floor, then routes share and restart to Main. No result is persisted.
 - **Death:** Main unregisters every demon, which also stops those that haven't acted yet this turn,
-  turns off `PlayerInput`'s input handling, and shows `GameOverScreen`, which catches all touches.
+  turns off `PlayerInput`'s input handling, and shows `GameOverScreen`, which catches all touches
+  and routes share and restart to Main.
+- **Share card** (`scripts/ui/share_card.gd`, `ShareCard`) — pure CPU `Image` renderer (`720x960`
+  PNG) triggered by the wordless share button on `EndingScreen` and `GameOverScreen`. Displays an
+  in-universe mission debrief with seed, streak difficulty (`0..7`), enemies killed, floors
+  sanctified (with a 10-pip bar), damage taken (formatted from half-hearts), and outcome (`CALL OF AID`,
+  `SHEPHERD`, or `DEATH`), with outcome-distinct space-gothic frames, a carved `0..7` scale, and a
+  rising biomechanical corruption fill scaled by difficulty. Exports via
+  `JavaScriptBridge.download_buffer` on Web (`image/png`) and writes under `user://share_cards/`
+  off-web.
 - **Restart:** `Main.restart()` takes a new seed from the system clock and begins a fresh run on floor 1.
   This is the only place a seed comes from outside the run.
 - **Run snapshot** — `RunSnapshot.capture(main)` writes a JSON-safe version 2 dictionary between
   turns. It stores the seed, depth, turn, health, currency, sanctification, upgrades, utility,
-  knight pose, table state, defeat and victory flags, open, closed and broken door states (`doors`), and live enemies in turn order. The basket
+  knight pose, table state, defeat and victory flags, run counters (`damage_taken`, `enemies_killed`,
+  optional on restore for legacy saves), open, closed and broken door states (`doors`), and live enemies in turn order. The basket
   and transient effects are excluded. Version 1 snapshots retain their floor-start semantics.
 - `Main.resume_from(data)` works before or after scene readiness. `RunSnapshot.restore` validates
   on a detached seeded floor (applying saved `doors` — or opening all doors when a legacy v2

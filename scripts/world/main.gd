@@ -10,6 +10,8 @@ signal boss_defeated
 signal run_won(kind: EndingRules.Kind, sanctified_count: int)
 ## Emitted when a run started from the slot screen ends and the player asks to go back.
 signal exit_requested
+## Emitted when the player exports a debrief share card PNG from victory or game over.
+signal share_card_exported(filename: String, png: PackedByteArray, record: Dictionary)
 
 const LAST_FLOOR := CombatConfig.BOSS_FLOOR
 
@@ -42,6 +44,12 @@ var is_miniboss_defeated := false
 var is_boss_defeated := false
 ## True once the knight has activated the floor-10 beacon to end the run.
 var is_run_won := false
+## Half-hearts lost to damage during this run.
+var damage_taken := 0
+## Enemies defeated (via `died`, excluding sanctification dusting) during this run.
+var enemies_killed := 0
+## Optional override for exporting a share card PNG in tests: func(png, filename, record).
+var share_exporter: Callable
 ## The save slot (1..3) this session plays in, or 0 when Main runs on its own (no saving).
 var active_slot := 0
 ## Slot storage, set together with active_slot by the slot screen.
@@ -104,7 +112,9 @@ func _ready() -> void:
 	_pause_menu.sync_settings(settings)
 	_upgrade_screen.closed.connect(_on_upgrade_screen_closed)
 	_game_over.restart_requested.connect(_on_restart_requested)
+	_game_over.share_requested.connect(_on_share_requested)
 	_ending.restart_requested.connect(_on_restart_requested)
+	_ending.share_requested.connect(_on_share_requested)
 	if not _pending_resume.is_empty():
 		var pending := _pending_resume
 		_pending_resume = {}
@@ -155,6 +165,17 @@ func _on_restart_requested() -> void:
 		restart()
 
 
+func _on_share_requested() -> void:
+	var record := ShareCard.record_from_main(self)
+	var png := ShareCard.render_png(record)
+	var filename := ShareCard.filename_for(record)
+	if share_exporter.is_valid():
+		share_exporter.call(png, filename, record)
+	else:
+		ShareCard.export_png(png, filename)
+	share_card_exported.emit(filename, png, record)
+
+
 ## Begins on floor 1 with full health. Challenges replay their seed. With an active slot (the
 ## pause menu's restart), the new run's floor-1 start replaces the slot's old save.
 func restart() -> void:
@@ -192,6 +213,8 @@ func apply_run_snapshot(state: Dictionary) -> void:
 	for depth: int in state["sanctified_floors"]:
 		sanctification.plant(depth)
 	is_run_won = false
+	damage_taken = state["damage_taken"]
+	enemies_killed = state["enemies_killed"]
 	_descending = false
 
 	_connect_run_systems()
@@ -252,6 +275,8 @@ func _start_run() -> void:
 	currency.reset()
 	sanctification = Sanctification.new()
 	is_run_won = false
+	damage_taken = 0
+	enemies_killed = 0
 	_descending = false
 
 	_connect_run_systems()
@@ -817,7 +842,8 @@ func _on_shoved(_origin: Vector2i, _destination: Vector2i) -> void:
 	sound.play(&"shove")
 
 
-func _on_player_damaged(_amount: int) -> void:
+func _on_player_damaged(amount: int) -> void:
+	damage_taken += amount
 	sound.play(&"player_hit")
 
 
@@ -830,6 +856,7 @@ func _on_enemy_damaged(_amount: int, _remaining_hp: int) -> void:
 
 
 func _on_enemy_died() -> void:
+	enemies_killed += 1
 	sound.play(&"enemy_death")
 
 

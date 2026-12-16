@@ -2,6 +2,7 @@ class_name EndingScreen
 extends ColorRect
 
 signal restart_requested
+signal share_requested
 
 var _emblem := TextureRect.new()
 var _pips := HBoxContainer.new()
@@ -40,19 +41,18 @@ func _ready() -> void:
 		hole.color = Color("#14151c")
 		pip.add_child(hole)
 		hole.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 5)
-	var button := TextureButton.new()
-	button.name = "RestartButton"
-	button.texture_normal = load(WorldConfig.RESTART_TEXTURE)
-	button.ignore_texture_size = true
-	button.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
-	button.custom_minimum_size = Vector2.ONE * InputConfig.BUTTON_SIZE
-	button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	# Without this, Space and the arrow keys could also operate the button.
-	button.focus_mode = Control.FOCUS_NONE
-	button.pressed.connect(restart_requested.emit)
-	button.button_down.connect(button.set_modulate.bind(InputConfig.BUTTON_PRESSED_TINT))
-	button.button_up.connect(button.set_modulate.bind(Color.WHITE))
-	column.add_child(button)
+	var buttons := HBoxContainer.new()
+	buttons.name = "Buttons"
+	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	buttons.add_theme_constant_override(&"separation", InputConfig.BUTTON_SPACING)
+	column.add_child(buttons)
+
+	ConfirmPopup.add_icon(
+		buttons, "ShareButton", WorldConfig.BUTTON_SHARE_TEXTURE, share_requested.emit
+	)
+	ConfirmPopup.add_icon(
+		buttons, "RestartButton", WorldConfig.RESTART_TEXTURE, restart_requested.emit
+	)
 
 
 func open(kind: EndingRules.Kind, floors: Sanctification) -> void:
