@@ -40,6 +40,8 @@ var haptics := Haptics.new()
 var enemies: Array[DamageableEntity] = []
 ## True once this floor's Warden is dead, or if the floor has none.
 var is_miniboss_defeated := false
+var currency_reward_granted := false
+var _currency_marker := Sprite2D.new()
 ## True once the final boss is dead. False on every floor before the boss floor.
 var is_boss_defeated := false
 ## True once the knight has activated the floor-10 beacon to end the run.
@@ -95,6 +97,10 @@ var _enemy_pips: Dictionary[DamageableEntity, HealthPips] = {}
 
 func _ready() -> void:
 	$World/TelegraphView.setup(telegraph_board)
+	_currency_marker.name = "CurrencyDoor"
+	_currency_marker.texture = load(WorldConfig.CURRENCY_ICON_TEXTURE)
+	_currency_marker.scale = Vector2.ONE * 0.625
+	_floor_view.add_child(_currency_marker)
 	$World/HazardView.setup(hazard_field)
 	telegraph_board.warning_added.connect(_on_warning_added)
 	noise_bus.noise.connect(_on_noise_emitted)
@@ -377,6 +383,8 @@ func _enter_floor(state: Dictionary = {}) -> void:
 	attacks.ranged_resolved.connect(_on_ranged_resolved)
 	attacks.noise_emitted.connect(noise_bus.emit_noise)
 	demonstration = null
+	_currency_marker.hide()
+	currency_reward_granted = state.get("currency_reward_granted", false)
 	_spawn_enemies(state)
 	_show_exit()
 	upgrade_table = UpgradeTable.new(upgrades)
@@ -395,6 +403,12 @@ func _enter_floor(state: Dictionary = {}) -> void:
 		demonstration.sanctify(floor_data.grid)
 	_demo_view.refresh(demonstration)
 	_place_floor_hazards(state)
+	if state.is_empty():
+		var guard := MinibossSpawner.currency_guard(
+			floor_data, player, telegraph_board, enemies, hazard_field.hazards
+		)
+		if guard != null:
+			_register_floor_enemy(guard, RewardConfig.Tier.MINIBOSS)
 	utility = PlayerUtility.new(floor_data.grid, player, turns, attacks)
 	_connect_turn_autosave()
 	if upgrades.level(&"dash") > 0:
@@ -492,10 +506,21 @@ func _spawn_enemies(state: Dictionary) -> void:
 			unit.set_group(group)
 
 
+func _on_currency_guard_died() -> void:
+	currency_reward_granted = true
+	_currency_marker.hide()
+	_big_kill_shake()
+
+
 func _register_floor_enemy(enemy: DamageableEntity, tier: RewardConfig.Tier) -> void:
 	if enemy is Miniboss:
 		register_enemy(enemy, MinibossView.new(), tier)
-		enemy.died.connect(_on_miniboss_died)
+		if enemy.guards_currency:
+			_currency_marker.position = WorldConfig.cell_center(floor_data.currency_door)
+			_currency_marker.show()
+			enemy.died.connect(_on_currency_guard_died)
+		else:
+			enemy.died.connect(_on_miniboss_died)
 	elif enemy is FinalBoss:
 		register_enemy(enemy, BossView.new(), tier)
 		enemy.died.connect(_on_boss_died)
@@ -763,6 +788,9 @@ func _on_player_acted(action: TurnAction) -> void:
 		_unregister_enemies()
 		_descending = true
 		return
+	# After the knight acts and before enemies do: spotters alert allies that see them.
+	if action.consumes_turn:
+		AggroSpread.spread(enemies, floor_data.grid, player.cell)
 	_refresh()
 
 

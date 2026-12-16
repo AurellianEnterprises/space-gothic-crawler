@@ -75,6 +75,11 @@ func wake() -> void:
 			peer.wake()
 
 
+## AggroSpread hook: wake exactly as if this unit had seen the knight itself.
+func alert_from_ally() -> void:
+	wake()
+
+
 ## Reacts to a noise event within range by waking this unit and its whole group.
 func on_noise(_source_cell: Vector2i, _loudness: int) -> void:
 	wake()

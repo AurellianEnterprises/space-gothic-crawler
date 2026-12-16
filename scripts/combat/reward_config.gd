@@ -17,6 +17,7 @@ const NORMAL_KILL_CURRENCY: int = 1
 
 ## Placeholder values for higher tiers (not yet spawned).
 const ELITE_KILL_CURRENCY: int = 3
+const CURRENCY_MINIBOSS_BONUS := 5
 const MINIBOSS_KILL_CURRENCY: int = 5
 const BOSS_KILL_CURRENCY: int = 10
 

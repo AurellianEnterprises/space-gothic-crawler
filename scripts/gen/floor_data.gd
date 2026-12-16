@@ -8,6 +8,8 @@ var start_cell: Vector2i
 var elevator_cell: Vector2i
 var altar_room: Rect2i
 var upgrade_table_room: Rect2i
+var currency_room: Rect2i
+var currency_door := Vector2i(-1, -1)
 
 
 ## Print with print(FloorGenerator.generate(42, 1).to_ascii()).
