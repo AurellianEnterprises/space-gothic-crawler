@@ -5,6 +5,7 @@ extends BasicDemon
 var attack: TelegraphedAttack
 var investigating := false
 var investigate_cell := Vector2i.ZERO
+var _breaking_door := false
 
 
 func _init(start: Vector2i, grid: GridMapData, player: PlayerState, board: TelegraphBoard) -> void:
@@ -13,7 +14,7 @@ func _init(start: Vector2i, grid: GridMapData, player: PlayerState, board: Teleg
 
 
 func on_noise(source_cell: Vector2i, _loudness: int) -> void:
-	if not is_alive():
+	if _breaking_door or not is_alive():
 		return
 	investigating = true
 	investigate_cell = source_cell
@@ -53,28 +54,32 @@ func take_turn(turn: int) -> void:
 		attack.begin(cell, [_player.cell], CombatConfig.ELITE_OR_MINIBOSS_DAMAGE_HALF_HEARTS, turn)
 		return
 	var target := investigate_cell if investigating else _player.cell
-	if cell != target:
-		_step_toward(target)
-	if investigating and cell == target:
+	var progressed := cell != target and _step_toward(target)
+	if investigating and (cell == target or not progressed):
 		investigating = false
 		awake = false
 
 
-func _step_toward(target: Vector2i) -> void:
+func _step_toward(target: Vector2i) -> bool:
 	var blocked := func(tile: Vector2i) -> bool:
 		return tile != target and _is_occupied_by_other_demon(tile)
 	var path := DoorBreaking.path(_grid, cell, {target: true}, blocked)
 	if path.is_empty():
-		return
+		return false
 	var next := path[0]
 	if next == _player.cell or _is_occupied_by_other_demon(next):
-		return
+		return false
 	facing = _dir_from_offset(next - cell)
-	if DoorBreaking.try_break(_grid, next):
-		return
+	# The door signal broadcasts noise synchronously to all listeners.
+	_breaking_door = true
+	var broke := DoorBreaking.try_break(_grid, next)
+	_breaking_door = false
+	if broke:
+		return true
 	var previous := cell
 	cell = next
 	moved.emit(self, previous, cell)
+	return true
 
 
 func to_dict() -> Dictionary:

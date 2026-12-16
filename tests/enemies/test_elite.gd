@@ -60,3 +60,54 @@ func test_noise_walk_wait_and_melee() -> void:
 	assert_false(elite.investigating)
 	assert_signal_emitted_with_parameters(elite.attack, "hit_player", [2, source])
 	assert_true(board.active_cells().is_empty())
+
+
+func test_own_door_noise_preserves_investigation_and_chase() -> void:
+	for investigate in [true, false]:
+		var grid := GridMapData.new(Vector2i(7, 1), GridMapData.Cell.FLOOR)
+		grid.set_cell(Vector2i.RIGHT, GridMapData.Cell.DOOR_CLOSED)
+		grid.set_cell(Vector2i(5, 0), GridMapData.Cell.DOOR_CLOSED)
+		var knight := PlayerState.new(Vector2i(6, 0))
+		var elite := Elite.new(Vector2i.ZERO, grid, knight, TelegraphBoard.new())
+		var other := Elite.new(Vector2i(2, 0), grid, knight, TelegraphBoard.new())
+		var bus := NoiseBus.new()
+		bus.grid = grid
+		bus.register_listener(elite)
+		bus.register_listener(other)
+		grid.door_broken.connect(bus.emit_noise.bind(CombatConfig.DOOR_BREAK_NOISE))
+		var source := Vector2i(3, 0)
+		if investigate:
+			elite.on_noise(source, 10)
+		else:
+			elite.awake = true
+		elite.take_turn(1)
+		assert_true(other.awake)
+		assert_eq(other.investigate_cell, Vector2i.RIGHT)
+		assert_eq(elite.investigating, investigate)
+		if investigate:
+			assert_eq(elite.investigate_cell, source)
+		elite.take_turn(2)
+		assert_eq(elite.cell, Vector2i.RIGHT)
+		assert_true(elite.awake)
+		bus.clear()
+		bus.grid = null
+
+
+func test_stops_at_unreachable_or_occupied_noise() -> void:
+	for occupied in [true, false]:
+		var grid := GridMapData.new(Vector2i(5, 1), GridMapData.Cell.FLOOR)
+		grid.set_cell(Vector2i(3, 0), GridMapData.Cell.WALL)
+		var knight := PlayerState.new(Vector2i(4, 0))
+		var elite := Elite.new(Vector2i.ZERO, grid, knight, TelegraphBoard.new())
+		var turns := TurnManager.new()
+		elite.register_with(turns)
+		var peer := BasicDemon.new(Vector2i.RIGHT, grid, knight)
+		if occupied:
+			peer.register_with(turns)
+		else:
+			grid.set_cell(Vector2i.RIGHT, GridMapData.Cell.WALL)
+		elite.on_noise(Vector2i.RIGHT if occupied else Vector2i(2, 0), 5)
+		elite.take_turn(1)
+		assert_eq(elite.cell, Vector2i.ZERO)
+		assert_false(elite.investigating)
+		assert_false(elite.awake)
