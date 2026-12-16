@@ -7,10 +7,13 @@ const MAIN_SCENE := "res://scenes/main.tscn"
 const RUN_ICON := "res://assets/placeholder/slot_saved_floppy_placeholder.svg"
 const EMPTY_ICON := "res://assets/placeholder/button_plus_placeholder.svg"
 const DELETE_ICON := "res://assets/placeholder/button_delete_placeholder.svg"
+const STREAK_ICON := "res://assets/placeholder/slot_streak_placeholder.svg"
 const _BACKGROUND := Color(0.05, 0.02, 0.04)
 const _SPACING := 60
 const _CARD_SIZE := Vector2(600, 260)
 const _NUMBER_COLOR := Color(1, 0.84, 0.54, 1)
+const _STREAK_ICON_SIZE := 40
+const _STREAK_ZERO_MODULATE := Color(0.55, 0.52, 0.58, 0.7)
 
 ## Where the slot files live. Tests point this at a temp folder before adding the node.
 var save_dir := SaveSlots.DEFAULT_DIR
@@ -134,6 +137,39 @@ func _build_cards() -> void:
 		number.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(number)
 
+		var streak_box := MarginContainer.new()
+		streak_box.name = "StreakBox"
+		streak_box.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+		streak_box.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		streak_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		streak_box.add_theme_constant_override(&"margin_top", 14)
+		streak_box.add_theme_constant_override(&"margin_right", 20)
+		button.add_child(streak_box)
+
+		var streak_row := HBoxContainer.new()
+		streak_row.name = "StreakRow"
+		streak_row.alignment = BoxContainer.ALIGNMENT_END
+		streak_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		streak_row.add_theme_constant_override(&"separation", 8)
+		streak_box.add_child(streak_row)
+
+		var streak_icon := TextureRect.new()
+		streak_icon.name = "StreakIcon"
+		streak_icon.texture = load(STREAK_ICON)
+		streak_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		streak_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		streak_icon.custom_minimum_size = Vector2.ONE * _STREAK_ICON_SIZE
+		streak_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		streak_row.add_child(streak_icon)
+
+		var streak_label := Label.new()
+		streak_label.name = "Streak"
+		streak_label.add_theme_color_override(&"font_color", _NUMBER_COLOR)
+		streak_label.add_theme_constant_override(&"outline_size", 8)
+		streak_label.add_theme_font_size_override(&"font_size", 40)
+		streak_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		streak_row.add_child(streak_label)
+
 		var line := HBoxContainer.new()
 		line.alignment = BoxContainer.ALIGNMENT_CENTER
 		line.add_theme_constant_override(&"separation", InputConfig.BUTTON_SPACING)
@@ -163,3 +199,9 @@ func _show_card(i: int, result: Dictionary) -> void:
 		icon.texture = load(RUN_ICON)
 		number.text = str(result["floor_index"])
 		number.show()
+	var streak := slots.win_streak(i + 1)
+	var streak_box: MarginContainer = button.get_node("StreakBox")
+	var streak_label: Label = button.get_node("StreakBox/StreakRow/Streak")
+	streak_label.text = str(streak)
+	streak_box.modulate = Color.WHITE if streak > 0 else _STREAK_ZERO_MODULATE
+	streak_box.show()
