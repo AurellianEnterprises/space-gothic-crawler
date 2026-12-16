@@ -104,7 +104,7 @@ func test_hit_shake_returns_camera_to_rest() -> void:
 
 func test_warden_death_shakes_strongly_once() -> void:
 	_load_main(1)
-	var wardens: Array = main.enemies.filter(func(e: Object) -> bool: return e is Miniboss)
+	var wardens: Array = main.enemies.filter(func(e: Object) -> bool: return e is Miniboss and not e.guards_currency)
 	assert_eq(wardens.size(), 1)
 	wardens[0].take_damage(999)
 	assert_eq(camera.shake_count, 1)

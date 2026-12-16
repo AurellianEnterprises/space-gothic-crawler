@@ -190,7 +190,8 @@ func test_same_seed_and_keys_give_the_same_currency_total() -> void:
 
 		var front := Facing.cell_front(scene.player.cell, scene.player.facing)
 		scene.enemies[0].cell = front
-		scene.enemies[-2].cell = front + Vector2i.UP # The ranged unit; the Warden is last.
+		var ranged: RangedUnit = scene.enemies.filter(func(e: Object) -> bool: return e is RangedUnit)[0]
+		ranged.cell = front + Vector2i.UP
 		for key_code: Key in [KEY_J, KEY_K, KEY_K]:
 			for pressed: bool in [true, false]:
 				var event := InputEventKey.new()

@@ -163,6 +163,7 @@ func test_upgrade_table_lights_button_only_when_open_and_unused() -> void:
 
 func test_floor_ten_beacon_lights_button_after_boss_defeat_and_clears_on_win_or_restart() -> void:
 	var main := _spawn_main(42, CombatConfig.BOSS_FLOOR)
+	_clear_normal_enemies(main)
 	var button := _interact_button(main)
 	var beacon: Vector2i = main.floor_data.elevator_cell
 	var adj := _adjacent_open_cell_and_facing(main, beacon)

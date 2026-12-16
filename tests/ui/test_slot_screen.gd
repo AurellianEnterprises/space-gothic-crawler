@@ -247,7 +247,7 @@ func test_confirming_upgrades_autosaves_the_purchase() -> void:
 	main.currency.total = 50
 	# Killing the Warden unlocks the table the normal way, so the snapshot stays valid.
 	for enemy: DamageableEntity in main.enemies.duplicate():
-		if enemy is Miniboss:
+		if enemy is Miniboss and not enemy.guards_currency:
 			enemy.take_damage(enemy.hp)
 	assert_true(main.is_miniboss_defeated)
 	assert_true(main.autosave(), "the run before shopping is saveable")

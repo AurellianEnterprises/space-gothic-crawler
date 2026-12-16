@@ -90,12 +90,14 @@ func test_keys_fight_shove_dodge_and_kill_the_warden_for_five() -> void:
 
 
 func test_sanctifying_leaves_the_warden_and_killing_it_later_still_pays() -> void:
+	var survivors: Array = main.enemies.filter(func(e: Object) -> bool: return e is Miniboss)
 	main.player.cell = main.floor_data.altar_room.get_center()
 	_key(KEY_SPACE)
 	assert_true(main.sanctification.is_sanctified(1))
-	assert_eq(main.enemies, [warden])
-	assert_eq(main.turns.get_actors(), [warden])
-	assert_eq(main.attacks.get_targets(), [warden])
+	assert_eq(main.enemies, survivors)
+	assert_eq(main.turns.get_actors(), survivors)
+	assert_eq(main.attacks.get_targets(), survivors)
+	assert_true(main.enemies.has(warden))
 	assert_eq(main.currency.total, 0)
 	assert_false(main.is_miniboss_defeated)
 	_face_off()
@@ -173,7 +175,18 @@ func test_currency_room_is_optional_repeatable_and_marked() -> void:
 	assert_eq(main.floor_data.currency_room, room)
 	assert_eq(main.floor_data.currency_door, data.currency_door)
 	assert_eq(_currency_guard().cell, tile)
-	_load_main(1)
+	var absent_seed := -1
+	for s in range(1, 50):
+		if not FloorGenerator.generate(s, 1).currency_room.has_area():
+			absent_seed = s
+			break
+	assert_ne(absent_seed, -1, "some floors must omit the optional currency room")
+	main.free()
+	main = load("res://scenes/main.tscn").instantiate()
+	main.run_seed = absent_seed
+	main.floor_index = 1
+	viewport.add_child(main)
+	warden = _wardens()[0]
 	assert_null(_currency_guard())
 	assert_false(main.get_node("World/FloorView/CurrencyDoor").visible)
 

@@ -2,7 +2,10 @@ class_name FloorGenerator
 extends RefCounted
 
 const RngServiceScript := preload("res://scripts/core/rng_service.gd")
-const PITCH := 9
+const PITCH := 12
+const COLUMNS := 2
+const MIN_ROOM_RADIUS := 2
+const MAX_ROOM_RADIUS := 4
 ## Share of eligible (non-special-room) doorways that start closed.
 const DOOR_CLOSED_CHANCE := 1.0 / 3.0
 
@@ -15,13 +18,16 @@ static func generate(run_seed: int, floor_index: int, with_cover: bool = true) -
 	var rng := service.stream(&"dungeon")
 
 	# Two rooms per row. Each new pair connects to the previous pair on one side.
-	var rows := 2 + floori((floor_index - 1) / 3.0)
+	var rows := 3 + floori((floor_index - 1) / 3.0)
 	var data := FloorData.new()
-	data.grid = GridMapData.new(Vector2i(2, rows) * PITCH)
+	data.grid = GridMapData.new(Vector2i(COLUMNS, rows) * PITCH)
 	for row in rows:
-		for column in 2:
-			var center := Vector2i(column, row) * PITCH + Vector2i(4, 4)
-			var radius := Vector2i(rng.randi_range(1, 3), rng.randi_range(1, 3))
+		for column in COLUMNS:
+			var center := Vector2i(column, row) * PITCH + Vector2i(MAX_ROOM_RADIUS + 1, MAX_ROOM_RADIUS + 1)
+			var radius := Vector2i(
+				rng.randi_range(MIN_ROOM_RADIUS, MAX_ROOM_RADIUS),
+				rng.randi_range(MIN_ROOM_RADIUS, MAX_ROOM_RADIUS)
+			)
 			var room := Rect2i(center - radius, radius * 2 + Vector2i.ONE)
 			data.rooms.append(room)
 			for y in range(room.position.y, room.end.y):
@@ -29,8 +35,8 @@ static func generate(run_seed: int, floor_index: int, with_cover: bool = true) -
 					data.grid.set_cell(Vector2i(x, y), GridMapData.Cell.FLOOR)
 		_connect_rooms(data.grid, data.rooms[-2], data.rooms[-1])
 		if row > 0:
-			var next := row * 2 + rng.randi_range(0, 1)
-			_connect_rooms(data.grid, data.rooms[next - 2], data.rooms[next])
+			var next := row * COLUMNS + rng.randi_range(0, COLUMNS - 1)
+			_connect_rooms(data.grid, data.rooms[next - COLUMNS], data.rooms[next])
 
 	data.start_cell = data.rooms.front().get_center()
 	data.elevator_cell = data.rooms.back().get_center()
