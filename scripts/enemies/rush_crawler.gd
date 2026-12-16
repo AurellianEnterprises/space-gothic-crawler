@@ -68,6 +68,13 @@ func blocks_cell(target_cell: Vector2i) -> bool:
 	return is_alive() and cell == target_cell
 
 
+## AggroSpread hook: an ally that sees the knight alerted us; pursue as if we saw it.
+func alert_from_ally() -> void:
+	if is_alive() and not awake:
+		awake = true
+		woke_up.emit(self)
+
+
 func on_shoved() -> void:
 	_interrupted = not awake
 	if paused:

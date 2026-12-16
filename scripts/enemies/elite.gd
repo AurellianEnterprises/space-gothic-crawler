@@ -25,6 +25,15 @@ func on_noise(source_cell: Vector2i, _loudness: int) -> void:
 	_wake()
 
 
+## AggroSpread hook: drop any investigation or patrol and pursue the knight.
+func alert_from_ally() -> void:
+	if not is_alive():
+		return
+	patrolling = false
+	investigating = false
+	_wake()
+
+
 func _wake() -> void:
 	if not awake:
 		awake = true
