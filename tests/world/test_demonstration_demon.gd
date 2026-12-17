@@ -72,3 +72,62 @@ func test_cage_blocks_steps_but_shots_cross_it() -> void:
 	var ranged := RangedUnit.new(Vector2i(2, 0), grid, player, board)
 	ranged.take_turn(1)
 	assert_has(board.active_cells(), player.cell)
+
+
+func _spawn_main(seed_value: int, depth: int) -> Node2D:
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(1080, 1920)
+	add_child_autofree(viewport)
+	var main := load("res://scenes/main.tscn").instantiate() as Node2D
+	main.run_seed = seed_value
+	main.floor_index = depth
+	viewport.add_child(main)
+	return main
+
+
+func test_blood_pile_tracks_fearful_state_dusting_and_reload() -> void:
+	# Floor 4 has ordinary enemies, an elite, and a miniboss.
+	var main := _spawn_main(42, 4)
+	var view: DemonstrationDemonView = main.get_node("World/DemonstrationDemon")
+	var pile: Sprite2D = view.blood_pile
+	assert_not_null(pile)
+	assert_true(pile.show_behind_parent, "blood pile draws under the cage")
+	assert_eq(pile.texture, DemonstrationDemonView.BLOOD_PILE)
+	assert_eq(main.demonstration.state, DemonstrationDemon.State.MENACING)
+	assert_false(pile.visible, "no blood pile while ordinary enemies and elite are alive")
+
+	# Defeat all ordinary enemies but keep the elite alive -> still menacing, no blood pile.
+	var elite: Elite
+	for enemy: DamageableEntity in main.enemies.duplicate():
+		if enemy is Elite:
+			elite = enemy
+		elif main._is_normal(enemy):
+			enemy.take_damage(enemy.hp)
+	assert_not_null(elite)
+	assert_true(elite.is_alive())
+	assert_eq(main.demonstration.state, DemonstrationDemon.State.MENACING)
+	assert_false(pile.visible, "no blood pile while an elite is still alive")
+
+	# Defeat the elite while the miniboss remains alive -> fearful and blood pile appears.
+	elite.take_damage(elite.hp)
+	assert_true(main.enemies.any(func(e: DamageableEntity) -> bool: return e is Miniboss))
+	assert_eq(main.demonstration.state, DemonstrationDemon.State.FEARFUL)
+	assert_true(view.visible)
+	assert_true(pile.visible, "blood pile is visible under the cage when fearful")
+
+	# Mid-floor save and reload of the cleared floor restores the blood pile with no extra save field.
+	var snap := RunSnapshot.capture(main)
+	var reloaded := _spawn_main(1, 1)
+	assert_eq(reloaded.resume_from(JSON.parse_string(JSON.stringify(snap))), OK)
+	var reloaded_view: DemonstrationDemonView = reloaded.get_node("World/DemonstrationDemon")
+	assert_eq(reloaded.demonstration.state, DemonstrationDemon.State.FEARFUL)
+	assert_true(reloaded_view.visible)
+	assert_true(reloaded_view.blood_pile.visible, "reloaded cleared floor shows the blood pile")
+
+	# Planting the cross turns the caged demon to dust and removes the blood pile.
+	main.player.cell = main.floor_data.altar_room.get_center()
+	assert_true(main._try_plant_cross())
+	assert_eq(main.demonstration.state, DemonstrationDemon.State.DUST)
+	assert_false(view.visible)
+	assert_false(pile.visible, "blood pile disappears after the demon turns to dust")
+
