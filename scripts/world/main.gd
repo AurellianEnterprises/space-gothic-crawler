@@ -18,6 +18,8 @@ const LAST_FLOOR := CombatConfig.BOSS_FLOOR
 ## The first run of every launch uses this seed. Restarting picks a new one.
 @export var run_seed: int = 42
 @export_range(1, LAST_FLOOR) var floor_index: int = 1
+## Room size mix (#229) for newly generated floors. Off only to rebuild pre-#229 saves in tests.
+var room_mix := true
 ## Capped streak difficulty (0..7) active for this run.
 @export_range(0, CombatConfig.MAX_STREAK_DIFFICULTY) var streak_difficulty: int = 0
 
@@ -464,7 +466,7 @@ func _enter_floor(state: Dictionary = {}) -> void:
 	noise_bus.clear()
 	if state.is_empty():
 		floor_currency_chance = _currency_room_chance()
-		floor_data = FloorGenerator.generate(run_seed, floor_index, true, floor_currency_chance)
+		floor_data = FloorGenerator.generate(run_seed, floor_index, true, floor_currency_chance, room_mix)
 	else:
 		floor_currency_chance = float(
 			state.get("currency_chance", RewardConfig.CURRENCY_MINIBOSS_BASE_CHANCE)
