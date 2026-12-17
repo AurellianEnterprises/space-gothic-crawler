@@ -9,7 +9,7 @@ extends RefCounted
 const MIX_RATE := 16000
 const DEFAULT_VOLUME := 0.7
 
-## Canonical list of v1 sound ids.
+## Canonical list of sound ids.
 const IDS: Array[StringName] = [
 	&"melee",
 	&"shot",
@@ -24,6 +24,14 @@ const IDS: Array[StringName] = [
 	&"boss_defeated",
 	&"victory",
 	&"game_over",
+	&"potion",
+	&"door_open",
+	&"door_close",
+	&"door_break",
+	&"grenade_blast",
+	&"chest_open",
+	&"hazard_hit",
+	&"aim_toggle",
 ]
 
 ## Tone specs for each placeholder sound.
@@ -111,6 +119,46 @@ const _DEFINITIONS: Dictionary[StringName, Variant] = {
 			[246.94, 246.94, 0.09],
 			[196.00, 185.00, 0.16],
 		],
+	},
+	&"potion": {
+		"wave": &"sine",
+		"gain": 0.38,
+		"notes": [[330.0, 495.0, 0.06], [440.0, 660.0, 0.09]],
+	},
+	&"door_open": {
+		"wave": &"triangle",
+		"gain": 0.36,
+		"notes": [[160.0, 280.0, 0.07], [310.0, 360.0, 0.05]],
+	},
+	&"door_close": {
+		"wave": &"triangle",
+		"gain": 0.36,
+		"notes": [[300.0, 180.0, 0.07], [150.0, 110.0, 0.05]],
+	},
+	&"door_break": {
+		"wave": &"square",
+		"gain": 0.36,
+		"notes": [[260.0, 120.0, 0.05], [190.0, 90.0, 0.06], [130.0, 65.0, 0.09]],
+	},
+	&"grenade_blast": {
+		"wave": &"square",
+		"gain": 0.42,
+		"notes": [[480.0, 110.0, 0.06], [140.0, 55.0, 0.16]],
+	},
+	&"chest_open": {
+		"wave": &"sine",
+		"gain": 0.38,
+		"notes": [[587.33, 587.33, 0.05], [880.0, 1174.66, 0.11]],
+	},
+	&"hazard_hit": {
+		"wave": &"square",
+		"gain": 0.34,
+		"notes": [[620.0, 420.0, 0.04], [520.0, 260.0, 0.04], [380.0, 180.0, 0.06]],
+	},
+	&"aim_toggle": {
+		"wave": &"sine",
+		"gain": 0.28,
+		"notes": [[740.0, 880.0, 0.04]],
 	},
 }
 

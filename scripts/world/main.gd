@@ -130,6 +130,7 @@ func _ready() -> void:
 	_player_input.set_potion_handler(_try_drink_potion)
 	_player_input.pause_requested.connect(_open_pause)
 	_player_input.ranged_aiming_changed.connect(_on_ranged_aiming_changed)
+	_player_input.ranged_aiming_toggled.connect(_on_ranged_aiming_toggled)
 	_pause_menu.resume_requested.connect(_resume_play)
 	_pause_menu.restart_requested.connect(restart)
 	_pause_menu.setting_toggled.connect(_on_setting_toggled)
@@ -261,7 +262,7 @@ func apply_run_snapshot(state: Dictionary) -> void:
 	_restoring = false
 	if state.run_won:
 		is_run_won = true
-		_player_input.set_ranged_aiming(false)
+		_player_input.set_ranged_aiming(false, true)
 		_player_input.set_process_unhandled_input(false)
 		_movement_range_view.clear()
 		_ending.open(EndingRules.kind_for(sanctification.sanctified_count()), sanctification)
@@ -645,7 +646,7 @@ func register_enemy(
 		enemy.died.connect(_leave_acid.bind(weakref(enemy)))
 	elif enemy is Grenadier:
 		enemy.acid_spawned.connect(_add_acid_pools)
-		enemy.grenade_landed.connect(_attack_effects.show_grenade)
+		enemy.grenade_landed.connect(_on_grenade_landed)
 	if (
 		enemy is Elite
 		or enemy is Carrier
@@ -751,6 +752,7 @@ func _try_open_chest() -> bool:
 		return false
 	currency.add(RewardConfig.CHEST_KILL_CURRENCY)
 	_chest_view.show_chests(chests)
+	sound.play(&"chest_open")
 	var ok := turns.submit_action(TurnAction.interact({"chest": chest.cell}))
 	autosave()
 	return ok
@@ -787,6 +789,7 @@ func _try_drink_potion() -> bool:
 	has_potion = false
 	health.heal(CombatConfig.POTION_HEAL_HALF_HEARTS)
 	_potion_button.set_available(false)
+	sound.play(&"potion")
 	var ok := turns.submit_action(TurnAction.interact({"potion": true}))
 	autosave()
 	return ok
@@ -817,6 +820,8 @@ func _is_door_occupied(cell: Vector2i) -> bool:
 
 func _on_door_broken(target: Vector2i) -> void:
 	_floor_view.update_cell(target, GridMapData.Cell.DOOR_BROKEN)
+	if not _restoring:
+		sound.play(&"door_break")
 	noise_bus.emit_noise(target, CombatConfig.DOOR_BREAK_NOISE)
 
 
@@ -831,6 +836,7 @@ func _try_toggle_door() -> bool:
 	)
 	floor_data.grid.set_cell(target, next_type)
 	_floor_view.update_cell(target, next_type)
+	sound.play(&"door_open" if next_type == GridMapData.Cell.DOOR_OPEN else &"door_close")
 	noise_bus.emit_noise(target, CombatConfig.DOOR_TOGGLE_NOISE)
 	var ok := turns.submit_action(
 		TurnAction.interact({"door": target, "open": next_type == GridMapData.Cell.DOOR_OPEN})
@@ -854,7 +860,7 @@ func _try_light_beacon() -> bool:
 	if not health.is_alive():
 		return false
 	is_run_won = true
-	_player_input.set_ranged_aiming(false)
+	_player_input.set_ranged_aiming(false, true)
 	_player_input.set_process_unhandled_input(false)
 	_movement_range_view.clear()
 	_clear_active_slot()
@@ -1040,7 +1046,7 @@ func _on_player_died() -> void:
 	# The knight usually dies mid-turn. Leaving the turn order also stops the enemies
 	# that haven't acted yet this turn.
 	_unregister_enemies()
-	_player_input.set_ranged_aiming(false)
+	_player_input.set_ranged_aiming(false, true)
 	_player_input.set_process_unhandled_input(false)
 	_movement_range_view.clear()
 	_potion_button.set_available(false)
@@ -1097,7 +1103,7 @@ func _on_shoved(_origin: Vector2i, _destination: Vector2i) -> void:
 
 func _on_player_damaged(amount: int) -> void:
 	damage_taken += amount
-	sound.play(&"player_hit")
+	sound.play(&"hazard_hit" if hazard_field.active_hazard != null else &"player_hit")
 
 
 func _on_player_died_sound() -> void:
@@ -1116,6 +1122,11 @@ func _on_enemy_died() -> void:
 func _on_warning_added(_id: int, _cells: Array[Vector2i]) -> void:
 	if not _restoring:
 		sound.play(&"warning")
+
+
+func _on_grenade_landed(grenade_type: Grenadier.Type, cells: Array[Vector2i]) -> void:
+	_attack_effects.show_grenade(grenade_type, cells)
+	sound.play(&"grenade_blast")
 
 
 func _on_upgrade_bought(_basket: Array[StringName]) -> void:
@@ -1228,6 +1239,11 @@ func _refresh() -> void:
 func _on_ranged_aiming_changed(active: bool) -> void:
 	_action_buttons.set_ranged_aiming(active)
 	_refresh_movement_ranges()
+
+
+func _on_ranged_aiming_toggled(_active: bool) -> void:
+	if not _restoring:
+		sound.play(&"aim_toggle")
 
 
 func _refresh_movement_ranges() -> void:

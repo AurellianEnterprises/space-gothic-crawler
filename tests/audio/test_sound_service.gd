@@ -15,6 +15,14 @@ const EXPECTED_IDS: Array[StringName] = [
 	&"boss_defeated",
 	&"victory",
 	&"game_over",
+	&"potion",
+	&"door_open",
+	&"door_close",
+	&"door_break",
+	&"grenade_blast",
+	&"chest_open",
+	&"hazard_hit",
+	&"aim_toggle",
 ]
 
 
@@ -28,6 +36,7 @@ func _make_service(pool_size: int = SoundService.DEFAULT_POOL_SIZE) -> SoundServ
 
 func test_config_defines_every_v1_id_with_playable_wav() -> void:
 	assert_eq(SoundConfig.ids(), EXPECTED_IDS)
+	var seen_pcm: Dictionary[String, StringName] = {}
 	for id: StringName in EXPECTED_IDS:
 		assert_true(SoundConfig.has_sound(id), "SoundConfig has %s" % id)
 		var stream := SoundConfig.stream_for(id)
@@ -37,6 +46,9 @@ func test_config_defines_every_v1_id_with_playable_wav() -> void:
 		assert_gt(wav.data.size(), 0, "%s has non-empty PCM data" % id)
 		assert_gt(wav.get_length(), 0.0, "%s has non-zero duration" % id)
 		assert_eq(SoundConfig.stream_for(id), stream, "%s stream is cached" % id)
+		var digest := wav.data.hex_encode()
+		assert_false(seen_pcm.has(digest), "%s sounds distinct from every other id" % id)
+		seen_pcm[digest] = id
 
 
 func test_defaults_start_unmuted_at_70_percent_volume() -> void:
