@@ -72,7 +72,7 @@ func take_turn(turn: int) -> void:
 		return
 	var target := investigate_cell if investigating else _player.cell
 	var progressed := cell != target and _step_toward(target)
-	if investigating and (cell == target or not progressed):
+	if investigating and (cell == investigate_cell or not progressed):
 		investigating = false
 		patrolling = true
 
@@ -119,7 +119,9 @@ func _step_toward(target: Vector2i) -> bool:
 		if _grid.is_hazard_blocked_for_enemy(tile):
 			return true
 		return tile != target and _is_occupied_by_other_demon(tile)
-	var path := DoorBreaking.path(_grid, cell, {target: true}, blocked)
+	var path := DoorBreaking.path(_grid, cell, {target: true}, blocked, investigating)
+	if investigating:
+		investigate_cell = cell if path.is_empty() else path[-1]
 	if path.is_empty():
 		return false
 	return _try_step(path[0])

@@ -85,7 +85,7 @@ func _wake() -> void:
 
 ## One step toward the noise source. Arriving (or being stopped next to it by
 ## someone standing on it, or finding no route) ends the investigation, and the
-## unit stays awake to patrol near the noise cell until it sees the knight or
+## unit patrols near the closest reachable cell until it sees the knight or
 ## hears another noise.
 func _investigate_step() -> void:
 	if cell == investigate_cell:
@@ -96,7 +96,8 @@ func _investigate_step() -> void:
 		if _grid.is_hazard_blocked_for_enemy(tile):
 			return true
 		return tile != investigate_cell and (tile == _player.cell or _occupied(tile, actors))
-	var route := DoorBreaking.path(_grid, cell, {investigate_cell: true}, blocked)
+	var route := DoorBreaking.path(_grid, cell, {investigate_cell: true}, blocked, true)
+	investigate_cell = cell if route.is_empty() else route[-1]
 	if route.is_empty():
 		_stop_investigating()
 		return

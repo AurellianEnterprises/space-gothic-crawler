@@ -110,6 +110,42 @@ func test_own_door_noise_preserves_investigation_and_chase() -> void:
 		bus.grid = null
 
 
+func test_noise_patrol_uses_nearest_reachable_center_and_replays_after_save() -> void:
+	for enemy_type in [Elite, RangedUnit]:
+		for blocked in [true, false]:
+			var route: Array[Vector2i] = []
+			for replay in 2:
+				RngService.start_run(208)
+				var grid := GridMapData.new(Vector2i(12, 5), GridMapData.Cell.FLOOR)
+				for y in 5:
+					grid.set_cell(Vector2i(9, y), GridMapData.Cell.WALL)
+					if blocked:
+						grid.set_cell(Vector2i(4, y), GridMapData.Cell.WALL)
+				var knight := PlayerState.new(Vector2i(11, 2))
+				var unit = enemy_type.new(Vector2i(0, 2), grid, knight, TelegraphBoard.new())
+				var source := Vector2i(7, 2)
+				var center := Vector2i(3, 2) if blocked else source
+				unit.on_noise(source, 10)
+				for turn in range(1, center.x + 9):
+					var previous: Vector2i = unit.cell
+					unit.take_turn(turn)
+					assert_eq(unit.investigate_cell, center)
+					assert_eq(unit.patrolling, turn >= center.x)
+					assert_eq(NoiseBus.manhattan_distance(previous, unit.cell), 1)
+					if turn == center.x:
+						assert_eq(unit.cell, center)
+					if unit.patrolling:
+						assert_lte(NoiseBus.manhattan_distance(unit.cell, center), Elite.PATROL_RADIUS)
+					if replay == 0:
+						route.append(unit.cell)
+					else:
+						assert_eq(unit.cell, route[turn - 1])
+						if turn == 1 or turn == center.x:
+							var saved: Dictionary = unit.to_dict()
+							unit = enemy_type.new(unit.cell, grid, knight, TelegraphBoard.new())
+							unit.restore_state(saved, turn)
+
+
 func test_stops_at_unreachable_or_occupied_noise() -> void:
 	for occupied in [true, false]:
 		var grid := GridMapData.new(Vector2i(5, 1), GridMapData.Cell.FLOOR)
