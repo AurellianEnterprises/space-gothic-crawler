@@ -173,6 +173,8 @@ func test_quick_shove_shortens_the_cooldown_but_never_below_one() -> void:
 		enemy.cell = Facing.cell_front(player.cell, player.facing)
 		assert_true(slot.try_use())
 		assert_eq(slot.cooldown_remaining, expected)
+		turns.submit_action(TurnAction.wait())
+		assert_eq(slot.cooldown_remaining, expected)
 		for _turn in expected:
 			enemy.cell = Facing.cell_front(player.cell, player.facing)
 			assert_false(slot.try_use())

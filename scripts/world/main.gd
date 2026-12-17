@@ -93,6 +93,7 @@ var _enemy_pips: Dictionary[DamageableEntity, HealthPips] = {}
 @onready var _action_buttons: ActionButtons = $Hud/ActionButtons
 @onready var _potion_button: PotionButton = $Hud/PotionButton
 @onready var _control_hints: ControlHints = $Hud/ControlHints
+@onready var _points: HBoxContainer = $Hud/ActionPoints/Row
 @onready var _hearts: HeartsHud = $Hud/Hearts
 @onready var _currency_counter: CurrencyCounter = $Hud/CurrencyCounter
 @onready var _debug_overlay: DebugOverlay = $Hud/DebugOverlay
@@ -103,6 +104,11 @@ var _enemy_pips: Dictionary[DamageableEntity, HealthPips] = {}
 
 
 func _ready() -> void:
+	for i in CombatConfig.PLAYER_ACTION_POINTS:
+		var pip := TextureRect.new()
+		pip.texture = load("res://assets/placeholder/action_point_placeholder.svg")
+		pip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_points.add_child(pip)
 	$World/TelegraphView.setup(telegraph_board)
 	_currency_marker.name = "CurrencyDoor"
 	_currency_marker.texture = load(WorldConfig.CURRENCY_ICON_TEXTURE)
@@ -217,7 +223,7 @@ func apply_run_snapshot(state: Dictionary) -> void:
 	streak_difficulty = state["difficulty"]
 	RngService.start_run(run_seed)
 	turns = TurnManager.new()
-	turns.set_turn(state["turn"])
+	turns.set_turn(state["turn"], state.action_points)
 	health = PlayerHealth.new()
 	health.restore(state["health_current"], state["health_max"], state["directional_defense"])
 	upgrades = RunUpgrades.new(health)
@@ -249,7 +255,7 @@ func apply_run_snapshot(state: Dictionary) -> void:
 		_equip_dash()
 	elif utility_id == &"shove" and not utility.ability is ShoveAbility:
 		_equip_shove()
-	utility.set_cooldown(state["utility_cooldown"])
+	utility.set_cooldown(state["utility_cooldown"], state.utility_used)
 	if not health.is_alive():
 		_on_player_died()
 
@@ -927,17 +933,30 @@ func _dust_normal_enemies() -> void:
 func _on_player_acted(action: TurnAction) -> void:
 	if (action.type == TurnAction.Type.MOVE and floor_index < LAST_FLOOR
 			and player.cell == floor_data.elevator_cell):
-		# Leave before enemies act. Register the next floor's demons only after this turn.
+		# Carry unspent AP downstairs. On the last point, finish the old floor first.
 		_unregister_enemies()
-		_descending = true
+		if turns.action_points > 0:
+			_descend()
+		else:
+			_descending = true
 		return
 	if action.type == TurnAction.Type.MOVE or action.type == TurnAction.Type.UTILITY:
 		_try_pickup_potion()
 	# After the knight acts and before enemies do: spotters alert allies that see them.
 	_player_cell_before_enemies = player.cell
-	if action.consumes_turn:
+	if turns.action_points == 0:
 		AggroSpread.spread(enemies, floor_data.grid, player.cell)
 	_refresh()
+	if action.consumes_turn and turns.action_points > 0:
+		autosave()
+
+
+func _descend() -> void:
+	_descending = false
+	floor_index += 1
+	_enter_floor()
+	sound.play(&"elevator")
+	autosave()
 
 
 func _on_turn_ended(_turn: int) -> void:
@@ -948,11 +967,7 @@ func _on_turn_ended(_turn: int) -> void:
 	if not health.is_alive():
 		_descending = false
 	if _descending:
-		_descending = false
-		floor_index += 1
-		_enter_floor()
-		sound.play(&"elevator")
-		autosave()
+		_descend()
 	else:
 		_refresh()
 
@@ -1123,6 +1138,8 @@ func _remove_enemy(enemy: DamageableEntity) -> void:
 
 
 func _refresh() -> void:
+	for i in _points.get_child_count():
+		_points.get_child(i).modulate.a = 1.0 if i < turns.action_points else 0.3
 	_knight.show_player(player)
 	for enemy: DamageableEntity in _enemy_views:
 		var view := _enemy_views[enemy]

@@ -208,6 +208,8 @@ const BOSS_LANE_DAMAGE_HALF_HEARTS := 1
 ## Player health is stored in half-heart units (1 heart = 2 half-hearts).
 const HALF_HEARTS_PER_HEART: int = 2
 
+const PLAYER_ACTION_POINTS := 2
+
 ## The knight starts with 3 max hearts (= 6 half-hearts).
 const PLAYER_STARTING_MAX_HEARTS: int = 3
 const PLAYER_STARTING_MAX_HALF_HEARTS: int = PLAYER_STARTING_MAX_HEARTS * HALF_HEARTS_PER_HEART

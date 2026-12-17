@@ -39,15 +39,19 @@ func _assert_state(cell: Vector2i, facing: Facing.Dir, turn: int) -> void:
 	assert_eq(turns.get_turn(), turn, "turn")
 
 
-func test_move_changes_cell_and_facing_and_costs_a_turn() -> void:
+func test_move_changes_cell_and_facing_and_costs_one_point() -> void:
 	assert_true(movement.try_move(E))
-	_assert_state(Vector2i(3, 2), E, 1)
+	_assert_state(Vector2i(3, 2), E, 0)
+	assert_eq(turns.action_points, 1)
 	assert_true(movement.try_move(S))
-	_assert_state(Vector2i(3, 3), S, 2)
+	_assert_state(Vector2i(3, 3), S, 1)
+	assert_eq(turns.action_points, 2)
 	assert_true(movement.try_move(W))
-	_assert_state(Vector2i(2, 3), W, 3)
+	_assert_state(Vector2i(2, 3), W, 1)
+	assert_eq(turns.action_points, 1)
 	assert_true(movement.try_move(N))
-	_assert_state(Vector2i(2, 2), N, 4)
+	_assert_state(Vector2i(2, 2), N, 2)
+	assert_eq(turns.action_points, 2)
 
 
 func test_blocked_move_changes_nothing_and_is_free() -> void:
@@ -58,6 +62,7 @@ func test_blocked_move_changes_nothing_and_is_free() -> void:
 			assert_false(movement.can_move(dir))
 			assert_false(movement.try_move(dir))
 			_assert_state(Vector2i(2, 2), N, 0)
+	assert_eq(turns.action_points, 2)
 	assert_signal_not_emitted(turns, "player_acted")
 
 
@@ -66,24 +71,29 @@ func test_grid_edge_blocks_movement() -> void:
 	assert_false(movement.try_move(N))
 	assert_false(movement.try_move(W))
 	_assert_state(Vector2i(0, 0), N, 0)
+	assert_eq(turns.action_points, 2)
 
 
 func test_open_door_can_be_entered() -> void:
 	grid.set_cell(Vector2i(3, 2), GridMapData.Cell.DOOR_OPEN)
 	assert_true(movement.try_move(E))
-	_assert_state(Vector2i(3, 2), E, 1)
+	_assert_state(Vector2i(3, 2), E, 0)
+	assert_eq(turns.action_points, 1)
 
 
-func test_turn_changes_only_facing_and_costs_a_turn() -> void:
+func test_turn_changes_only_facing_and_costs_one_point() -> void:
 	assert_true(movement.try_turn(W))
-	_assert_state(Vector2i(2, 2), W, 1)
+	_assert_state(Vector2i(2, 2), W, 0)
+	assert_eq(turns.action_points, 1)
 	assert_true(movement.try_turn(E))
-	_assert_state(Vector2i(2, 2), E, 2)
+	_assert_state(Vector2i(2, 2), E, 1)
+	assert_eq(turns.action_points, 2)
 
 
 func test_turn_to_current_facing_is_rejected_and_free() -> void:
 	assert_false(movement.try_turn(N))
 	_assert_state(Vector2i(2, 2), N, 0)
+	assert_eq(turns.action_points, 2)
 
 
 func test_submitted_actions_carry_type_and_direction() -> void:
@@ -104,9 +114,12 @@ func test_actors_see_new_state_and_cannot_move_player_mid_turn() -> void:
 	actor.movement = movement
 	turns.register_actor(actor)
 	assert_true(movement.try_move(E))
+	assert_true(actor.seen.is_empty())
+	turns.submit_action(TurnAction.wait())
 	assert_eq(actor.seen, [[Vector2i(3, 2), E]])
 	assert_eq(actor.nested_results, [false, false] as Array[bool])
 	_assert_state(Vector2i(3, 2), E, 1)
+	assert_eq(turns.action_points, 2)
 
 
 func _run_inputs() -> Array:
@@ -126,4 +139,5 @@ func test_same_inputs_give_same_position_and_facing() -> void:
 	var second := _run_inputs()
 	assert_eq(first, second)
 	# N, (E blocked), W, W, S, E: five moves and six turns.
-	assert_eq(first[-1], [Vector2i(1, 2), S, 11])
+	assert_eq(first[-1], [Vector2i(1, 2), S, 5])
+	assert_eq(turns.action_points, 1)

@@ -185,7 +185,8 @@ func test_restart_button_begins_a_new_run() -> void:
 
 	_key(KEY_RIGHT)
 	assert_eq(main.player.cell, main.floor_data.start_cell + Vector2i.RIGHT)
-	assert_eq(main.turns.get_turn(), 1)
+	assert_eq(main.turns.get_turn(), 0)
+	assert_eq(main.turns.action_points, 1)
 
 
 func test_every_restart_changes_the_seed_and_the_knight_can_die_again() -> void:

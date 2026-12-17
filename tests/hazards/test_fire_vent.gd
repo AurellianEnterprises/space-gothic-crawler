@@ -40,6 +40,16 @@ func _descend(main: Node2D) -> void:
 	main._on_turn_ended(main.turns.get_turn())
 
 
+func test_vent_advances_only_after_last_action_point() -> void:
+	var main := _scene()
+	var vent := FireVent.new(main.player.cell)
+	main.add_hazard(vent)
+	main.turns.submit_action(TurnAction.turn())
+	assert_eq(vent.tick(), 0)
+	main.turns.submit_action(TurnAction.move())
+	assert_eq(vent.tick(), 1)
+
+
 func test_config_counts_per_floor() -> void:
 	var expected := [0, 0, 1, 1, 1, 1, 2, 2, 2, 2]
 	for floor_index in range(1, 11):

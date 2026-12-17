@@ -23,7 +23,7 @@ func before_each() -> void:
 	slot.equip(ShoveAbility.new())
 
 
-func test_cardinal_shoves_cost_one_turn_without_damage_or_noise() -> void:
+func test_cardinal_shoves_cost_one_point_without_damage_or_noise() -> void:
 	var enemy := DamageableEntity.new(FRONT)
 	attacks.add_target(enemy)
 	watch_signals(attacks)
@@ -32,6 +32,9 @@ func test_cardinal_shoves_cost_one_turn_without_damage_or_noise() -> void:
 		enemy.cell = Facing.cell_front(player.cell, facing)
 		var turn := turns.get_turn()
 		assert_true(slot.try_use())
+		assert_eq(turns.get_turn(), turn)
+		assert_eq(turns.action_points, 1)
+		turns.submit_action(TurnAction.turn())
 		assert_eq(turns.get_turn(), turn + 1)
 		assert_eq(enemy.cell, player.cell + Facing.offset(facing) * 2)
 		assert_eq(enemy.hp, enemy.max_hp)
@@ -78,6 +81,7 @@ func test_awake_demon_walks_back_and_slot_can_swap_during_cooldown() -> void:
 	attacks.add_target(demon)
 	watch_signals(demon)
 	assert_true(slot.try_use())
+	turns.submit_action(TurnAction.wait())
 	assert_eq(demon.cell, FRONT)
 	assert_signal_emitted(demon, "moved")
 	assert_signal_not_emitted(demon, "attacked_player")
@@ -96,10 +100,18 @@ func test_interrupted_lane_stays_clear_until_next_turn() -> void:
 	assert_true(board.active_cells().has(player.cell))
 	assert_true(slot.try_use())
 	assert_eq(unit.cell, DEST)
+	var restored := RangedUnit.new(DEST, grid, player, TelegraphBoard.new())
+	restored.restore_state(unit.to_dict(), turns.get_turn())
 	assert_true(board.active_cells().is_empty())
+	turns.submit_action(TurnAction.wait())
+	assert_true(board.active_cells().is_empty())
+	restored.take_turn(turns.get_turn())
+	assert_false(restored.attack.is_active())
 	assert_signal_not_emitted(unit.attack, "hit_player")
 	turns.submit_action(TurnAction.wait())
 	assert_true(unit.attack.is_active())
+	restored.take_turn(turns.get_turn())
+	assert_true(restored.attack.is_active())
 
 
 func test_sleeping_swarm_ignores_peer_wake_only_during_shove() -> void:
@@ -111,8 +123,15 @@ func test_sleeping_swarm_ignores_peer_wake_only_during_shove() -> void:
 	attacks.add_target(target)
 	attacks.add_target(peer)
 	assert_true(slot.try_use())
+	var restored := SwarmUnit.new(DEST, grid, player)
+	restored.restore_state(target.to_dict(), turns.get_turn())
+	turns.submit_action(TurnAction.wait())
+	restored.take_turn(turns.get_turn())
+	assert_false(restored.awake)
 	assert_true(peer.awake)
 	assert_false(target.awake)
 	assert_eq(target.cell, DEST)
 	turns.submit_action(TurnAction.wait())
 	assert_true(target.awake)
+	restored.take_turn(turns.get_turn())
+	assert_true(restored.awake)

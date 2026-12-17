@@ -41,7 +41,8 @@ func test_descent_keeps_run_state_and_matches_seed_through_floor_ten() -> void:
 		assert_true(elevator.is_visible_in_tree())
 		assert_eq(elevator.position, WorldConfig.cell_center(expected.elevator_cell))
 		assert_eq(main.run_seed, seed_value)
-		assert_eq(main.turns.get_turn(), floor_number - 1)
+		assert_eq(main.turns.get_turn(), floori((floor_number - 1) / 2.0))
+		assert_eq(main.turns.action_points, 2 - (floor_number - 1) % 2)
 		assert_eq(main.health.half_hearts, 5)
 		assert_eq(main.turns.get_actors(), main.enemies)
 		for enemy in main.enemies:
@@ -51,7 +52,7 @@ func test_descent_keeps_run_state_and_matches_seed_through_floor_ten() -> void:
 	assert_eq(main.floor_index, 10)
 	assert_eq(counter.text, "10")
 	assert_eq(main.player.cell, main.floor_data.elevator_cell)
-	assert_eq(main.turns.get_turn(), 10)
+	assert_eq(main.turns.get_turn(), 5)
 	assert_lt(main.health.half_hearts, 5, "enemies still act on floor ten")
 	main.restart()
 	assert_eq(counter.text, "1")

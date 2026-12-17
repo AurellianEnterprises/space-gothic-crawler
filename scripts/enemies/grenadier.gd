@@ -447,6 +447,7 @@ func to_dict() -> Dictionary:
 		"cell": [cell.x, cell.y],
 		"hp": hp,
 		"facing": facing,
+		"interrupted": _interrupted,
 		"awake": awake,
 		"cooldown": cooldown,
 		"target": [_target_cell.x, _target_cell.y] if active else [],
@@ -458,6 +459,7 @@ func restore_state(data: Dictionary, turn: int) -> void:
 	hp = int(data.hp)
 	facing = int(data.facing) as Facing.Dir
 	awake = data.awake
+	_interrupted = data.get("interrupted", false)
 	cooldown = int(data.cooldown)
 	var parsed_type := type_from_name(String(data.grenade_type))
 	if parsed_type >= 0:

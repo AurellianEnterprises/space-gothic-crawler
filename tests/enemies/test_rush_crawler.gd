@@ -71,6 +71,8 @@ func test_jump_misses_when_knight_steps_aside_and_cannot_double_jump() -> void:
 	var movement := PlayerMovement.new(grid, player, turns)
 	assert_true(movement.try_move(Facing.Dir.NORTH))
 	assert_eq(player.cell, Vector2i(5, 4))
+	assert_true(crawler.paused)
+	assert_true(turns.submit_action(TurnAction.wait()))
 	assert_eq(crawler.cell, Vector2i(4, 5))
 	assert_false(crawler.paused)
 	assert_true(board.active_cells().is_empty())

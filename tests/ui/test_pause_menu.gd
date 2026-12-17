@@ -74,7 +74,8 @@ func test_pause_button_toggles_and_resume_restores_input() -> void:
 	_press(menu.find_child("Resume", true, false))
 	assert_false(menu.visible)
 	_key(KEY_Q)
-	assert_eq(main.turns.get_turn(), 1)
+	assert_eq(main.turns.action_points, 1)
+	assert_eq(main.turns.get_turn(), 0)
 
 
 func test_tree_shows_current_picks_and_returns_to_pause() -> void:
@@ -107,10 +108,12 @@ func test_restart_needs_a_fresh_confirmation() -> void:
 	_press(pause_button)
 	assert_false(menu.is_restart_popup_open())
 	_press(restart)
-	assert_eq(main.turns.get_turn(), 1, "a second Restart tap only reopens the popup")
+	assert_eq(main.turns.action_points, 1, "a second Restart tap only reopens the popup")
+	assert_eq(main.turns.get_turn(), 0)
 	assert_eq(main.run_seed, seed_before)
 	_press(menu.find_child("ConfirmRestart", true, false))
 	assert_ne(main.run_seed, seed_before)
+	assert_eq(main.turns.action_points, 2)
 	assert_eq(main.turns.get_turn(), 0)
 	assert_false(menu.visible)
 	assert_false(menu.is_restart_popup_open())
@@ -147,7 +150,8 @@ func test_restart_popup_x_cancels_without_restarting() -> void:
 	assert_false(menu.is_restart_popup_open())
 	assert_true(menu.visible, "the pause menu stays open")
 	assert_eq(main.run_seed, seed_before)
-	assert_eq(main.turns.get_turn(), 1)
+	assert_eq(main.turns.action_points, 1)
+	assert_eq(main.turns.get_turn(), 0)
 	assert_eq(RunSnapshot.capture(main), before)
 
 

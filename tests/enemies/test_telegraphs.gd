@@ -30,11 +30,15 @@ func _replay(run_seed: int) -> Array:
 	assert_eq(turns.get_turn(), 1)
 	assert_true(events.is_empty())
 	turns.submit_action(TurnAction.turn())
+	assert_true(events.is_empty())
+	turns.submit_action(TurnAction.wait())
 	assert_eq(events, [[2, Vector2i.RIGHT], true])
 	assert_true(board.active_cells().is_empty())
 	turns.submit_action(TurnAction.wait())
 	enemy.target = Vector2i.UP
 	turns.submit_action(TurnAction.move())
+	assert_eq(board.active_cells(), [Vector2i.ZERO])
+	turns.submit_action(TurnAction.wait())
 	assert_true(board.active_cells().is_empty())
 	return events
 

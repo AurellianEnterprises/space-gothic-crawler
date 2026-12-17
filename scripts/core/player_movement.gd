@@ -4,7 +4,7 @@ extends RefCounted
 ##
 ## - A move goes one cell in the given direction and also faces the player that way.
 ## - Turning in place changes only the facing.
-## - Both cost one turn. A blocked move, or a turn to the current facing, is
+## - Both cost one action point. A blocked move, or a turn to the current facing, is
 ##   rejected: nothing changes and no turn is spent.
 ##
 ## PlayerState is updated before the action is submitted, so every TurnManager

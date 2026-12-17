@@ -98,6 +98,7 @@ static func capture(main: Node) -> Dictionary:
 		"floor_index": int(main.floor_index),
 		"difficulty": int(main.streak_difficulty),
 		"turn": main.turns.get_turn(),
+		"action_points": main.turns.action_points,
 		"health": {
 			"current": main.health.half_hearts,
 			"max": main.health.max_half_hearts,
@@ -109,6 +110,7 @@ static func capture(main: Node) -> Dictionary:
 		"utility": {
 			"id": utility_id,
 			"cooldown": utility_cooldown,
+			"used_this_turn": main.utility != null and main.utility.used_this_turn(),
 		},
 		"boss_defeated": bool(main.is_boss_defeated),
 		"run_won": bool(main.is_run_won),
@@ -177,6 +179,9 @@ static func _parse(data: Variant) -> Dictionary:
 			return _fail()
 
 	if not _is_int(dict["turn"]):
+		return _fail()
+	var points: Variant = dict.get("action_points", CombatConfig.PLAYER_ACTION_POINTS)
+	if not _is_int(points) or points < 1 or points > CombatConfig.PLAYER_ACTION_POINTS:
 		return _fail()
 	var turn := int(dict["turn"])
 	if turn < 0:
@@ -259,7 +264,8 @@ static func _parse(data: Variant) -> Dictionary:
 	if not _is_int(utility_dict["cooldown"]):
 		return _fail()
 	var utility_cooldown := int(utility_dict["cooldown"])
-	if utility_cooldown < 0:
+	var used: Variant = utility_dict.get("used_this_turn", false)
+	if typeof(used) != TYPE_BOOL or utility_cooldown < 0:
 		return _fail()
 
 	if typeof(dict["boss_defeated"]) != TYPE_BOOL or typeof(dict["run_won"]) != TYPE_BOOL:
@@ -288,6 +294,8 @@ static func _parse(data: Variant) -> Dictionary:
 		"floor_index": floor_index,
 		"difficulty": difficulty,
 		"turn": turn,
+		"action_points": int(points),
+		"utility_used": used,
 		"health_current": health_current,
 		"health_max": health_max,
 		"directional_defense": bool(health_dict["directional_defense"]),
@@ -471,6 +479,8 @@ static func _valid_roster(
 	var bosses := 0
 	for row: Variant in data.enemies:
 		if not row is Dictionary or not _pose_valid(row) or not row.get("awake") is bool:
+			return false
+		if not row.get("interrupted", false) is bool:
 			return false
 		if not row.get("kind") is String or not max_hp.has(row.kind):
 			return false

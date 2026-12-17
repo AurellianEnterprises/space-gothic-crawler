@@ -6,14 +6,14 @@ extends RefCounted
 ## _process or _physics_process callbacks, stays completely idle between player
 ## inputs, and can be instantiated cleanly per floor/run or in unit tests.
 ##
-## Lifecycle for a turn-consuming action:
+## Lifecycle when the last action point is spent:
 ##   1. Turn counter increments (1, 2, 3, ...).
 ##   2. turn_started(turn) emits.
 ##   3. player_acted(action) emits.
 ##   4. Each registered actor receives take_turn(turn) in registration order.
-##   5. turn_ended(turn) emits.
+##   5. Points refill and turn_ended(turn) emits.
 ##
-## Lifecycle for a free action (action.consumes_turn == false, e.g. door open/close):
+## Lifecycle for a free action or an action leaving points available:
 ##   - player_acted(action) emits; the turn counter does not advance,
 ##     turn_started / turn_ended do not emit, and registered actors do not act.
 
@@ -21,22 +21,24 @@ signal turn_started(turn: int)
 signal player_acted(action: TurnAction)
 signal turn_ended(turn: int)
 
+var action_points := CombatConfig.PLAYER_ACTION_POINTS
 var paused := false
 var _turn: int = 0
 var _is_resolving: bool = false
 var _actors: Array[Object] = []
 
 
-## Returns the current turn count (0 before the first turn-consuming action).
+## Returns the current turn count (0 before the first completed turn).
 func get_turn() -> int:
 	return _turn
 
 
-## Sets the turn counter when restoring a saved run. Fails while resolving or for negative turns.
-func set_turn(turn: int) -> bool:
-	if _is_resolving or turn < 0:
+## Restores a completed turn count and the points available for the next input.
+func set_turn(turn: int, points: int = CombatConfig.PLAYER_ACTION_POINTS) -> bool:
+	if _is_resolving or turn < 0 or points < 1 or points > CombatConfig.PLAYER_ACTION_POINTS:
 		return false
 	_turn = turn
+	action_points = points
 	return true
 
 
@@ -81,11 +83,13 @@ func submit_action(action: TurnAction) -> bool:
 		return false
 
 	_is_resolving = true
-	if action.consumes_turn:
+	action_points -= action.points_spent(action_points)
+	if action_points == 0:
 		_turn += 1
 		turn_started.emit(_turn)
 		player_acted.emit(action)
 		_run_actor_turns(_turn)
+		action_points = CombatConfig.PLAYER_ACTION_POINTS
 		turn_ended.emit(_turn)
 	else:
 		player_acted.emit(action)
@@ -99,6 +103,7 @@ func reset() -> bool:
 	if _is_resolving:
 		return false
 	_turn = 0
+	action_points = CombatConfig.PLAYER_ACTION_POINTS
 	_actors.clear()
 	return true
 

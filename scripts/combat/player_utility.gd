@@ -27,10 +27,13 @@ func equip(next: UtilityAbility) -> void:
 	changed.emit()
 
 
-## Restores a saved cooldown count; the next turn_ended will tick it down.
-func set_cooldown(remaining: int) -> void:
+func used_this_turn() -> bool:
+	return _used_on_turn == _turns.get_turn() + 1
+
+
+func set_cooldown(remaining: int, just_used: bool = false) -> void:
 	cooldown_remaining = maxi(0, remaining)
-	_used_on_turn = -1
+	_used_on_turn = _turns.get_turn() + 1 if just_used else -1
 	changed.emit()
 
 

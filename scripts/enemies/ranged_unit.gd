@@ -244,6 +244,7 @@ func _occupied(target: Vector2i, actors: Array[Object]) -> bool:
 func to_dict() -> Dictionary:
 	return {
 		"kind": "ranged", "cell": [cell.x, cell.y], "hp": hp, "facing": facing,
+		"interrupted": _interrupted,
 		"awake": awake, "warning": attack.to_dict(),
 		"investigate": [investigate_cell.x, investigate_cell.y] if investigating or patrolling else [],
 		"patrolling": patrolling,
@@ -254,6 +255,7 @@ func restore_state(data: Dictionary, _turn: int) -> void:
 	hp = int(data.hp)
 	facing = int(data.facing) as Facing.Dir
 	awake = data.awake
+	_interrupted = data.get("interrupted", false)
 	# Saves before #125 omit "investigate"; saves before #150 omit "patrolling".
 	var target: Array = data.get("investigate", [])
 	patrolling = data.get("patrolling", false)
