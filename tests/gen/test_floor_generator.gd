@@ -254,3 +254,90 @@ func test_new_layout_save_reloads_and_older_layout_save_is_rejected_cleanly() ->
 	assert_eq(RunSnapshot.validate(old_without_doors), ERR_INVALID_DATA)
 	assert_eq(RunSnapshot.restore(target, old_without_doors), ERR_INVALID_DATA)
 	assert_eq(RunSnapshot.capture(target), snap)
+
+
+## Counts over seeds 0-199 on floors 1-10, the same sample #229 measured on main 00b2f67.
+func _room_size_stats(room_mix: bool) -> Dictionary:
+	var sides := {}
+	var same_neighbors := 0
+	var pairs := 0
+	var all_three_floors := 0
+	for floor_index in range(1, 11):
+		for run_seed in 200:
+			var data := FloorGenerator.generate(run_seed, floor_index, true,
+					RewardConfig.CURRENCY_MINIBOSS_BASE_CHANCE, room_mix)
+			var floor_sides := {}
+			for i in data.rooms.size():
+				var size := data.rooms[i].size
+				for side in [size.x, size.y]:
+					sides[side] = int(sides.get(side, 0)) + 1
+					floor_sides[side] = true
+				var neighbors: Array[int] = []
+				if i % FloorGenerator.COLUMNS > 0:
+					neighbors.append(i - 1)
+				if i >= FloorGenerator.COLUMNS:
+					neighbors.append(i - FloorGenerator.COLUMNS)
+				for n in neighbors:
+					pairs += 1
+					if data.rooms[n].size == size:
+						same_neighbors += 1
+			if floor_sides.has(5) and floor_sides.has(7) and floor_sides.has(9):
+				all_three_floors += 1
+	return {"sides": sides, "same": same_neighbors, "pairs": pairs, "all_three": all_three_floors}
+
+
+func test_room_sides_mix_more_without_widening_range() -> void:
+	var mixed := _room_size_stats(true)
+	assert_eq(mixed.pairs, 21200)
+	var sides: Array = mixed.sides.keys()
+	sides.sort()
+	assert_eq(sides, [5, 7, 9], "room sides stay 5, 7 or 9 tiles")
+	assert_lt(mixed.same, 2404, "fewer matching neighbors than main 00b2f67")
+	assert_gt(mixed.all_three, 1736, "more floors with small, medium and large sides")
+	gut.p("room mix: %d of %d neighbors match, %d of 2000 floors use all sides, sides %s" % [
+		mixed.same, mixed.pairs, mixed.all_three, mixed.sides])
+
+
+func test_legacy_room_sizes_match_pre_229_baseline() -> void:
+	var legacy := _room_size_stats(false)
+	assert_eq(legacy.same, 2404)
+	assert_eq(legacy.pairs, 21200)
+
+
+func test_room_mix_is_deterministic_per_seed_and_floor() -> void:
+	for floor_index in range(1, 11):
+		for run_seed in 10:
+			var first := FloorGenerator.generate(run_seed, floor_index)
+			FloorGenerator.generate(run_seed + 1000, floor_index)
+			var replay := FloorGenerator.generate(run_seed, floor_index)
+			assert_eq(first.rooms, replay.rooms)
+			assert_eq(first.to_ascii(), replay.to_ascii())
+
+
+func test_pre_room_mix_mid_floor_save_still_loads() -> void:
+	var main_scene: PackedScene = load("res://scenes/main.tscn")
+	var source: Node2D = main_scene.instantiate()
+	source.run_seed = 42
+	source.floor_index = 5
+	source.room_mix = false
+	add_child_autofree(source)
+	var legacy_ascii: String = source.floor_data.to_ascii()
+	assert_ne(legacy_ascii, FloorGenerator.generate(42, 5).to_ascii(), "seed must change layout")
+
+	# A save written before #229 has no room_mix field.
+	var snap := RunSnapshot.capture(source)
+	snap.erase("room_mix")
+	var round_tripped: Variant = JSON.parse_string(JSON.stringify(snap))
+	var target: Node2D = main_scene.instantiate()
+	target.run_seed = 99
+	target.floor_index = 1
+	add_child_autofree(target)
+
+	assert_eq(RunSnapshot.restore(target, round_tripped), OK)
+	assert_eq(target.floor_data.to_ascii(), legacy_ascii)
+	assert_false(target.floor_data.room_mix)
+	var resaved := RunSnapshot.capture(target)
+	assert_eq(resaved.get("room_mix"), false, "a restored legacy floor saves as legacy again")
+	var bad := snap.duplicate(true)
+	bad["room_mix"] = "yes"
+	assert_eq(RunSnapshot.validate(bad), ERR_INVALID_DATA)

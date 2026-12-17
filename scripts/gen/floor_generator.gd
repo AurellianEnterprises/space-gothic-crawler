@@ -15,7 +15,8 @@ static func generate(
 	run_seed: int,
 	floor_index: int,
 	with_cover: bool = true,
-	currency_chance: float = RewardConfig.CURRENCY_MINIBOSS_BASE_CHANCE
+	currency_chance: float = RewardConfig.CURRENCY_MINIBOSS_BASE_CHANCE,
+	room_mix: bool = true
 ) -> FloorData:
 	assert(floor_index >= 1 and floor_index <= 10)
 	var service := RngServiceScript.new()
@@ -25,14 +26,27 @@ static func generate(
 	# Two rooms per row. Each new pair connects to the previous pair on one side.
 	var rows := 3 + floori((floor_index - 1) / 3.0)
 	var data := FloorData.new()
+	data.room_mix = room_mix
 	data.grid = GridMapData.new(Vector2i(COLUMNS, rows) * PITCH)
+	var width_bag: Array[int] = []
+	var height_bag: Array[int] = []
 	for row in rows:
 		for column in COLUMNS:
 			var center := Vector2i(column, row) * PITCH + Vector2i(MAX_ROOM_RADIUS + 1, MAX_ROOM_RADIUS + 1)
-			var radius := Vector2i(
-				rng.randi_range(MIN_ROOM_RADIUS, MAX_ROOM_RADIUS),
-				rng.randi_range(MIN_ROOM_RADIUS, MAX_ROOM_RADIUS)
-			)
+			var radius: Vector2i
+			if room_mix:
+				var avoid: Array[Vector2i] = []
+				if column > 0:
+					avoid.append(data.rooms[-1].size)
+				if row > 0:
+					avoid.append(data.rooms[-COLUMNS].size)
+				radius = _mixed_radius(rng, width_bag, height_bag, avoid)
+			else:
+				# Saves from before #229 rebuild their floor with the original independent rolls.
+				radius = Vector2i(
+					rng.randi_range(MIN_ROOM_RADIUS, MAX_ROOM_RADIUS),
+					rng.randi_range(MIN_ROOM_RADIUS, MAX_ROOM_RADIUS)
+				)
 			var room := Rect2i(center - radius, radius * 2 + Vector2i.ONE)
 			data.rooms.append(room)
 			for y in range(room.position.y, room.end.y):
@@ -54,6 +68,56 @@ static func generate(
 		_place_cover(data, floor_index, service.stream(&"cover"))
 	service.free()
 	return data
+
+
+## Draws a room radius from shuffled bags holding every allowed radius equally often,
+## so each floor shows small, medium and large sides. Prefers a width and height pair
+## whose room size differs from the already placed neighbors in `avoid`.
+static func _mixed_radius(
+	rng: RandomNumberGenerator, width_bag: Array[int], height_bag: Array[int], avoid: Array[Vector2i]
+) -> Vector2i:
+	if width_bag.is_empty():
+		_refill_bag(rng, width_bag)
+	if height_bag.is_empty():
+		_refill_bag(rng, height_bag)
+	var options := _radius_options(width_bag, height_bag, avoid)
+	if options.is_empty():
+		# Only matching sizes are left; top up so a different size becomes available.
+		_refill_bag(rng, width_bag)
+		_refill_bag(rng, height_bag)
+		options = _radius_options(width_bag, height_bag, avoid)
+	var pick := options[rng.randi_range(0, options.size() - 1)]
+	var radius := Vector2i(width_bag[pick.x], height_bag[pick.y])
+	width_bag.remove_at(pick.x)
+	height_bag.remove_at(pick.y)
+	return radius
+
+
+## Bag index pairs whose room size is not in `avoid`.
+static func _radius_options(
+	width_bag: Array[int], height_bag: Array[int], avoid: Array[Vector2i]
+) -> Array[Vector2i]:
+	var options: Array[Vector2i] = []
+	for i in width_bag.size():
+		for j in height_bag.size():
+			var size := Vector2i(width_bag[i], height_bag[j]) * 2 + Vector2i.ONE
+			if not size in avoid:
+				options.append(Vector2i(i, j))
+	return options
+
+
+## Appends two shuffled copies of every allowed radius, using the seeded stream.
+static func _refill_bag(rng: RandomNumberGenerator, bag: Array[int]) -> void:
+	var fresh: Array[int] = []
+	for copy in 2:
+		for radius in range(MIN_ROOM_RADIUS, MAX_ROOM_RADIUS + 1):
+			fresh.append(radius)
+	for i in range(fresh.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var held := fresh[i]
+		fresh[i] = fresh[j]
+		fresh[j] = held
+	bag.append_array(fresh)
 
 
 ## Leave the central cross connecting all doorways and the perimeter clear.

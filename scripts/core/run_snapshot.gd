@@ -97,6 +97,7 @@ static func capture(main: Node) -> Dictionary:
 		"breach_phases": breach_phases,
 		"spike_cells": spike_cells,
 		"with_cover": not main.floor_data.grid.cover.is_empty(),
+		"room_mix": main.floor_data.room_mix,
 		"format_version": FORMAT_VERSION,
 		"run_seed": int(main.run_seed),
 		"floor_index": int(main.floor_index),
@@ -434,7 +435,11 @@ static func _parse_with_defaults(data: Variant) -> Dictionary:
 	var with_cover: Variant = dict.get("with_cover", false)
 	if not with_cover is bool:
 		return _fail()
-	var terrain := FloorGenerator.generate(seed_value, floor_index, with_cover, currency_chance)
+	# Saves from before #229 must regenerate their floor with the original room sizes.
+	var room_mix: Variant = dict.get("room_mix", false)
+	if not room_mix is bool:
+		return _fail()
+	var terrain := FloorGenerator.generate(seed_value, floor_index, with_cover, currency_chance, room_mix)
 	var paid: Variant = dict.get("currency_reward_granted", false)
 	if not paid is bool or (paid and not terrain.currency_room.has_area()):
 		return _fail()

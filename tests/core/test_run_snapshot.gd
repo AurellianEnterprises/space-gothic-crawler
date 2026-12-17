@@ -706,10 +706,14 @@ func test_carrier_warning_burst_and_acid_resume() -> void:
 	assert_true(carrier.attack.is_active())
 	var resumed := _round_trip(main)
 	var hp: int = resumed.health.half_hearts
+	# Other enemies may already have died to floor hazards on the first turn.
+	var currency_before: int = resumed.currency.total
+	var alive_before: int = resumed.enemies.size()
 	resumed.turns.submit_action(TurnAction.wait())
 	assert_eq(resumed.health.half_hearts, hp - CombatConfig.CARRIER_BURST_HALF_HEARTS)
 	assert_true(resumed.hazard_field.is_dangerous(carrier.cell))
-	assert_eq(resumed.currency.total, RewardConfig.value_for(RewardConfig.Tier.NORMAL))
+	assert_eq(resumed.enemies.size(), alive_before - 1, "only the carrier dies in its burst")
+	assert_eq(resumed.currency.total - currency_before, RewardConfig.value_for(RewardConfig.Tier.NORMAL))
 	var after := _round_trip(resumed)
 	assert_eq(_acid(after)[0].remaining, 2)
 	for i in 2:
