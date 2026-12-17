@@ -49,3 +49,6 @@ const BUTTON_PRESSED_TINT := Color(0.6, 0.6, 0.6)
 ## Active tint for the wait/interact button when an interaction is available.
 ## Warm gold-white: readable on the dark HUD and distinct from red (danger) and blue (intent).
 const INTERACT_ACTIVE_TINT := Color(1.0, 0.9, 0.55)
+
+## Active tint for the ranged button while ranged aim mode is active.
+const RANGED_AIM_TINT := Color(1.0, 0.88, 0.45)

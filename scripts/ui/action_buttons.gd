@@ -7,6 +7,8 @@ extends MarginContainer
 
 
 var _utility: PlayerUtility
+var _ranged_button: TextureButton
+var _ranged_aiming := false
 var _utility_button: TextureButton
 var _interact_button: TextureButton
 var _interact_available := false
@@ -16,6 +18,18 @@ var _buttons := {}
 ## The on-screen button for a GameActions action, or null.
 func get_button(action: StringName) -> TextureButton:
 	return _buttons.get(action)
+
+
+func set_ranged_aiming(active: bool) -> void:
+	_ranged_aiming = active
+	_refresh_ranged()
+
+
+func _refresh_ranged() -> void:
+	if _ranged_button != null:
+		_ranged_button.self_modulate = (
+			InputConfig.RANGED_AIM_TINT if _ranged_aiming else Color.WHITE
+		)
 
 
 func set_interact_available(available: bool) -> void:
@@ -57,12 +71,15 @@ func _ready() -> void:
 	add_child(row)
 	for entry: Dictionary in InputConfig.BUTTONS:
 		row.add_child(_make_button(entry["action"], load(entry["icon"])))
+	_refresh_ranged()
 	_refresh_interact()
 
 
 func _make_button(action: StringName, icon: Texture2D) -> TextureButton:
 	var button := TextureButton.new()
-	if action == GameActions.UTILITY:
+	if action == GameActions.RANGED:
+		_ranged_button = button
+	elif action == GameActions.UTILITY:
 		_utility_button = button
 	elif action == GameActions.WAIT_INTERACT:
 		_interact_button = button

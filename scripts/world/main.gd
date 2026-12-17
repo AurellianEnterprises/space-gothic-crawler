@@ -128,6 +128,7 @@ func _ready() -> void:
 	_player_input.set_interaction_handler(_try_interact)
 	_player_input.set_potion_handler(_try_drink_potion)
 	_player_input.pause_requested.connect(_open_pause)
+	_player_input.ranged_aiming_changed.connect(_on_ranged_aiming_changed)
 	_pause_menu.resume_requested.connect(_resume_play)
 	_pause_menu.restart_requested.connect(restart)
 	_pause_menu.setting_toggled.connect(_on_setting_toggled)
@@ -252,6 +253,7 @@ func apply_run_snapshot(state: Dictionary) -> void:
 	_restoring = false
 	if state.run_won:
 		is_run_won = true
+		_player_input.set_ranged_aiming(false)
 		_player_input.set_process_unhandled_input(false)
 		_movement_range_view.clear()
 		_ending.open(EndingRules.kind_for(sanctification.sanctified_count()), sanctification)
@@ -839,6 +841,7 @@ func _try_light_beacon() -> bool:
 	if not health.is_alive():
 		return false
 	is_run_won = true
+	_player_input.set_ranged_aiming(false)
 	_player_input.set_process_unhandled_input(false)
 	_movement_range_view.clear()
 	_clear_active_slot()
@@ -1023,6 +1026,7 @@ func _on_player_died() -> void:
 	# The knight usually dies mid-turn. Leaving the turn order also stops the enemies
 	# that haven't acted yet this turn.
 	_unregister_enemies()
+	_player_input.set_ranged_aiming(false)
 	_player_input.set_process_unhandled_input(false)
 	_movement_range_view.clear()
 	_potion_button.set_available(false)
@@ -1191,6 +1195,11 @@ func _refresh() -> void:
 	_refresh_movement_ranges()
 
 
+func _on_ranged_aiming_changed(active: bool) -> void:
+	_action_buttons.set_ranged_aiming(active)
+	_refresh_movement_ranges()
+
+
 func _refresh_movement_ranges() -> void:
 	if (
 		movement != null
@@ -1200,8 +1209,11 @@ func _refresh_movement_ranges() -> void:
 		and not _descending
 		and turns.action_points > 0
 	):
-		var ranges := movement.reachable_cells()
-		_movement_range_view.show_ranges(ranges["short_move"], ranges["dash"])
+		if _player_input.ranged_aiming and attacks != null:
+			_movement_range_view.show_aim_cone(attacks.get_ranged_cone_cells())
+		else:
+			var ranges := movement.reachable_cells()
+			_movement_range_view.show_ranges(ranges["short_move"], ranges["dash"])
 	else:
 		_movement_range_view.clear()
 

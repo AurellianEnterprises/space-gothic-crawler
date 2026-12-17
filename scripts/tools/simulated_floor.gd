@@ -149,9 +149,10 @@ func _take_knight_turn() -> void:
 	if not _turns.attacked_this_turn and _attacks.get_melee_cells().any(_has_living_enemy):
 		_attacks.try_melee()
 		return
-	if not _turns.attacked_this_turn and _is_enemy_straight_ahead():
-		_attacks.try_ranged()
-		return
+	if not _turns.attacked_this_turn:
+		var target := _first_enemy_in_cone()
+		if target != null and _attacks.try_ranged_at(target.cell):
+			return
 	var path := _path_toward_nearest_enemy()
 	if _turns.dash.ready(_turns.upgrades) and path.size() > CombatConfig.PLAYER_DASH_RANGE:
 		var target := path[CombatConfig.PLAYER_DASH_RANGE - 1]
@@ -178,13 +179,15 @@ func _take_knight_turn() -> void:
 		_turns.submit_action(TurnAction.wait())
 
 
-func _is_enemy_straight_ahead() -> bool:
-	var probe := Facing.cell_front(_player.cell, _player.facing)
-	while _data.grid.is_open(probe):
-		if _has_living_enemy(probe):
-			return true
-		probe = Facing.cell_front(probe, _player.facing)
-	return false
+func _first_enemy_in_cone() -> DamageableEntity:
+	var cone := _attacks.get_ranged_cone_cells()
+	if cone.is_empty():
+		return null
+	for cell in cone:
+		for enemy in enemies:
+			if enemy.is_alive() and enemy.cell == cell:
+				return enemy
+	return null
 
 
 ## Shortest route including the enemy cell, or empty if unreachable.

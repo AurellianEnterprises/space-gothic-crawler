@@ -92,7 +92,7 @@ func test_warden_pips_reveal_on_sight_drop_on_hits_and_vanish_on_death() -> void
 	assert_almost_eq(pips.global_rotation, 0.0, 0.001, "pips stay upright when Warden turns")
 
 	# One ranged shot (1 dmg -> 11 HP) keeps 3 pips; four shots total (8 HP) drops to 2.
-	_key(KEY_K)
+	assert_true(main.attacks.try_ranged_at(warden.cell))
 	assert_eq(warden.hp, 11)
 	assert_eq(pips.filled_pips, 3)
 	warden.take_damage(3)

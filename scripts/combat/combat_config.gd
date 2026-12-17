@@ -76,6 +76,10 @@ const RANGED_DAMAGE_DIVISOR: int = 4
 @warning_ignore("integer_division")
 const RANGED_DAMAGE: int = MELEE_DAMAGE / RANGED_DAMAGE_DIVISOR
 
+## Maximum range (in grid cells) and half-angle (degrees) of the ranged aiming cone.
+const RANGED_CONE_RANGE := 5
+const RANGED_CONE_HALF_ANGLE_DEG := 45
+
 ## Loudness (in grid cells) of the noise event emitted when firing a ranged shot.
 ## Melee attacks are silent and emit no noise event.
 const DOOR_BREAK_NOISE := 8

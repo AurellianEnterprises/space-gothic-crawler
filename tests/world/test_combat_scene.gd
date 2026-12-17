@@ -27,6 +27,29 @@ func _key(physical_keycode: Key) -> void:
 		viewport.push_input(event)
 
 
+func _click_cell(scene: Node2D, target_viewport: Viewport, cell: Vector2i, use_parse: bool = false) -> void:
+	var world: Node2D = scene.get_node("World")
+	var point: Vector2 = world.get_global_transform_with_canvas() * WorldConfig.cell_center(cell)
+	if use_parse:
+		point = target_viewport.get_final_transform() * point
+	for pressed: bool in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.position = point
+		event.global_position = point
+		event.pressed = pressed
+		if use_parse:
+			Input.parse_input_event(event)
+		else:
+			target_viewport.push_input(event, true)
+	Input.flush_buffered_events()
+
+
+func _shoot(cell: Vector2i) -> void:
+	_key(KEY_K)
+	_click_cell(main, viewport, cell)
+
+
 func _click_root_button(scene: Node2D, action: StringName) -> void:
 	var button: TextureButton = scene.get_node("Hud/ActionButtons").find_child(action, true, false)
 	var point := get_tree().root.get_final_transform() * button.get_global_rect().get_center()
@@ -82,10 +105,10 @@ func test_ranged_enemy_warns_hits_and_dies_through_keys() -> void:
 	main.turns.submit_action(TurnAction.wait())
 	assert_eq(main.player.facing, Facing.Dir.NORTH)
 	assert_eq(main.health.half_hearts, hp - 2)
-	_key(KEY_K)
+	_shoot(unit.cell)
 	assert_eq(unit.hp, 1)
 	assert_true(unit.attack.is_active())
-	_key(KEY_K)
+	_shoot(unit.cell)
 	assert_false(unit.is_alive())
 	assert_true(main.telegraph_board.active_cells().is_empty())
 	assert_eq(main.health.half_hearts, hp - 2)
@@ -172,16 +195,16 @@ func test_ranged_key_hits_first_demon_flashes_and_kills_in_four_shots() -> void:
 	var front_demon: BasicDemon = main.enemies[0]
 	var back_demon: BasicDemon = main.enemies[1]
 	var expected_remaining: Array[DamageableEntity] = main.enemies.slice(1)
-	# Keep both demons far enough away that they advance without reaching melee range mid-test.
-	front_demon.cell = main.player.cell + Vector2i(6, 0)
-	back_demon.cell = main.player.cell + Vector2i(8, 0)
+	# Keep both demons inside the 5-tile cone and spaced along the same line.
+	front_demon.cell = main.player.cell + Vector2i(4, 0)
+	back_demon.cell = main.player.cell + Vector2i(5, 0)
 	front_demon.awake = false
 	back_demon.awake = false
 	var front_view: DemonView = main.get_node("World/Enemies").get_child(0)
 	assert_eq(front_view.modulate, Color.WHITE)
 
-	# Shot 1 via K: hits front demon for 1, back demon untouched, front demon flashes.
-	_key(KEY_K)
+	# Shot 1 via K + click: hits front demon for 1, back demon untouched, front demon flashes.
+	_shoot(front_demon.cell)
 	assert_eq(main.turns.get_turn(), 1)
 	assert_eq(front_demon.hp, CombatConfig.BASIC_DEMON_HP - 1)
 	assert_eq(back_demon.hp, CombatConfig.BASIC_DEMON_HP)
@@ -190,15 +213,15 @@ func test_ranged_key_hits_first_demon_flashes_and_kills_in_four_shots() -> void:
 	var line: Line2D = effects.get_child(0) as Line2D
 	assert_not_null(line)
 	assert_eq(line.points[0], WorldConfig.cell_center(main.player.cell))
-	assert_eq(line.points[1], WorldConfig.cell_center(main.player.cell + Vector2i(6, 0)))
+	assert_eq(line.points[1], WorldConfig.cell_center(main.player.cell + Vector2i(4, 0)))
 
 	await wait_seconds(0.35)
 	assert_eq(front_view.modulate, Color.WHITE, "hit flash fades back")
 	assert_eq(effects.get_child_count(), 0, "shot line frees itself after fading")
 
-	# Shots 2, 3 and 4 via K: 4 shots total kill basic demon.
-	_key(KEY_K)
-	_key(KEY_K)
+	# Shots 2, 3 and 4 via K + click: 4 shots total kill basic demon.
+	_shoot(front_demon.cell)
+	_shoot(front_demon.cell)
 	assert_true(front_demon.is_alive())
 	assert_eq(front_demon.hp, 1)
 
@@ -206,7 +229,7 @@ func test_ranged_key_hits_first_demon_flashes_and_kills_in_four_shots() -> void:
 	front_demon.cell = main.player.cell + Vector2i.RIGHT
 	front_demon.awake = true
 	var health_before: int = main.health.half_hearts
-	_key(KEY_K)
+	_shoot(front_demon.cell)
 
 	assert_eq(main.turns.get_turn(), 4)
 	assert_false(front_demon.is_alive())
@@ -237,6 +260,7 @@ func test_on_screen_melee_and_ranged_buttons_damage_and_kill_demons() -> void:
 	root_main.player.facing = Facing.Dir.EAST
 	for shot in range(1, CombatConfig.BASIC_DEMON_HP + 1):
 		_click_root_button(root_main, GameActions.RANGED)
+		assert_true(root_main.get_node("PlayerInput").try_tap_cell(ranged_target.cell))
 		assert_eq(root_main.turns.get_turn(), 1 + shot)
 		assert_eq(ranged_target.hp, CombatConfig.BASIC_DEMON_HP - shot)
 	assert_false(ranged_target.is_alive(), "ranged button kills basic demon in four shots")
@@ -255,7 +279,7 @@ func test_ranged_stops_at_wall_and_closed_door() -> void:
 
 	# Closed door blocks the shot and stops the visual line at the door edge.
 	main.floor_data.grid.set_cell(blocker_cell, GridMapData.Cell.DOOR_CLOSED)
-	_key(KEY_K)
+	_shoot(main.player.cell + Vector2i(1, 0))
 	assert_eq(main.turns.get_turn(), 1)
 	assert_eq(target.hp, CombatConfig.BASIC_DEMON_HP)
 	assert_eq(effects.get_child_count(), 1)
@@ -268,7 +292,7 @@ func test_ranged_stops_at_wall_and_closed_door() -> void:
 	# Wall blocks the shot too.
 	effects.clear()
 	main.floor_data.grid.set_cell(blocker_cell, GridMapData.Cell.WALL)
-	_key(KEY_K)
+	_shoot(main.player.cell + Vector2i(1, 0))
 	assert_eq(main.turns.get_turn(), 2)
 	assert_eq(target.hp, CombatConfig.BASIC_DEMON_HP)
 	assert_eq(effects.get_child_count(), 1)
@@ -302,7 +326,7 @@ func test_misses_cost_a_turn_show_feedback_and_let_enemies_act() -> void:
 
 	# Ranged miss directly into an adjacent wall (empty path) still draws a visible shot line.
 	effects.clear()
-	_key(KEY_K)
+	assert_true(main.attacks.try_ranged())
 	assert_eq(main.turns.get_turn(), turn + 2)
 	assert_eq(main.health.half_hearts, hp - 2)
 	assert_eq(effects.get_child_count(), 1)
@@ -319,7 +343,7 @@ func test_misses_cost_a_turn_show_feedback_and_let_enemies_act() -> void:
 
 
 func test_descent_rebuilds_attacks_and_clears_effects() -> void:
-	_key(KEY_K)
+	_shoot(main.attacks.get_ranged_cone_cells()[0])
 	assert_eq(effects.get_child_count(), 1)
 
 	main.player.cell = main.floor_data.elevator_cell + Vector2i.LEFT

@@ -98,7 +98,7 @@ func test_killing_every_enemy_type_with_real_keys_updates_hud() -> void:
 	assert_eq(counter_number.text, "0")
 
 	# Non-lethal ranged shot on demon awards nothing.
-	_key(KEY_K)
+	assert_true(main.attacks.try_ranged_at(front))
 	assert_true(demon.is_alive())
 	assert_eq(main.currency.total, 0)
 	assert_eq(counter_number.text, "0")
@@ -111,19 +111,19 @@ func test_killing_every_enemy_type_with_real_keys_updates_hud() -> void:
 
 	# Ranged kill on swarm unit awards 1 (total 2).
 	swarm.cell = front
-	_key(KEY_K)
+	assert_true(main.attacks.try_ranged_at(front))
 	assert_false(swarm.is_alive())
 	assert_eq(main.currency.total, 2)
 	assert_eq(counter_number.text, "2")
 
 	# Ranged unit has 2 HP: first shot adds nothing, second kills and awards 1 (total 3).
 	ranged.cell = front
-	_key(KEY_K)
+	assert_true(main.attacks.try_ranged_at(front))
 	assert_true(ranged.is_alive())
 	assert_eq(main.currency.total, 2)
 	assert_eq(counter_number.text, "2")
 
-	_key(KEY_K)
+	assert_true(main.attacks.try_ranged_at(front))
 	assert_false(ranged.is_alive())
 	assert_eq(main.currency.total, 3)
 	assert_eq(counter_number.text, "3")
@@ -192,12 +192,13 @@ func test_same_seed_and_keys_give_the_same_currency_total() -> void:
 		scene.enemies[0].cell = front
 		var ranged: RangedUnit = scene.enemies.filter(func(e: Object) -> bool: return e is RangedUnit)[0]
 		ranged.cell = front + Vector2i.UP
-		for key_code: Key in [KEY_J, KEY_K, KEY_K]:
-			for pressed: bool in [true, false]:
-				var event := InputEventKey.new()
-				event.physical_keycode = key_code
-				event.pressed = pressed
-				sub.push_input(event)
+		for pressed: bool in [true, false]:
+			var event := InputEventKey.new()
+			event.physical_keycode = KEY_J
+			event.pressed = pressed
+			sub.push_input(event)
+		assert_true(scene.attacks.try_ranged_at(ranged.cell))
+		assert_true(scene.attacks.try_ranged_at(ranged.cell))
 
 		var label: Label = scene.get_node("Hud/CurrencyCounter/Row/Number")
 		results.append([scene.currency.total, label.text, scene.turns.get_turn()])

@@ -98,11 +98,14 @@ static func _ranged_end_point(
 	stop_cell: Vector2i,
 	stop_reason: PlayerAttacks.RangedStop
 ) -> Vector2:
-	var half_step := Vector2(Facing.offset(facing)) * (WorldConfig.TILE_SIZE * 0.5)
 	if stop_reason == PlayerAttacks.RangedStop.ENTITY:
 		return WorldConfig.cell_center(stop_cell)
 	if stop_reason == PlayerAttacks.RangedStop.BLOCKING_CELL:
-		return WorldConfig.cell_center(stop_cell) - half_step
+		var delta := Vector2(stop_cell - origin_cell)
+		if delta == Vector2.ZERO:
+			delta = Vector2(Facing.offset(facing))
+		var max_axis := maxf(absf(delta.x), absf(delta.y))
+		return WorldConfig.cell_center(stop_cell) - (delta / max_axis) * (WorldConfig.TILE_SIZE * 0.5)
 	if not path.is_empty():
-		return WorldConfig.cell_center(path[-1]) + half_step
-	return WorldConfig.cell_center(origin_cell) + half_step
+		return WorldConfig.cell_center(path[-1])
+	return WorldConfig.cell_center(origin_cell) + Vector2(Facing.offset(facing)) * (WorldConfig.TILE_SIZE * 0.5)
