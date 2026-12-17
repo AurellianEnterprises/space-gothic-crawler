@@ -279,3 +279,39 @@ func test_first_real_input_unlocks_web_audio_before_gameplay_action() -> void:
 	_key(KEY_J)
 	assert_true(main.sound.is_unlocked(), "first key press unlocks SoundService in _input")
 	assert_eq(main.sound.last_played.count(&"melee"), 1)
+
+
+func test_music_tracks_exploration_awake_enemies_and_guarded_rooms() -> void:
+	main.music.set_enabled(true)
+	var music: MusicPlayer = main.music
+	assert_gt(music._targets[MusicPlayer.Layer.DRONE], 0.0)
+	assert_eq(music._targets[MusicPlayer.Layer.PERCUSSION], 0.0)
+	assert_eq(music._targets[MusicPlayer.Layer.CHOIR], 0.0)
+	var demon := _first_demon(main)
+	demon.awake = true
+	main._refresh()
+	assert_gt(music._targets[MusicPlayer.Layer.PERCUSSION], 0.0)
+	assert_eq(music._targets[MusicPlayer.Layer.CHOIR], 0.0)
+	demon.take_damage(99)
+	main.player.cell = main.floor_data.upgrade_table_room.get_center()
+	main._refresh()
+	assert_eq(music._targets[MusicPlayer.Layer.PERCUSSION], 0.0)
+	assert_gt(music._targets[MusicPlayer.Layer.CHOIR], 0.0)
+	var last := _spawn_main(42, CombatConfig.BOSS_FLOOR)
+	last.music.set_enabled(true)
+	last.player.cell = last.floor_data.elevator_cell
+	last._refresh()
+	assert_gt(last.music._targets[MusicPlayer.Layer.CHOIR], 0.0)
+
+
+func test_sanctification_swell_fades_back_to_exploration() -> void:
+	var music: MusicPlayer = main.music
+	music.set_enabled(true)
+	main.player.cell = main.floor_data.altar_room.get_center()
+	assert_true(main._try_interact())
+	var choir := music._players[MusicPlayer.Layer.CHOIR]
+	assert_gt(music._targets[MusicPlayer.Layer.CHOIR], 0.0)
+	await wait_seconds(1.1)
+	assert_gt(choir.volume_linear, 0.1)
+	await wait_seconds(1.6)
+	assert_lt(choir.volume_linear, 0.001)
