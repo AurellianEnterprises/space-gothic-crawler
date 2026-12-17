@@ -13,6 +13,7 @@ signal ranged_aiming_changed(active: bool)
 signal ranged_aiming_toggled(active: bool)
 
 var ranged_aiming := false
+var _tap_moving := false
 
 var _player: PlayerState
 var _movement: PlayerMovement
@@ -74,7 +75,15 @@ func try_tap_cell(cell: Vector2i) -> bool:
 		return _attacks.try_ranged_at(cell)
 	if _movement == null:
 		return false
-	return _movement.try_move_to(cell)
+	_tap_moving = true
+	var moved := _movement.try_move_to(cell)
+	_tap_moving = false
+	return moved
+
+
+## True while a tapped tile is being moved to, so listeners can tell it from a swipe.
+func is_tap_moving() -> bool:
+	return _tap_moving
 
 
 func _unhandled_input(event: InputEvent) -> void:

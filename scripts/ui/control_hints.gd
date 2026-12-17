@@ -1,17 +1,24 @@
 class_name ControlHints
 extends Control
-## Wordless first-floor hints. A ghost hand loops a swipe until the knight first moves,
-## then a tap until the knight first turns. The melee button pulses the first time an
-## awake enemy stands next to the knight, until the player attacks.
+## Wordless first-floor hints. With an input node watched, a ghost hand first taps a
+## tile above the knight until the knight first moves by tapping a highlighted tile.
+## Then it loops a swipe until the knight first moves by swipe or key, then a tap until
+## the knight first turns. The melee button pulses the first time an awake enemy stands
+## next to the knight, until the player attacks. The action point row pulses once, the
+## first time action points run out. The ranged button pulses while an enemy is in the
+## ranged cone, until aim mode is first opened.
 ##
 ## Driven by the turn manager's player_acted signal and calls from Main; nothing polls
 ## game state. Never catches touches and never covers the action buttons.
 
-enum Hint { NONE, SWIPE, TAP }
+enum Hint { NONE, SWIPE, TAP, TAP_MOVE }
 
 const MOVE := &"move"
 const TURN := &"turn"
 const MELEE := &"melee"
+const TAP_MOVE := &"tap_move"
+const AP_OUT := &"ap_out"
+const AIM := &"aim"
 
 ## What the player has already done this session. Shared by every run, so a restart
 ## doesn't show a learned hint again. Not saved between sessions.
@@ -25,8 +32,14 @@ var enabled := HintConfig.ENABLED:
 
 var _floor_index := 0
 var _enemy_adjacent := false
+var _enemy_in_cone := false
 var _turns: TurnManager
+var _input: PlayerInput
 var _melee_button: CanvasItem
+var _ranged_button: CanvasItem
+var _ap_indicator: CanvasItem
+var _ranged_tween: Tween
+var _ap_tween: Tween
 var _hand: TextureRect
 var _hand_tween: Tween
 var _pulse_tween: Tween
@@ -51,6 +64,53 @@ func is_melee_pulsing() -> bool:
 	return _pulse_tween != null
 
 
+func is_ranged_pulsing() -> bool:
+	return _ranged_tween != null
+
+
+func is_ap_pulsing() -> bool:
+	return _ap_tween != null and _ap_tween.is_valid() and _ap_tween.is_running()
+
+
+## The button to pulse while an enemy is in the ranged cone.
+func set_ranged_button(button: CanvasItem) -> void:
+	_stop_ranged_pulse()
+	_ranged_button = button
+	_update()
+
+
+## The action point row to pulse the first time action points run out.
+func set_ap_indicator(indicator: CanvasItem) -> void:
+	_ap_indicator = indicator
+
+
+## Listens to the input node, to tell tile-tap moves from other moves and to see aim mode open.
+func watch_input(input: PlayerInput) -> void:
+	if _input != null and _input.ranged_aiming_toggled.is_connected(_on_aiming_toggled):
+		_input.ranged_aiming_toggled.disconnect(_on_aiming_toggled)
+	_input = input
+	_input.ranged_aiming_toggled.connect(_on_aiming_toggled)
+	_update()
+
+
+## Whether an enemy stands in the knight's ranged cone right now.
+func set_enemy_in_cone(in_cone: bool) -> void:
+	_enemy_in_cone = in_cone
+	_update()
+
+
+## Call when action points change. Pulses the row once, the first time they hit zero.
+func set_action_points(points: int) -> void:
+	if points > 0 or not _is_active() or has_learned(AP_OUT):
+		return
+	_learned[AP_OUT] = true
+	if _ap_indicator == null or not is_inside_tree():
+		return
+	_ap_tween = create_tween().set_loops(HintConfig.AP_PULSE_COUNT)
+	_ap_tween.tween_property(_ap_indicator, ^"modulate", HintConfig.PULSE_TINT, HintConfig.PULSE_SECONDS)
+	_ap_tween.tween_property(_ap_indicator, ^"modulate", Color.WHITE, HintConfig.PULSE_SECONDS)
+
+
 ## The button to pulse when an enemy is in reach.
 func set_melee_button(button: CanvasItem) -> void:
 	_stop_pulse()
@@ -69,6 +129,7 @@ func watch(turns: TurnManager) -> void:
 func set_floor(floor_index: int) -> void:
 	_floor_index = floor_index
 	_enemy_adjacent = false
+	_enemy_in_cone = false
 	_update()
 
 
@@ -96,7 +157,7 @@ func _ready() -> void:
 func _on_player_acted(action: TurnAction) -> void:
 	match action.type:
 		TurnAction.Type.MOVE:
-			_learned[MOVE] = true
+			_learned[TAP_MOVE if _input != null and _input.is_tap_moving() else MOVE] = true
 		TurnAction.Type.TURN:
 			_learned[TURN] = true
 		TurnAction.Type.MELEE:
@@ -106,10 +167,23 @@ func _on_player_acted(action: TurnAction) -> void:
 	_update()
 
 
+func _on_aiming_toggled(active: bool) -> void:
+	if not active:
+		return
+	_learned[AIM] = true
+	_update()
+
+
+func _is_active() -> bool:
+	return enabled and _floor_index == HintConfig.FLOOR
+
+
 func _update() -> void:
-	var active := enabled and _floor_index == HintConfig.FLOOR
+	var active := _is_active()
 	var hint := Hint.NONE
-	if active and not has_learned(MOVE):
+	if active and _input != null and not has_learned(TAP_MOVE):
+		hint = Hint.TAP_MOVE
+	elif active and not has_learned(MOVE):
 		hint = Hint.SWIPE
 	elif active and not has_learned(TURN):
 		hint = Hint.TAP
@@ -118,6 +192,10 @@ func _update() -> void:
 		_start_pulse()
 	else:
 		_stop_pulse()
+	if active and _enemy_in_cone and not has_learned(AIM):
+		_start_ranged_pulse()
+	else:
+		_stop_ranged_pulse()
 
 
 func _show_hand(hint: Hint) -> void:
@@ -152,11 +230,14 @@ func _show_hand(hint: Hint) -> void:
 func _place_hand() -> void:
 	var half := HintConfig.HAND_SIZE / 2.0
 	var shift := -HintConfig.SWIPE_DISTANCE / 2.0 if _hint == Hint.SWIPE else 0.0
+	var raise := HintConfig.HAND_RAISE
+	if _hint == Hint.TAP_MOVE:
+		raise += HintConfig.TAP_MOVE_EXTRA_RAISE
 	_hand.set_anchors_preset(Control.PRESET_CENTER)
 	_hand.offset_left = shift - half
 	_hand.offset_right = shift + half
-	_hand.offset_top = -HintConfig.HAND_RAISE - half
-	_hand.offset_bottom = -HintConfig.HAND_RAISE + half
+	_hand.offset_top = -raise - half
+	_hand.offset_bottom = -raise + half
 	_hand.pivot_offset = Vector2.ONE * half
 	_hand.scale = Vector2.ONE
 	_hand.modulate.a = HintConfig.HAND_ALPHA
@@ -179,3 +260,23 @@ func _stop_pulse() -> void:
 	_pulse_tween = null
 	if is_instance_valid(_melee_button):
 		_melee_button.self_modulate = Color.WHITE
+
+
+func _start_ranged_pulse() -> void:
+	if _ranged_tween != null or _ranged_button == null or not is_inside_tree():
+		return
+	# modulate, not self_modulate: ActionButtons tints self_modulate while aiming.
+	_ranged_tween = create_tween().set_loops()
+	_ranged_tween.tween_property(
+		_ranged_button, ^"modulate", HintConfig.PULSE_TINT, HintConfig.PULSE_SECONDS
+	)
+	_ranged_tween.tween_property(_ranged_button, ^"modulate", Color.WHITE, HintConfig.PULSE_SECONDS)
+
+
+func _stop_ranged_pulse() -> void:
+	if _ranged_tween == null:
+		return
+	_ranged_tween.kill()
+	_ranged_tween = null
+	if is_instance_valid(_ranged_button):
+		_ranged_button.modulate = Color.WHITE

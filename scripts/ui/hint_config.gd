@@ -26,3 +26,8 @@ const TAP_PAUSE_SECONDS := 0.5
 ## The melee button pulses between white and this tint.
 const PULSE_TINT := Color(1.6, 1.4, 0.8, 1.0)
 const PULSE_SECONDS := 0.45
+
+## The tap-move hand sits this much higher again, over a tile beside the knight.
+const TAP_MOVE_EXTRA_RAISE := 120.0
+## How many times the action point row pulses the first time action points run out.
+const AP_PULSE_COUNT := 2

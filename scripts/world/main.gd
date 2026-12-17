@@ -127,6 +127,9 @@ func _ready() -> void:
 	_gestures.tile_tapped.connect(_player_input.try_tap_cell)
 	currency.total_changed.connect(_currency_counter.show_total)
 	_control_hints.set_melee_button(_action_buttons.get_button(GameActions.MELEE))
+	_control_hints.set_ranged_button(_action_buttons.get_button(GameActions.RANGED))
+	_control_hints.set_ap_indicator($Hud/ActionPoints)
+	_control_hints.watch_input(_player_input)
 	_player_input.set_interaction_handler(_try_interact)
 	_player_input.set_potion_handler(_try_drink_potion)
 	_player_input.pause_requested.connect(_open_pause)
@@ -1008,6 +1011,7 @@ func _on_player_acted(action: TurnAction) -> void:
 	_player_cell_before_enemies = player.cell
 	if turns.action_points == 0:
 		AggroSpread.spread(enemies, floor_data.grid, player.cell)
+	_control_hints.set_action_points(turns.action_points)
 	_refresh()
 	if action.consumes_turn and turns.action_points > 0:
 		autosave()
@@ -1249,6 +1253,7 @@ func _refresh() -> void:
 	_action_buttons.set_interact_available(can_interact())
 	_potion_button.set_available(_can_drink_potion())
 	_control_hints.set_enemy_adjacent(_awake_enemy_adjacent())
+	_control_hints.set_enemy_in_cone(_enemy_in_ranged_cone())
 	_debug_overlay.show_state(run_seed, turns.get_turn(), player.facing, electric_floor_count())
 	_refresh_movement_ranges()
 
@@ -1293,5 +1298,15 @@ func _awake_enemy_adjacent() -> bool:
 	for enemy: DamageableEntity in enemies:
 		var gap: Vector2i = (enemy.cell - player.cell).abs()
 		if gap.x + gap.y == 1 and enemy.get(&"awake") == true and enemy.is_alive():
+			return true
+	return false
+
+
+func _enemy_in_ranged_cone() -> bool:
+	if attacks == null:
+		return false
+	var cone := attacks.get_ranged_cone_cells()
+	for enemy: DamageableEntity in enemies:
+		if enemy.is_alive() and cone.has(enemy.cell):
 			return true
 	return false

@@ -78,11 +78,55 @@ func _hints() -> ControlHints:
 	return main.get_node("Hud/ControlHints")
 
 
-func test_main_shows_swipe_on_floor_one_and_moving_advances_it() -> void:
+func _tap_move() -> void:
+	var cell: Vector2i = main.movement.reachable_cells()["short_move"][0]
+	assert_true(main._player_input.try_tap_cell(cell), "tapping a highlighted tile moves")
+
+
+func test_main_shows_tap_move_then_swipe_on_floor_one() -> void:
 	_load_main(1)
-	assert_eq(_hints().current_hint(), ControlHints.Hint.SWIPE)
+	assert_eq(_hints().current_hint(), ControlHints.Hint.TAP_MOVE)
+	await wait_process_frames(1)
+	var hand_rect := (_hints().get_node("Hand") as TextureRect).get_global_rect()
+	assert_lt(hand_rect.end.y, 1920.0 - InputConfig.BUTTON_BOTTOM_MARGIN - InputConfig.BUTTON_SIZE)
+	_tap_move()
+	assert_eq(_hints().current_hint(), ControlHints.Hint.SWIPE, "a tap-move doesn't teach swiping")
 	main.turns.submit_action(TurnAction.move())
 	assert_eq(_hints().current_hint(), ControlHints.Hint.TAP)
+
+
+func test_main_swipe_first_still_leaves_tap_move_hint() -> void:
+	_load_main(1)
+	main.turns.submit_action(TurnAction.move())
+	assert_eq(_hints().current_hint(), ControlHints.Hint.TAP_MOVE)
+	_tap_move()
+	assert_eq(_hints().current_hint(), ControlHints.Hint.TAP)
+
+
+func test_main_pulses_ap_row_once_when_points_run_out() -> void:
+	_load_main(1)
+	assert_false(_hints().is_ap_pulsing())
+	while main.turns.action_points > 1:
+		main.turns.submit_action(TurnAction.turn())
+		assert_false(_hints().is_ap_pulsing())
+	main.turns.submit_action(TurnAction.turn())
+	assert_true(_hints().is_ap_pulsing())
+	assert_true(ControlHints.has_learned(ControlHints.AP_OUT))
+
+
+func test_main_pulses_ranged_with_an_enemy_in_the_cone_until_aiming() -> void:
+	_load_main(1)
+	var cone: Array[Vector2i] = main.attacks.get_ranged_cone_cells()
+	assert_gt(cone.size(), 0)
+	var enemy: DamageableEntity = main.enemies[0]
+	enemy.cell = cone[cone.size() - 1]
+	main._refresh()
+	assert_true(_hints().is_ranged_pulsing())
+	main._player_input.set_ranged_aiming(true)
+	assert_false(_hints().is_ranged_pulsing())
+	main._player_input.set_ranged_aiming(false)
+	main._refresh()
+	assert_false(_hints().is_ranged_pulsing(), "once aim mode is learned it never comes back")
 
 
 func test_main_shows_nothing_on_floor_two() -> void:
@@ -92,6 +136,7 @@ func test_main_shows_nothing_on_floor_two() -> void:
 
 func test_main_restart_keeps_learned_hints_hidden() -> void:
 	_load_main(1)
+	_tap_move()
 	main.turns.submit_action(TurnAction.move())
 	main.turns.submit_action(TurnAction.turn())
 	assert_eq(_hints().current_hint(), ControlHints.Hint.NONE)
