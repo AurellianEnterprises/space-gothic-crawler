@@ -1,7 +1,8 @@
 class_name ControlHints
 extends Control
 ## Wordless first-floor hints. With an input node watched, a ghost hand first taps a
-## tile above the knight until the knight first moves by tapping a highlighted tile.
+## highlighted move tile until the knight first moves by tapping one; it hides while no
+## move tiles are highlighted (aim mode).
 ## Then it loops a swipe until the knight first moves by swipe or key, then a tap until
 ## the knight first turns. The melee button pulses the first time an awake enemy stands
 ## next to the knight, until the player attacks. The action point row pulses once, the
@@ -44,6 +45,9 @@ var _hand: TextureRect
 var _hand_tween: Tween
 var _pulse_tween: Tween
 var _hint := Hint.NONE
+var _has_tap_target := false
+## Screen offset of the tap-move target tile's center from the knight (the screen center).
+var _tap_offset := Vector2.ZERO
 
 
 ## Forgets what the player has learned, as at the start of a session. For tests.
@@ -90,6 +94,23 @@ func watch_input(input: PlayerInput) -> void:
 		_input.ranged_aiming_toggled.disconnect(_on_aiming_toggled)
 	_input = input
 	_input.ranged_aiming_toggled.connect(_on_aiming_toggled)
+	_update()
+
+
+## Points the tap-move hand at a highlighted move tile, given as the tile center's
+## screen offset from the knight. Call whenever the movement highlights change.
+func show_tap_target(offset: Vector2) -> void:
+	var moved := not _has_tap_target or offset != _tap_offset
+	_has_tap_target = true
+	_tap_offset = offset
+	if moved and _hint == Hint.TAP_MOVE:
+		_show_hand(Hint.TAP_MOVE, true)
+	_update()
+
+
+## No move tiles are highlighted (aim mode, or nowhere to go): the tap-move hand hides.
+func clear_tap_target() -> void:
+	_has_tap_target = false
 	_update()
 
 
@@ -182,7 +203,8 @@ func _update() -> void:
 	var active := _is_active()
 	var hint := Hint.NONE
 	if active and _input != null and not has_learned(TAP_MOVE):
-		hint = Hint.TAP_MOVE
+		# Only over a tile that is highlighted right now; hidden while aiming.
+		hint = Hint.TAP_MOVE if _has_tap_target else Hint.NONE
 	elif active and not has_learned(MOVE):
 		hint = Hint.SWIPE
 	elif active and not has_learned(TURN):
@@ -198,8 +220,8 @@ func _update() -> void:
 		_stop_ranged_pulse()
 
 
-func _show_hand(hint: Hint) -> void:
-	if hint == _hint or _hand == null:
+func _show_hand(hint: Hint, replace := false) -> void:
+	if (hint == _hint and not replace) or _hand == null:
 		return
 	_hint = hint
 	if _hand_tween != null:
@@ -226,18 +248,20 @@ func _show_hand(hint: Hint) -> void:
 		_hand_tween.tween_interval(HintConfig.TAP_PAUSE_SECONDS)
 
 
-## Centers the hand a little above the middle of the screen, at rest.
+## Centers the hand a little above the middle of the screen, at rest. The tap-move
+## hand sits on its target tile instead.
 func _place_hand() -> void:
 	var half := HintConfig.HAND_SIZE / 2.0
-	var shift := -HintConfig.SWIPE_DISTANCE / 2.0 if _hint == Hint.SWIPE else 0.0
-	var raise := HintConfig.HAND_RAISE
-	if _hint == Hint.TAP_MOVE:
-		raise += HintConfig.TAP_MOVE_EXTRA_RAISE
+	var center := Vector2(0.0, -HintConfig.HAND_RAISE)
+	if _hint == Hint.SWIPE:
+		center.x = -HintConfig.SWIPE_DISTANCE / 2.0
+	elif _hint == Hint.TAP_MOVE:
+		center = _tap_offset
 	_hand.set_anchors_preset(Control.PRESET_CENTER)
-	_hand.offset_left = shift - half
-	_hand.offset_right = shift + half
-	_hand.offset_top = -raise - half
-	_hand.offset_bottom = -raise + half
+	_hand.offset_left = center.x - half
+	_hand.offset_right = center.x + half
+	_hand.offset_top = center.y - half
+	_hand.offset_bottom = center.y + half
 	_hand.pivot_offset = Vector2.ONE * half
 	_hand.scale = Vector2.ONE
 	_hand.modulate.a = HintConfig.HAND_ALPHA

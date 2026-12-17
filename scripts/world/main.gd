@@ -1279,11 +1279,31 @@ func _refresh_movement_ranges() -> void:
 	):
 		if _player_input.ranged_aiming and attacks != null:
 			_movement_range_view.show_aim_cone(attacks.get_ranged_cone_cells())
+			_control_hints.clear_tap_target()
 		else:
 			var ranges := movement.reachable_cells()
 			_movement_range_view.show_ranges(ranges["short_move"], ranges["dash"])
+			_point_tap_hint(ranges["short_move"])
 	else:
 		_movement_range_view.clear()
+		_control_hints.clear_tap_target()
+
+
+## Aims the tap-move hint at a highlighted short-move tile: the one in front if it is
+## highlighted, else the first. Hides it when there is none.
+func _point_tap_hint(short_move: Array[Vector2i]) -> void:
+	if short_move.is_empty():
+		_control_hints.clear_tap_target()
+		return
+	var target := Facing.cell_front(player.cell, player.facing)
+	if not short_move.has(target):
+		target = short_move[0]
+	_control_hints.show_tap_target(tap_hint_offset(target))
+
+
+## Screen offset of a cell's center from the knight's, which the camera keeps centered.
+func tap_hint_offset(cell: Vector2i) -> Vector2:
+	return Vector2(cell - player.cell) * WorldConfig.TILE_SIZE * _world.scale * _camera.zoom
 
 
 func _is_enemy_seen(enemy: DamageableEntity) -> bool:

@@ -47,6 +47,25 @@ func test_floor_one_shows_swipe_then_tap_then_nothing() -> void:
 	assert_false(_hand().visible)
 
 
+func test_tap_move_hand_follows_its_target_and_hides_without_one() -> void:
+	var input := PlayerInput.new()
+	add_child_autofree(input)
+	hints.watch_input(input)
+	hints.set_floor(1)
+	assert_eq(hints.current_hint(), ControlHints.Hint.NONE, "no highlighted tile yet")
+	hints.show_tap_target(Vector2(0, -100))
+	assert_eq(hints.current_hint(), ControlHints.Hint.TAP_MOVE)
+	await wait_process_frames(1)
+	var center := Vector2(540, 960)
+	assert_almost_eq(_hand().get_global_rect().get_center(), center + Vector2(0, -100), Vector2.ONE)
+	hints.show_tap_target(Vector2(100, 0))
+	await wait_process_frames(1)
+	assert_almost_eq(_hand().get_global_rect().get_center(), center + Vector2(100, 0), Vector2.ONE)
+	hints.clear_tap_target()
+	assert_eq(hints.current_hint(), ControlHints.Hint.NONE)
+	assert_false(_hand().visible)
+
+
 func test_hand_stays_above_the_action_buttons() -> void:
 	hints.set_floor(1)
 	await wait_process_frames(1)

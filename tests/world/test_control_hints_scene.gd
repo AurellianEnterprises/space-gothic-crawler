@@ -83,6 +83,57 @@ func _tap_move() -> void:
 	assert_true(main._player_input.try_tap_cell(cell), "tapping a highlighted tile moves")
 
 
+## The grid cell under the tap-move hand's center, as a real tap there would hit.
+func _cell_under_hand() -> Vector2i:
+	var hand: TextureRect = _hints().get_node("Hand")
+	return GestureClassifier.screen_to_cell(
+		hand.get_global_rect().get_center(), main._world.get_global_transform_with_canvas()
+	)
+
+
+func _short_move() -> Array[Vector2i]:
+	return main.movement.reachable_cells()["short_move"]
+
+
+func test_main_tap_move_hand_sits_on_a_highlighted_tile() -> void:
+	_load_main(1)
+	await wait_process_frames(2)
+	assert_eq(_hints().current_hint(), ControlHints.Hint.TAP_MOVE)
+	var cell := _cell_under_hand()
+	assert_ne(cell, main.player.cell)
+	assert_true(_short_move().has(cell), "the hand points at a highlighted move tile")
+	# Following the hint moves the knight.
+	assert_true(main._player_input.try_tap_cell(cell))
+	assert_eq(main.player.cell, cell)
+
+
+func test_main_tap_move_hand_avoids_a_blocked_front_tile() -> void:
+	_load_main(1)
+	var front := Facing.cell_front(main.player.cell, main.player.facing)
+	main.floor_data.grid.set_cell(front, GridMapData.Cell.WALL)
+	main._refresh()
+	await wait_process_frames(2)
+	assert_false(_short_move().has(front))
+	var cell := _cell_under_hand()
+	assert_ne(cell, front, "never points at a wall")
+	assert_true(_short_move().has(cell))
+
+
+func test_main_tap_move_hand_hides_while_aiming() -> void:
+	_load_main(1)
+	await wait_process_frames(1)
+	var hand: TextureRect = _hints().get_node("Hand")
+	main._player_input.set_ranged_aiming(true)
+	assert_eq(_hints().current_hint(), ControlHints.Hint.NONE, "no tap hand over the firing cone")
+	assert_false(hand.visible)
+	assert_false(ControlHints.has_learned(ControlHints.TAP_MOVE))
+	main._player_input.set_ranged_aiming(false)
+	await wait_process_frames(2)
+	assert_eq(_hints().current_hint(), ControlHints.Hint.TAP_MOVE, "back with the move highlights")
+	assert_true(hand.visible)
+	assert_true(_short_move().has(_cell_under_hand()))
+
+
 func test_main_shows_tap_move_then_swipe_on_floor_one() -> void:
 	_load_main(1)
 	assert_eq(_hints().current_hint(), ControlHints.Hint.TAP_MOVE)
