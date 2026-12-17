@@ -11,7 +11,12 @@ const DOOR_CLOSED_CHANCE := 1.0 / 3.0
 
 
 ## Generate any sector independently, without advancing or resetting live run streams.
-static func generate(run_seed: int, floor_index: int, with_cover: bool = true) -> FloorData:
+static func generate(
+	run_seed: int,
+	floor_index: int,
+	with_cover: bool = true,
+	currency_chance: float = RewardConfig.CURRENCY_MINIBOSS_BASE_CHANCE
+) -> FloorData:
 	assert(floor_index >= 1 and floor_index <= 10)
 	var service := RngServiceScript.new()
 	service.start_run(("%d:%d" % [run_seed, floor_index]).sha256_buffer().decode_s64(0))
@@ -44,7 +49,7 @@ static func generate(run_seed: int, floor_index: int, with_cover: bool = true) -
 	data.altar_room = data.rooms[altar]
 	data.upgrade_table_room = data.rooms[data.rooms.size() - 1 - altar]
 	_close_some_doors(data, floor_index, service.stream(&"doors"))
-	_choose_currency_room(data, service.stream(&"currency_miniboss"))
+	_choose_currency_room(data, service.stream(&"currency_miniboss"), currency_chance)
 	if with_cover and floor_index >= 3:
 		_place_cover(data, floor_index, service.stream(&"cover"))
 	service.free()
@@ -69,11 +74,40 @@ static func _place_cover(data: FloorData, depth: int, rng: RandomNumberGenerator
 		data.grid.cover[cell] = GridMapData.Cover.PILLAR if rng.randi_range(0, 1) else GridMapData.Cover.CRATE
 
 
+## Returns dead-end rooms off the required route eligible to hold a currency miniboss.
+static func eligible_currency_rooms(data: FloorData) -> Array[Rect2i]:
+	return _currency_room_candidates(data)["rooms"]
+
+
 ## Only dead ends off the required route are optional. Generated corridors
 ## always meet a room at the midpoint of one side.
-static func _choose_currency_room(data: FloorData, rng: RandomNumberGenerator) -> void:
-	if rng.randi_range(0, 1) == 0:
+static func _choose_currency_room(
+	data: FloorData,
+	rng: RandomNumberGenerator,
+	currency_chance: float = RewardConfig.CURRENCY_MINIBOSS_BASE_CHANCE
+) -> void:
+	if not _roll_currency_chance(rng, currency_chance):
 		return
+	var found := _currency_room_candidates(data)
+	var candidates: Array[Rect2i] = found["rooms"]
+	var doors: Array[Vector2i] = found["doors"]
+	if not candidates.is_empty():
+		var pick := rng.randi_range(0, candidates.size() - 1)
+		data.currency_room = candidates[pick]
+		data.currency_door = doors[pick]
+
+
+static func _roll_currency_chance(rng: RandomNumberGenerator, chance: float) -> bool:
+	# Uses one draw on the stream; bit 0 matches randi_range(0, 1) so chance == 0.5
+	# reproduces the exact legacy 50% coin flip while staying monotonic for higher chances.
+	var raw := rng.randi()
+	var bit := raw & 1
+	var frac := float(raw >> 1) / 2147483648.0
+	var roll := (frac * 0.5) if bit == 1 else (0.5 + frac * 0.5)
+	return roll < chance
+
+
+static func _currency_room_candidates(data: FloorData) -> Dictionary:
 	var candidates: Array[Rect2i] = []
 	var doors: Array[Vector2i] = []
 	for room in data.rooms:
@@ -91,10 +125,7 @@ static func _choose_currency_room(data: FloorData, rng: RandomNumberGenerator) -
 		if entrances.size() == 1:
 			candidates.append(room)
 			doors.append(entrances[0])
-	if not candidates.is_empty():
-		var pick := rng.randi_range(0, candidates.size() - 1)
-		data.currency_room = candidates[pick]
-		data.currency_door = doors[pick]
+	return {"rooms": candidates, "doors": doors}
 
 
 ## Closes a deterministic share of doorways on a separate stream so rooms and placements

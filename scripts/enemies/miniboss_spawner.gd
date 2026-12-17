@@ -31,6 +31,59 @@ static func choose_spawn_cell(
 	return candidates[rng.randi_range(0, candidates.size() - 1)]
 
 
+## Price of the cheapest upgrade the knight can still buy, or -1 if none remain.
+static func cheapest_upgrade_cost(upgrades: RunUpgrades) -> int:
+	if upgrades == null:
+		return -1
+	var cheapest := -1
+	for id: StringName in SkillTree.reachable(upgrades.owned_levels()):
+		var price := upgrades.cost_of_next(id)
+		if price > 0 and (cheapest < 0 or price < cheapest):
+			cheapest = price
+	return cheapest
+
+
+## Pre-generation estimate of kill currency obtainable on this floor from its
+## planned enemies, excluding the optional currency miniboss and chests.
+static func estimated_floor_currency(
+	floor_index: int, run_seed: int = 0, difficulty: int = 0
+) -> int:
+	var plan := EnemySpawner.composition_plan(run_seed, floor_index, difficulty)
+	var normal_enemies := (
+		CombatConfig.basic_demon_count_for_floor(floor_index)
+		+ CombatConfig.swarm_group_count_for_floor(floor_index) * CombatConfig.SWARM_GROUP_SIZE
+		+ int(plan.ranged_count)
+		+ int(plan.rush_packs) * CombatConfig.RUSH_PACK_SIZE
+		+ int(plan.grenadier_count)
+		+ int(plan.carrier)
+		+ (1 if floor_index >= CombatConfig.DIAGONAL_SHOOTER_FIRST_FLOOR else 0)
+		+ (1 if floor_index >= CombatConfig.SLOW_SWIPE_FIRST_FLOOR else 0)
+	)
+	var total := normal_enemies * RewardConfig.NORMAL_KILL_CURRENCY
+	if plan.elite:
+		total += RewardConfig.ELITE_KILL_CURRENCY
+	if floor_index >= CombatConfig.MINIBOSS_FIRST_FLOOR:
+		total += RewardConfig.MINIBOSS_KILL_CURRENCY
+	if floor_index == CombatConfig.BOSS_FLOOR:
+		total += RewardConfig.BOSS_KILL_CURRENCY
+	return total
+
+
+## Adaptive spawn chance for the optional currency miniboss room based on deficit:
+## cheapest upgrade price minus (saved currency + estimated floor currency).
+static func currency_room_chance(
+	cheapest_cost: int, saved_currency: int, floor_currency: int
+) -> float:
+	if cheapest_cost <= 0:
+		return RewardConfig.CURRENCY_MINIBOSS_BASE_CHANCE
+	var deficit := cheapest_cost - (saved_currency + floor_currency)
+	if deficit <= 0:
+		return RewardConfig.CURRENCY_MINIBOSS_BASE_CHANCE
+	if float(deficit) > float(cheapest_cost) * RewardConfig.CURRENCY_MINIBOSS_SEVERE_DEFICIT_RATIO:
+		return RewardConfig.CURRENCY_MINIBOSS_SEVERE_CHANCE
+	return RewardConfig.CURRENCY_MINIBOSS_MILD_CHANCE
+
+
 ## Called after the normal roster and hazards so neither is displaced.
 static func currency_guard(
 	data: FloorData, player: PlayerState, board: TelegraphBoard,

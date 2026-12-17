@@ -358,11 +358,11 @@ func test_bad_data_is_rejected_without_side_effects() -> void:
 		invalid_payloads.append(d)
 
 	# Missing every required top-level key ("doors", "chests", "potions", "has_potion", "electric_phases", "fire_vent_phases", "breach_phases", "spike_cells",
-	# "currency_reward_granted", "difficulty", "action_points", "damage_taken", "enemies_killed" and "skill_layout" are optional for older v2 saves).
+	# "currency_reward_granted", "currency_chance", "difficulty", "action_points", "damage_taken", "enemies_killed" and "skill_layout" are optional for older v2 saves).
 	for key: String in baseline.keys():
 		if key in [
 			"doors", "chests", "potions", "has_potion", "electric_phases", "fire_vent_phases", "breach_phases", "spike_cells",
-			"currency_reward_granted", "difficulty", "action_points", "damage_taken", "enemies_killed", "skill_layout",
+			"currency_reward_granted", "currency_chance", "difficulty", "action_points", "damage_taken", "enemies_killed", "skill_layout",
 		]:
 			continue
 		var d := baseline.duplicate(true)
@@ -390,6 +390,11 @@ func test_bad_data_is_rejected_without_side_effects() -> void:
 		["turn", -1],
 		["turn", 2.5],
 		["currency_reward_granted", 1],
+		["currency_chance", -0.1],
+		["currency_chance", 1.1],
+		["currency_chance", "0.5"],
+		["currency_chance", true],
+		["currency_chance", NAN],
 		["chests", "bad"],
 		["chests", [{"cell": [0, 0], "opened": false}]],
 		["potions", "bad"],
