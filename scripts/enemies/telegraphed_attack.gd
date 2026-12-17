@@ -10,6 +10,8 @@ var _origin: Vector2i
 var _damage: int
 var _due: int
 var _dead := false
+## Lane color on the board; set once by the owning enemy.
+var style := TelegraphBoard.Style.DEFAULT
 
 
 func _init(board: TelegraphBoard, enemy: DamageableEntity) -> void:
@@ -34,15 +36,16 @@ func begin(
 	_origin = origin
 	_damage = damage_half_hearts
 	_due = turn + warning_turns
-	_board.add(get_instance_id(), cells)
+	_board.add(get_instance_id(), cells, style)
 	return true
 
 
-## A hit or a dodge spends the enemy's entire turn.
-func advance(turn: int, player_cell: Vector2i) -> bool:
+## A hit or a dodge spends the enemy's entire turn. Pass reaches = false when something
+## now stands between the origin and the knight, so the shot lands but misses.
+func advance(turn: int, player_cell: Vector2i, reaches: bool = true) -> bool:
 	if not is_active() or turn != _due:
 		return false
-	var hit := _board.covers(get_instance_id(), player_cell)
+	var hit := reaches and _board.covers(get_instance_id(), player_cell)
 	var damage := _damage
 	var source := _from_cell(player_cell)
 	cancel()
@@ -50,6 +53,18 @@ func advance(turn: int, player_cell: Vector2i) -> bool:
 		hit_player.emit(damage, source)
 	resolved.emit(hit)
 	return true
+
+
+## Where the active warning was fired from.
+func origin() -> Vector2i:
+	return _origin
+
+
+## The active warning's cells in the order they were locked (from the origin outward).
+func lane_cells() -> Array[Vector2i]:
+	if not is_active():
+		return []
+	return _board.warning_cells(get_instance_id())
 
 
 func cancel() -> void:

@@ -39,7 +39,8 @@ func _init(
 	_health.died.connect(_on_player_died)
 	_spawn_enemies(run_seed, floor_index)
 	var demo := DemonstrationDemon.place(_data, run_seed, floor_index, enemies)
-	if _data.currency_room.has_area():
+	var needs_diagonal := floor_index >= CombatConfig.DIAGONAL_SHOOTER_FIRST_FLOOR
+	if _data.currency_room.has_area() or needs_diagonal:
 		# Reserve the same cells as Main without changing simulated hazards.
 		var occupied := HazardPlacer.floor_start_occupied(enemies, demo)
 		var strips := HazardPlacer.place(_data, run_seed, floor_index, occupied)
@@ -55,6 +56,15 @@ func _init(
 		var guard := MinibossSpawner.currency_guard(_data, _player, _board, enemies, reserved)
 		if guard != null:
 			_register(guard, RewardConfig.Tier.MINIBOSS)
+		if needs_diagonal:
+			var chests := ChestPlacer.place(_data, run_seed, floor_index, enemies, demo, reserved)
+			var potions := PotionPlacer.place(_data, run_seed, floor_index, enemies, demo, reserved, chests)
+			var taken := DiagonalShooter.floor_start_taken(
+				_player.cell, enemies, demo, reserved, chests, potions
+			)
+			var shooter := DiagonalShooter.spawn(_data, run_seed, floor_index, _player, _board, taken)
+			if shooter != null:
+				_register(shooter)
 
 
 ## Plays until every enemy is dead, the knight dies, or max_turns have passed.

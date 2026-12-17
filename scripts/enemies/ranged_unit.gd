@@ -16,8 +16,11 @@ var _player: PlayerState
 var _turns_ref: WeakRef
 
 
-func _init(start: Vector2i, grid: GridMapData, player: PlayerState, board: TelegraphBoard) -> void:
-	super(start, CombatConfig.RANGED_UNIT_HP)
+func _init(
+	start: Vector2i, grid: GridMapData, player: PlayerState, board: TelegraphBoard,
+	max_hp: int = CombatConfig.RANGED_UNIT_HP
+) -> void:
+	super(start, max_hp)
 	_grid = grid
 	_player = player
 	attack = TelegraphedAttack.new(board, self)
@@ -130,7 +133,7 @@ func take_turn(turn: int) -> void:
 		investigating = false
 		patrolling = false
 	if attack.is_active():
-		attack.advance(turn, _player.cell)
+		attack.advance(turn, _player.cell, _shot_reaches_player())
 		return
 	if investigating:
 		_investigate_step()
@@ -143,26 +146,40 @@ func take_turn(turn: int) -> void:
 		if not awake:
 			return
 
-	var delta := _player.cell - cell
-	var distance := absi(delta.x) + absi(delta.y)
-	if distance <= CombatConfig.RANGED_UNIT_RANGE and (delta.x == 0 or delta.y == 0):
-		var lane: Array[Vector2i] = []
-		for i in range(1, CombatConfig.RANGED_UNIT_RANGE + 1):
-			var target := cell + delta.sign() * i
-			if not _grid.is_open(target):
-				break
-			lane.append(target)
-		if lane.has(_player.cell):
-			_face(delta.sign())
-			attack.begin(cell, lane, CombatConfig.RANGED_UNIT_DAMAGE_HALF_HEARTS, turn)
-			return
+	if _try_fire(turn):
+		return
 
-	var next := _choose_step(distance)
+	var delta := _player.cell - cell
+	var next := _choose_step(absi(delta.x) + absi(delta.y))
 	if next != cell:
 		_face(next - cell)
 		if _try_break_door(next):
 			return
 		cell = next
+
+
+## Locks a straight lane through the knight when one is in range. Returns true if it fired.
+func _try_fire(turn: int) -> bool:
+	var delta := _player.cell - cell
+	var distance := absi(delta.x) + absi(delta.y)
+	if distance > CombatConfig.RANGED_UNIT_RANGE or (delta.x != 0 and delta.y != 0):
+		return false
+	var lane: Array[Vector2i] = []
+	for i in range(1, CombatConfig.RANGED_UNIT_RANGE + 1):
+		var target := cell + delta.sign() * i
+		if not _grid.is_open(target):
+			break
+		lane.append(target)
+	if not lane.has(_player.cell):
+		return false
+	_face(delta.sign())
+	attack.begin(cell, lane, CombatConfig.RANGED_UNIT_DAMAGE_HALF_HEARTS, turn)
+	return true
+
+
+## Whether a due shot still reaches the knight. Regular shots always hit their whole lane.
+func _shot_reaches_player() -> bool:
+	return true
 
 
 ## Breaks a closed door without hearing the noise of our own break (other

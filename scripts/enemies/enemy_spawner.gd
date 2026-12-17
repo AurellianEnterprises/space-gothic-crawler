@@ -285,6 +285,8 @@ static func from_dict(
 			enemy = RushCrawler.new(cell, grid, player, board)
 		"ranged":
 			enemy = RangedUnit.new(cell, grid, player, board)
+		"diagonal":
+			enemy = DiagonalShooter.new(cell, grid, player, board)
 		"grenadier":
 			var g_type := Grenadier.type_from_name(String(row.grenade_type))
 			var acid_seed := Grenadier.floor_acid_seed(run_seed, floor_index)

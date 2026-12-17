@@ -63,7 +63,10 @@ func test_floors_spawn_the_same_enemies_as_the_game() -> void:
 	)
 	var expected: Array = main.enemies.map(_describe)
 	assert_eq(sim.enemies.map(_describe), expected)
-	assert_eq(sim.enemies.filter(func(e: DamageableEntity) -> bool: return e is RangedUnit).size(), 2)
+	assert_eq(sim.enemies.filter(
+		func(e: DamageableEntity) -> bool: return e is RangedUnit and not e is DiagonalShooter
+	).size(), 2)
+	assert_eq(sim.enemies.filter(func(e: DamageableEntity) -> bool: return e is DiagonalShooter).size(), 1)
 
 
 func test_buying_takes_the_first_affordable_picks_and_pays_for_them() -> void:

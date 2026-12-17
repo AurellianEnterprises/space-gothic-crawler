@@ -34,6 +34,8 @@ const KNIGHT_TEXTURE := "res://assets/placeholder/knight_placeholder.svg"
 ## Drawn facing north.
 const BASIC_DEMON_TEXTURE := "res://assets/placeholder/basic_demon_placeholder.svg"
 const RANGED_UNIT_TEXTURE := "res://assets/placeholder/enemy_ranged_placeholder.svg"
+const DIAGONAL_SHOOTER_TEXTURE := "res://assets/placeholder/enemy_diagonal_placeholder.svg"
+const DIAGONAL_DANGER_TEXTURE := "res://assets/placeholder/telegraph_diagonal_placeholder.svg"
 const GRENADIER_ELECTRIC_TEXTURE := "res://assets/placeholder/enemy_grenadier_electric_placeholder.svg"
 const GRENADIER_FIRE_TEXTURE := "res://assets/placeholder/enemy_grenadier_fire_placeholder.svg"
 const GRENADIER_VACUUM_TEXTURE := "res://assets/placeholder/enemy_grenadier_vacuum_placeholder.svg"
