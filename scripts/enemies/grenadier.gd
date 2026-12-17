@@ -225,19 +225,25 @@ func _target_cells_for(target: Vector2i) -> Array[Vector2i]:
 		Type.ELECTRIC:
 			return _electric_strip(target)
 		Type.FIRE, Type.VACUUM:
-			return [target]
+			var single: Array[Vector2i] = [target]
+			return single
 		Type.ACID:
 			return _acid_square(target)
-	return [target]
+	var fallback: Array[Vector2i] = [target]
+	return fallback
 
 
 func _electric_strip(target: Vector2i) -> Array[Vector2i]:
-	var ns := _strip_along(target, Vector2i.DOWN)
-	var ew := _strip_along(target, Vector2i.RIGHT)
+	var ns: Array[Vector2i] = _strip_along(target, Vector2i.DOWN)
+	var ew: Array[Vector2i] = _strip_along(target, Vector2i.RIGHT)
 	if ns.size() != ew.size():
-		return ns if ns.size() > ew.size() else ew
+		if ns.size() > ew.size():
+			return ns
+		return ew
 	var delta := target - cell
-	return ns if absi(delta.y) >= absi(delta.x) else ew
+	if absi(delta.y) >= absi(delta.x):
+		return ns
+	return ew
 
 
 func _strip_along(target: Vector2i, axis: Vector2i) -> Array[Vector2i]:
@@ -246,14 +252,22 @@ func _strip_along(target: Vector2i, axis: Vector2i) -> Array[Vector2i]:
 	var prev_open := _grid.is_open(prev)
 	var next_open := _grid.is_open(next)
 	if prev_open and next_open:
-		return [prev, target, next]
+		var centered: Array[Vector2i] = [prev, target, next]
+		return centered
 	if next_open:
 		var next2 := target + axis * 2
-		return [target, next, next2] if _grid.is_open(next2) else [target, next]
+		var strip: Array[Vector2i] = [target, next]
+		if _grid.is_open(next2):
+			strip.append(next2)
+		return strip
 	if prev_open:
 		var prev2 := target - axis * 2
-		return [prev2, prev, target] if _grid.is_open(prev2) else [prev, target]
-	return [target]
+		var strip: Array[Vector2i] = [prev, target]
+		if _grid.is_open(prev2):
+			strip.push_front(prev2)
+		return strip
+	var single: Array[Vector2i] = [target]
+	return single
 
 
 func _acid_square(center: Vector2i) -> Array[Vector2i]:
