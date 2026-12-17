@@ -7,7 +7,7 @@ extends DamageableEntity
 ## on each turn it attacks if cardinally adjacent to the player, or otherwise
 ## follows a shortest BFS path (N, E, S, W order), queueing on excessive detours.
 ## While it also sees an awake ranged ally, it herds instead: it heads for the
-## tile beside the knight on the side away from that ally (see `_herd_step`).
+## tile beside the knight on the side away from that ally (see `_herd_route`).
 
 ## Emitted once when the demon first spots the player and wakes up.
 signal woke_up(demon: BasicDemon)
@@ -26,6 +26,9 @@ signal attacked_player(
 )
 
 const MAX_DETOUR_CELLS := 2
+
+## Maximum extra steps a herd route may take over the direct route (-1 = no cap).
+var herd_max_extra_steps: int = CombatConfig.HERD_MAX_EXTRA_STEPS
 
 var facing: Facing.Dir = Facing.Dir.SOUTH
 var _interrupted := false
@@ -158,10 +161,18 @@ static func _dir_from_offset(delta: Vector2i) -> Facing.Dir:
 
 
 func _find_next_step() -> Vector2i:
-	var herd_step := _herd_step()
-	if herd_step != cell:
-		return herd_step
-	var direct := _bfs_path(false)
+	var direct: Array[Vector2i] = []
+	var has_direct := false
+	var herd_route := _herd_route()
+	if not herd_route.is_empty():
+		if herd_max_extra_steps < 0:
+			return herd_route[0]
+		direct = _bfs_path(false)
+		has_direct = true
+		if direct.is_empty() or herd_route.size() <= direct.size() + herd_max_extra_steps:
+			return herd_route[0]
+	if not has_direct:
+		direct = _bfs_path(false)
 	if direct.is_empty():
 		return cell
 	for tile in direct:
@@ -177,30 +188,27 @@ func _find_next_step() -> Vector2i:
 
 ## Herding (#170): when this demon sees the knight and an awake ranged ally,
 ## it heads for the tile beside the knight on the side away from that ally,
-## so the knight is pushed toward the ally's firing lane. Returns `cell` when
-## there is nothing to herd toward, which means "chase as usual".
-func _herd_step() -> Vector2i:
+## so the knight is pushed toward the ally's firing lane. Returns an empty
+## array when there is nothing to herd toward, which means "chase as usual".
+func _herd_route() -> Array[Vector2i]:
 	# Only plain basic demons herd; Carrier and Elite keep their own movement.
 	if get_script() != BasicDemon:
-		return cell
+		return []
 	if not has_line_of_sight(_grid, cell, _player.cell):
-		return cell
+		return []
 	var ally := _visible_ranged_ally()
 	if ally == null:
-		return cell
+		return []
 	var target := _herd_target(ally.cell)
 	if target == _player.cell:
-		return cell
+		return []
 	var blocked := func(tile: Vector2i) -> bool:
 		return (
 			tile == _player.cell
 			or _is_occupied_by_other_demon(tile)
 			or _grid.is_hazard_blocked_for_enemy(tile)
 		)
-	var route := DoorBreaking.path(_grid, cell, {target: true}, blocked)
-	if route.is_empty():
-		return cell
-	return route[0]
+	return DoorBreaking.path(_grid, cell, {target: true}, blocked)
 
 
 ## First awake, living ranged unit (in turn order) this demon can see, or null.
