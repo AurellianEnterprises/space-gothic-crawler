@@ -6,10 +6,33 @@ const _HIT_TINT := Color(1.0, 0.15, 0.15)
 const _HIT_FLASH_SECONDS := 0.35
 
 var _flash: Tween
+var _marks: Dictionary[StringName, ColorRect] = {}
 
 
 func _ready() -> void:
 	texture = load(WorldConfig.KNIGHT_TEXTURE)
+	# Pixel coordinates in the north-facing 24x24 placeholder.
+	_add_mark(&"keen_edge", Rect2(19, 8, 2, 1))
+	_add_mark(&"wide_sweep", Rect2(19, 6, 2, 1))
+	_add_mark(&"true_aim", Rect2(2, 11, 4, 1))
+	_add_mark(&"piercing_shot", Rect2(2, 13, 4, 1))
+
+
+func _add_mark(id: StringName, pixels: Rect2) -> void:
+	var mark := ColorRect.new()
+	mark.name = id
+	mark.color = Color("#b9a06a")
+	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mark.position = pixels.position - texture.get_size() / 2
+	mark.size = pixels.size
+	mark.hide()
+	add_child(mark)
+	_marks[id] = mark
+
+
+func show_equipment(upgrades: RunUpgrades) -> void:
+	for id in _marks:
+		_marks[id].visible = upgrades.level(id) > 0
 
 
 func show_player(player: PlayerState) -> void:

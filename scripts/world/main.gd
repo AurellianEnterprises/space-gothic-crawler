@@ -383,6 +383,7 @@ func _connect_run_systems() -> void:
 	health.died.connect(_on_player_died_sound)
 	upgrades.purchased.connect(_on_upgrade_bought)
 	upgrades.purchased.connect(_on_upgrades_purchased)
+	_knight.show_equipment(upgrades)
 	_control_hints.watch(turns)
 	_hearts.show_health(health.half_hearts, health.max_half_hearts)
 	_currency_counter.show_total(currency.total)
@@ -927,6 +928,7 @@ func _discovered_upgrades() -> Array:
 
 
 func _on_upgrades_purchased(basket: Array[StringName]) -> void:
+	_knight.show_equipment(upgrades)
 	if _is_saving() and not save_slots.record_purchase(active_slot, basket):
 		push_warning("Could not persist upgrade discovery for slot %d" % active_slot)
 	var melee_damage := upgrades.melee_damage()

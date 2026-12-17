@@ -5,7 +5,14 @@
 <rect x="6" y="10" width="12" height="10" fill="#c9ccd6"/>
 <rect x="4" y="12" width="2" height="6" fill="#8a8fa0"/>
 <rect x="18" y="12" width="2" height="6" fill="#8a8fa0"/>
-<rect x="8" y="16" width="8" height="4" fill="#8e2a35"/>
+<rect x="8" y="16" width="8" height="4" fill="#3a3d4b"/>
+<!-- Pistol with a recessed grip and sword with a stepped point. -->
+<path fill="#14151c" d="M2 5h4v3h1v7H1V8h1z"/>
+<path fill="#8a8fa0" d="M3 6h2v3H3zM2 9h4v1H2z"/>
+<rect x="2" y="11" width="4" height="3" fill="#3a3d4b"/>
+<path fill="#14151c" d="M19 1h2v2h1v7h1v3h-6v-3h1V3h1z"/>
+<rect x="19" y="3" width="2" height="7" fill="#c9ccd6"/>
+<rect x="18" y="11" width="4" height="1" fill="#8a8fa0"/>
 <rect x="11" y="1" width="2" height="2" fill="#ffcf5a"/>
 <rect x="10" y="3" width="4" height="2" fill="#ffcf5a"/>
 <rect x="9" y="5" width="6" height="2" fill="#ffcf5a"/>

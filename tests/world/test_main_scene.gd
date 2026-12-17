@@ -45,6 +45,42 @@ func _overlay_text() -> String:
 	return (overlay.find_child("Label", true, false) as Label).text
 
 
+func _check_equipment(view: KnightView, owned: Array[StringName]) -> void:
+	for id in [&"keen_edge", &"wide_sweep", &"true_aim", &"piercing_shot"]:
+		var mark: ColorRect = view.get_node(NodePath(id))
+		assert_eq(mark.visible, id in owned, str(id))
+		assert_eq(mark.color, Color("#b9a06a"))
+
+
+func test_weapon_marks_follow_purchases_and_reload() -> void:
+	var owned: Array[StringName] = []
+	_check_equipment(knight, owned)
+	for id in [&"keen_edge", &"keen_edge", &"true_aim", &"wide_sweep", &"piercing_shot"]:
+		var basket: Array[StringName] = [id]
+		main.upgrades.apply_purchase(basket)
+		owned.append(id)
+		_check_equipment(knight, owned)
+		var restored: Node2D = load(MAIN_SCENE).instantiate()
+		assert_eq(restored.resume_from(RunSnapshot.capture(main)), OK)
+		viewport.add_child(restored)
+		_check_equipment(restored.get_node("World/Knight"), owned)
+		restored.free()
+
+
+func test_dash_keeps_shove_icon_after_reload() -> void:
+	var basket: Array[StringName] = [&"quick_shove", &"dash"]
+	main.upgrades.apply_purchase(basket)
+	var restored: Node2D = load(MAIN_SCENE).instantiate()
+	assert_eq(restored.resume_from(RunSnapshot.capture(main)), OK)
+	viewport.add_child(restored)
+	assert_eq(restored.upgrades.level(&"dash"), 1)
+	var button: TextureButton = restored.get_node("Hud/ActionButtons").find_child(
+		GameActions.UTILITY, true, false
+	)
+	assert_eq(button.texture_normal.resource_path, "res://assets/placeholder/button_utility_shove_placeholder.svg")
+	restored.free()
+
+
 func test_is_the_main_scene() -> void:
 	# The game opens on the slot screen (#66), which runs this scene for the chosen slot.
 	# The editor may store the path as a uid:// reference.
