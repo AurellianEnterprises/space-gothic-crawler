@@ -23,9 +23,17 @@ func _init(tiles: Array[Vector2i], off: int, warn: int, on: int, offset: int = 0
 
 
 func phase() -> Phase:
-	if _tick < _off:
+	return _phase_at(_tick)
+
+
+func next_phase() -> Phase:
+	return _phase_at((_tick + 1) % _period)
+
+
+func _phase_at(tick_value: int) -> Phase:
+	if tick_value < _off:
 		return Phase.OFF
-	return Phase.WARN if _tick < _on_start else Phase.ON
+	return Phase.WARN if tick_value < _on_start else Phase.ON
 
 
 ## Position in the off -> warn -> on cycle, for saving.

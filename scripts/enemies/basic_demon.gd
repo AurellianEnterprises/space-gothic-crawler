@@ -192,7 +192,11 @@ func _herd_step() -> Vector2i:
 	if target == _player.cell:
 		return cell
 	var blocked := func(tile: Vector2i) -> bool:
-		return tile == _player.cell or _is_occupied_by_other_demon(tile)
+		return (
+			tile == _player.cell
+			or _is_occupied_by_other_demon(tile)
+			or _grid.is_hazard_blocked_for_enemy(tile)
+		)
 	var route := DoorBreaking.path(_grid, cell, {target: true}, blocked)
 	if route.is_empty():
 		return cell
@@ -221,7 +225,11 @@ func _herd_target(ranged_cell: Vector2i) -> Vector2i:
 		if step.x * away.x + step.y * away.y <= 0:
 			continue
 		var tile := _player.cell + step
-		if not _grid.is_walkable(tile) or _is_occupied_by_other_demon(tile):
+		if (
+			not _grid.is_walkable(tile)
+			or _is_occupied_by_other_demon(tile)
+			or _grid.is_hazard_blocked_for_enemy(tile)
+		):
 			continue
 		return tile
 	return _player.cell
@@ -230,7 +238,11 @@ func _herd_target(ranged_cell: Vector2i) -> Vector2i:
 ## Excludes the starting cell and the knight.
 func _bfs_path(avoid_demons: bool) -> Array[Vector2i]:
 	var blocked := func(tile: Vector2i) -> bool:
-		return tile != _player.cell and avoid_demons and _is_occupied_by_other_demon(tile)
+		if tile == _player.cell:
+			return false
+		if _grid.is_hazard_blocked_for_enemy(tile):
+			return true
+		return avoid_demons and _is_occupied_by_other_demon(tile)
 	var route := DoorBreaking.path(_grid, cell, {_player.cell: true}, blocked)
 	if not route.is_empty():
 		route.pop_back()

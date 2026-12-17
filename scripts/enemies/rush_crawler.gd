@@ -244,7 +244,7 @@ func _find_next_step() -> Vector2i:
 
 func _bfs_next_step(goals: Dictionary[Vector2i, bool], avoid_actors: bool) -> Vector2i:
 	var blocked := func(tile: Vector2i) -> bool:
-		if tile == _player.cell:
+		if tile == _player.cell or _grid.is_hazard_blocked_for_enemy(tile):
 			return true
 		return avoid_actors and _is_occupied_by_other_actor(tile)
 	var route := DoorBreaking.path(_grid, cell, goals, blocked)

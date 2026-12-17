@@ -134,11 +134,20 @@ func _choose_step(distance: int) -> Vector2i:
 		return super(distance)
 	var knight := _player.cell
 	var off_lines := func(tile: Vector2i) -> bool:
-		return tile.x == knight.x or tile.y == knight.y or _blocked_by_other(tile, actors)
+		return (
+			tile.x == knight.x
+			or tile.y == knight.y
+			or _blocked_by_other(tile, actors)
+			or _grid.is_hazard_blocked_for_enemy(tile)
+		)
 	var route := DoorBreaking.path(_grid, cell, goals, off_lines)
 	if route.is_empty():
 		var any_route := func(tile: Vector2i) -> bool:
-			return tile == knight or _blocked_by_other(tile, actors)
+			return (
+				tile == knight
+				or _blocked_by_other(tile, actors)
+				or _grid.is_hazard_blocked_for_enemy(tile)
+			)
 		route = DoorBreaking.path(_grid, cell, goals, any_route)
 	if route.is_empty():
 		return super(distance)
