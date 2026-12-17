@@ -90,9 +90,13 @@ func _submit(event: InputEvent) -> bool:
 		else:
 			_turns.submit_action(TurnAction.utility())
 	elif event.is_action_pressed(GameActions.WAIT_INTERACT):
+		if _turns.attacked_this_turn:
+			return true
 		if not (_interaction_handler.is_valid() and _interaction_handler.call()):
 			_turns.submit_action(TurnAction.wait())
 	elif event.is_action_pressed(GameActions.DRINK_POTION):
+		if _turns.attacked_this_turn:
+			return true
 		if _potion_handler.is_valid():
 			_potion_handler.call()
 	else:

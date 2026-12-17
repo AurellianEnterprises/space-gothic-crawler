@@ -289,21 +289,28 @@ func _rebuild_tree(defs: Array[UpgradeDef]) -> void:
 		var grid := GridContainer.new()
 		grid.name = "Grid"
 		grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		grid.columns = cols.size()
+		grid.columns = mini(2, cols.size())
 		grid.add_theme_constant_override(&"h_separation", _COL_SEPARATION)
 		grid.add_theme_constant_override(&"v_separation", _ROW_SEPARATION)
 		panel.add_child(grid)
 
-		for y in rows:
-			for x in cols:
-				var pos := Vector2i(x, y)
-				if by_pos.has(pos):
-					grid.add_child(_build_node(by_pos[pos]))
-				else:
-					var spacer := Control.new()
-					spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-					spacer.custom_minimum_size = Vector2(_NODE_WIDTH, _NODE_HEIGHT)
-					grid.add_child(spacer)
+		# Wrap whole columns together so prerequisite pairs stay aligned in portrait.
+		for start in range(0, cols.size(), grid.columns):
+			for y in rows:
+				if start > 0 and not by_pos.has(Vector2i(cols[start], y)):
+					continue
+				for offset in grid.columns:
+					if start + offset >= cols.size():
+						break
+					var x: int = cols[start + offset]
+					var pos := Vector2i(x, y)
+					if by_pos.has(pos):
+						grid.add_child(_build_node(by_pos[pos]))
+					else:
+						var spacer := Control.new()
+						spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+						spacer.custom_minimum_size = Vector2(_NODE_WIDTH, _NODE_HEIGHT)
+						grid.add_child(spacer)
 
 
 func _build_node(def: UpgradeDef) -> Button:

@@ -3,7 +3,7 @@ extends RefCounted
 ## Rules for moving and turning the player, resolved through TurnManager.
 ##
 ## - A 1-tile move or short move (up to PLAYER_SHORT_MOVE_RANGE walkable steps) costs 1 AP.
-## - A free dash (up to PLAYER_DASH_RANGE walkable steps) costs 2 AP and ends the turn.
+## - A standard dash (up to PLAYER_DASH_RANGE walkable steps) costs 2 AP and ends the turn.
 ## - Turning in place changes only the facing and costs 1 AP.
 ## - Blocked or unreachable moves, or a turn to the current facing, are rejected:
 ##   nothing changes and no AP is spent.
@@ -11,6 +11,8 @@ extends RefCounted
 ## PlayerState is updated step by step before the action is submitted, so an optional
 ## step handler can resolve hazards/pickups on every tile crossed and every TurnManager
 ## signal and actor sees the player's final cell and facing.
+
+signal discounted_dash(origin: Vector2i, destination: Vector2i)
 
 ## TurnAction payload key holding the Facing.Dir of a MOVE or TURN.
 const DIRECTION := &"direction"
@@ -53,7 +55,7 @@ func try_move(dir: Facing.Dir) -> bool:
 	return _execute_path([Facing.cell_front(_player.cell, dir)], false)
 
 
-## Returns reachable tiles split into 1-AP short-move tiles and 2-AP dash tiles,
+## Returns reachable tiles split into 1-AP short-move tiles and dash tiles,
 ## both ordered deterministically by BFS in N, E, S, W order.
 func reachable_cells() -> Dictionary:
 	var short_move: Array[Vector2i] = []
@@ -94,7 +96,7 @@ func can_move_to(target: Vector2i) -> bool:
 
 
 ## Moves along the shortest walkable path to target. Costs 1 AP for short-move range
-## and 2 AP (ending the turn) for dash range. Returns false if unreachable or mid-turn.
+## and normally 2 AP for dash range. Returns false if unreachable or mid-turn.
 func try_move_to(target: Vector2i) -> bool:
 	if not _turns.is_waiting_for_player():
 		return false
@@ -102,6 +104,9 @@ func try_move_to(target: Vector2i) -> bool:
 	if path.is_empty():
 		return false
 	var is_dash := path.size() > CombatConfig.PLAYER_SHORT_MOVE_RANGE
+	if is_dash and _turns.dash.ready(_turns.upgrades):
+		_turns.dash.consume()
+		return _execute_path(path, false, true)
 	return _execute_path(path, is_dash)
 
 
@@ -123,7 +128,7 @@ func _can_enter(cell: Vector2i, actors: Array[Object]) -> bool:
 
 
 func _max_steps_for_ap() -> int:
-	if _turns.action_points >= CombatConfig.PLAYER_ACTION_POINTS:
+	if _turns.action_points >= CombatConfig.PLAYER_ACTION_POINTS or _turns.dash.ready(_turns.upgrades):
 		return maxi(CombatConfig.PLAYER_SHORT_MOVE_RANGE, CombatConfig.PLAYER_DASH_RANGE)
 	return CombatConfig.PLAYER_SHORT_MOVE_RANGE
 
@@ -154,7 +159,8 @@ func _compute_reach() -> Dictionary:
 	return {"dist": dist, "parent": parent, "order": order}
 
 
-func _execute_path(path: Array[Vector2i], ends_turn: bool) -> bool:
+func _execute_path(path: Array[Vector2i], ends_turn: bool, discounted := false) -> bool:
+	var origin := _player.cell
 	var walked: Array[Vector2i] = []
 	var last_dir := _player.facing
 	for next_cell in path:
@@ -164,6 +170,8 @@ func _execute_path(path: Array[Vector2i], ends_turn: bool) -> bool:
 		walked.append(next_cell)
 		if _step_handler.is_valid() and not bool(_step_handler.call(next_cell)):
 			break
+	if discounted:
+		discounted_dash.emit(origin, _player.cell)
 	var payload := {DIRECTION: last_dir, PATH: walked}
 	if ends_turn:
 		payload[TurnAction.ENDS_TURN] = true

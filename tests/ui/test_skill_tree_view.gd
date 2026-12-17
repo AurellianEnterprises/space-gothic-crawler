@@ -86,7 +86,7 @@ func test_tree_draws_three_branches_positions_edges_and_fits_portrait_width() ->
 	assert_lt(blade.get_global_rect().end.x, gun.get_global_rect().position.x)
 	assert_lt(gun.get_global_rect().end.x, spirit.get_global_rect().position.x)
 
-	# All 8 picks fit inside 1080x1920 with touch targets >= InputConfig.BUTTON_SIZE wide and no overlap.
+	# All picks fit inside 1080x1920 with touch targets >= InputConfig.BUTTON_SIZE wide and no overlap.
 	var screen_rect := Rect2(Vector2.ZERO, SCREEN)
 	var rects: Array[Rect2] = []
 	for id: StringName in UpgradeConfig.definitions:
@@ -128,7 +128,7 @@ func test_node_states_pips_and_edges_across_owned_sets() -> void:
 	# 1. Fresh run: tier 1 reachable, tier 2 locked and dimmed.
 	tree.show_owned({})
 	await wait_process_frames(2)
-	for id: StringName in [&"keen_edge", &"true_aim", &"extra_heart", &"quick_shove"]:
+	for id: StringName in [&"keen_edge", &"true_aim", &"extra_heart", &"quick_shove", &"run_and_gun"]:
 		assert_eq(tree.get_node_state(id), SkillTreeView.NodeState.REACHABLE, id)
 		assert_true(tree.is_node_reachable(id), id)
 		assert_eq(_content_alpha(tree.get_node_control(id)), 1.0, id)
@@ -269,7 +269,7 @@ func test_upgrade_screen_toggle_tree_taps_and_confirm_update() -> void:
 	assert_eq(basket_label.text, "4")
 	assert_eq(currency_label.text, "30")
 
-	# Footer buttons, toggle button, prices, and all 8 tree nodes fit cleanly on 1080x1920.
+	# Footer buttons, toggle button, prices, and all tree nodes fit cleanly on 1080x1920.
 	var screen_rect := Rect2(Vector2.ZERO, SCREEN)
 	for btn: Control in [close_btn, toggle_btn, confirm_btn]:
 		assert_true(btn.is_visible_in_tree(), btn.name)

@@ -89,3 +89,14 @@ func _floor_one_row(max_turns: int) -> Dictionary:
 
 func _describe(enemy: DamageableEntity) -> String:
 	return "%s at %s" % [enemy.get_script().get_global_name(), enemy.cell]
+
+
+func test_spirit_upgrades_repeat_for_same_seed() -> void:
+	var results := []
+	for attempt in 2:
+		var health := PlayerHealth.new()
+		var upgrades := RunUpgrades.new(health)
+		upgrades.apply_purchase([&"dash", &"run_and_gun"])
+		var sim := SimulatedFloor.new(42, 1, health, upgrades, RunCurrency.new())
+		results.append([sim.play(400), sim.turns_taken(), health.half_hearts])
+	assert_eq(results[0], results[1])

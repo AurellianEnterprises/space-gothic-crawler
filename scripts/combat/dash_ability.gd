@@ -1,29 +1,21 @@
 class_name DashAbility
-extends UtilityAbility
+extends RefCounted
+## Passive discount shared across floors. The activation turn is not a full cooldown turn.
 
-signal dashed(origin: Vector2i, destination: Vector2i)
-
-var _elevator: Vector2i
-
-
-func _init(elevator: Vector2i) -> void:
-	_elevator = elevator
-	id = &"dash"
-	icon_path = "res://assets/placeholder/button_utility_dash_placeholder.svg"
-	cooldown_turns = CombatConfig.DASH_COOLDOWN_TURNS
+var cooldown := 0
+var used_this_turn := false
 
 
-func use(grid: GridMapData, player: PlayerState, targets: Array[DamageableEntity]) -> bool:
-	var origin := player.cell
-	var step := Facing.offset(player.facing)
-	for i in CombatConfig.DASH_DISTANCE:
-		var next := player.cell + step
-		if next == _elevator or not grid.is_walkable(next):
-			break
-		if targets.any(func(enemy: DamageableEntity) -> bool: return enemy.is_alive() and enemy.cell == next):
-			break
-		player.cell = next
-	if player.cell == origin:
-		return false
-	dashed.emit(origin, player.cell)
-	return true
+func ready(upgrades: RunUpgrades) -> bool:
+	return cooldown == 0 and upgrades != null and upgrades.level(&"dash") > 0
+
+
+func consume() -> void:
+	cooldown = CombatConfig.DASH_COOLDOWN_TURNS
+	used_this_turn = true
+
+
+func end_turn() -> void:
+	if not used_this_turn and cooldown > 0:
+		cooldown -= 1
+	used_this_turn = false

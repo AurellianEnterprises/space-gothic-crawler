@@ -120,6 +120,7 @@ static func play_run(
 	run_seed: int, options: Dictionary[String, int], totals: Array[Dictionary]
 ) -> void:
 	var currency := RunCurrency.new()
+	var dash := DashAbility.new()
 	var owned: Array[StringName] = []
 	for i in totals.size():
 		# A new PlayerHealth per floor, because a dead knight can't be healed.
@@ -127,7 +128,7 @@ static func play_run(
 		var upgrades := RunUpgrades.new(health)
 		upgrades.apply_purchase(owned)
 
-		var sim := SimulatedFloor.new(run_seed, i + 1, health, upgrades, currency)
+		var sim := SimulatedFloor.new(run_seed, i + 1, health, upgrades, currency, dash)
 		var currency_before := currency.total
 		var result := sim.play(options["max-turns"])
 		var total := totals[i]

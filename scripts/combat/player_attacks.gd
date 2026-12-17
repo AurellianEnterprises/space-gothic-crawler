@@ -37,7 +37,6 @@ signal ranged_resolved(
 	damage: int
 )
 
-var _upgrades: RunUpgrades
 var _grid: GridMapData
 var _player: PlayerState
 var _turns: TurnManager
@@ -58,7 +57,7 @@ func _init(
 
 
 func set_upgrades(upgrades: RunUpgrades) -> void:
-	_upgrades = upgrades
+	_turns.upgrades = upgrades
 
 
 func add_target(target: DamageableEntity) -> bool:
@@ -95,16 +94,16 @@ static func melee_cells_for(
 
 
 func get_melee_cells() -> Array[Vector2i]:
-	var wide := _upgrades != null and _upgrades.level(&"wide_sweep") > 0
+	var wide := _turns.upgrades != null and _turns.upgrades.level(&"wide_sweep") > 0
 	return melee_cells_for(_player.cell, _player.facing, wide)
 
 
-## Executes a silent melee swing and consumes 1 turn.
+## Executes a silent melee swing.
 ## Returns false if called mid-turn.
 func try_melee() -> bool:
-	if not _turns.is_waiting_for_player():
+	if _turns.attacked_this_turn or not _turns.is_waiting_for_player():
 		return false
-	var damage := _upgrades.melee_damage() if _upgrades != null else CombatConfig.MELEE_DAMAGE
+	var damage := _turns.upgrades.melee_damage() if _turns.upgrades != null else CombatConfig.MELEE_DAMAGE
 	var cells := get_melee_cells()
 	var hit_targets: Array[DamageableEntity] = []
 	for cell in cells:
@@ -124,19 +123,19 @@ func try_melee() -> bool:
 	)
 
 
-## Fires a ranged shot straight along facing, emits noise, and consumes 1 turn.
+## Fires a ranged shot straight along facing and emits noise.
 ## Stops at the first live entity (second with Piercing Shot), blocking cell (wall / closed door), or grid edge.
 ## Returns false if called mid-turn.
 func try_ranged() -> bool:
-	if not _turns.is_waiting_for_player():
+	if _turns.attacked_this_turn or not _turns.is_waiting_for_player():
 		return false
-	var damage := _upgrades.ranged_damage() if _upgrades != null else CombatConfig.RANGED_DAMAGE
+	var damage := _turns.upgrades.ranged_damage() if _turns.upgrades != null else CombatConfig.RANGED_DAMAGE
 	var step := Facing.offset(_player.facing)
 	var path: Array[Vector2i] = []
 	var stop_cell := _player.cell
 	var stop_reason := RangedStop.NONE
 	var hit_targets: Array[DamageableEntity] = []
-	var piercing := _upgrades != null and _upgrades.level(&"piercing_shot") > 0
+	var piercing := _turns.upgrades != null and _turns.upgrades.level(&"piercing_shot") > 0
 	var probe := _player.cell + step
 	while _grid.is_in_bounds(probe):
 		if _is_blocking_cell(probe):

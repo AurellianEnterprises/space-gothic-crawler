@@ -109,7 +109,6 @@ const _COMBAT: Dictionary[String, Array] = {
 		&"SHOVE_DISTANCE",
 		&"SHOVE_COOLDOWN_TURNS",
 		&"SHOVE_CANCELS_WARNING",
-		&"DASH_DISTANCE",
 		&"DASH_COOLDOWN_TURNS",
 	],
 }

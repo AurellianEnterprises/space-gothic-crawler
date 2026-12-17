@@ -104,7 +104,6 @@ func test_capture_and_restore_preserves_run_state_and_derived_stats() -> void:
 	source.sanctification.plant(1)
 	source.sanctification.plant(3)
 	source.sanctification.plant(4)
-	source._equip_dash()
 	source.utility.set_cooldown(2)
 
 	var snap := RunSnapshot.capture(source)
@@ -137,8 +136,8 @@ func test_capture_and_restore_preserves_run_state_and_derived_stats() -> void:
 	assert_eq(target.upgrades.bonus_half_hearts(), 2)
 	assert_eq(target.attacks.get_melee_cells().size(), 5)
 
-	assert_true(target.utility.ability is DashAbility)
-	assert_eq(target.utility.ability.id, &"dash")
+	assert_true(target.utility.ability is ShoveAbility)
+	assert_eq(target.utility.ability.id, &"shove")
 	assert_eq(target.utility.cooldown_remaining, 2)
 
 	# Cooldown ticks down on the next turn.
@@ -299,7 +298,6 @@ func test_pre_ready_resume_from_skips_default_start_run() -> void:
 	source.currency.set_total(14)
 	source.sanctification.plant(3)
 	_buy(source, [&"extra_heart", &"dash"])
-	source._equip_dash()
 	source.utility.set_cooldown(3)
 	var snap := RunSnapshot.capture(source)
 	source.free()
@@ -317,7 +315,7 @@ func test_pre_ready_resume_from_skips_default_start_run() -> void:
 	assert_eq(main.currency.total, 14)
 	assert_eq(main.health.max_half_hearts, 8)
 	assert_eq(main.sanctification.sanctified_floors(), [3])
-	assert_true(main.utility.ability is DashAbility)
+	assert_true(main.utility.ability is ShoveAbility)
 	assert_eq(main.utility.cooldown_remaining, 3)
 
 
@@ -396,6 +394,10 @@ func test_bad_data_is_rejected_without_side_effects() -> void:
 		["sanctified_floors", ["1"]],
 		["upgrades", []],
 		["upgrades", {"unknown_upgrade": 1}],
+		["upgrades", {"run_and_gun": 2}],
+		["dash_used", 1],
+		["dash_cooldown", 2],
+		["attacked_this_turn", true],
 		["upgrades", {"keen_edge": -1}],
 		["upgrades", {"keen_edge": 99}],
 		["upgrades", {"keen_edge": "1"}],
@@ -939,3 +941,43 @@ func test_midturn_acid_short_move_resume_matches_uninterrupted_and_keeps_standin
 	assert_eq(_acid(uninterrupted)[0].remaining, CombatConfig.ACID_TURNS - 2)
 	assert_eq(_acid(resumed_standing)[0].remaining, _acid(uninterrupted)[0].remaining)
 	assert_eq(RunSnapshot.capture(resumed_standing), RunSnapshot.capture(uninterrupted))
+
+
+func test_spirit_partial_turn_round_trip() -> void:
+	var source := _spawn_main(321, 1)
+	_buy(source, [&"dash", &"run_and_gun"])
+	source.turns.dash.cooldown = 2
+	assert_true(source.attacks.try_ranged())
+	var snap := RunSnapshot.capture(source)
+	var target := _spawn_main(111, 1)
+	assert_eq(RunSnapshot.restore(target, snap), OK)
+	assert_eq(target.upgrades.level(&"run_and_gun"), 1)
+	assert_eq(target.turns.action_points, 1)
+	assert_false(target.attacks.try_melee())
+	assert_eq(target.turns.dash.cooldown, 2)
+	assert_true(target.movement.try_turn(Facing.turned_right(target.player.facing)))
+	assert_eq(target.turns.dash.cooldown, 1)
+	for bad in [-1, 5, "2", 1.5]:
+		snap.dash_cooldown = bad
+		assert_eq(RunSnapshot.restore(target, snap), ERR_INVALID_DATA)
+	snap.dash_cooldown = 4
+	snap.attacked_this_turn = 1
+	assert_eq(RunSnapshot.restore(target, snap), ERR_INVALID_DATA)
+	snap.attacked_this_turn = false
+	snap.dash_used = true
+	assert_eq(RunSnapshot.restore(target, snap), OK)
+	target.turns.submit_action(TurnAction.wait())
+	assert_eq(target.turns.dash.cooldown, 4)
+
+
+func test_legacy_dash_utility_becomes_passive_discount() -> void:
+	var main := _spawn_main(321, 1)
+	_buy(main, [&"dash"])
+	var snap := RunSnapshot.capture(main)
+	for key in ["dash_cooldown", "dash_used", "attacked_this_turn"]:
+		snap.erase(key)
+	snap.utility = {"id": "dash", "cooldown": 3}
+	assert_eq(RunSnapshot.restore(main, snap), OK)
+	assert_true(main.utility.ability is ShoveAbility)
+	assert_eq(main.utility.cooldown_remaining, 0)
+	assert_eq(main.turns.dash.cooldown, 3)

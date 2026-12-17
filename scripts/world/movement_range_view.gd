@@ -1,6 +1,6 @@
 class_name MovementRangeView
 extends Node2D
-## Draws reachable 1-AP short-move tiles and 2-AP dash tiles in two distinct colors.
+## Draws reachable 1-AP short-move tiles and dash tiles in two distinct colors.
 ##
 ## Avoids red (reserved for enemy warnings) and blue (reserved for the planned charged shot).
 ## Redraws only when show_ranges() or clear() is called; never runs in _process.

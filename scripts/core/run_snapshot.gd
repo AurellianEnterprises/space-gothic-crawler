@@ -102,6 +102,9 @@ static func capture(main: Node) -> Dictionary:
 		"difficulty": int(main.streak_difficulty),
 		"turn": main.turns.get_turn(),
 		"action_points": main.turns.action_points,
+		"attacked_this_turn": main.turns.attacked_this_turn,
+		"dash_cooldown": main.turns.dash.cooldown,
+		"dash_used": main.turns.dash.used_this_turn,
 		"health": {
 			"current": main.health.half_hearts,
 			"max": main.health.max_half_hearts,
@@ -271,6 +274,36 @@ static func _parse(data: Variant) -> Dictionary:
 	if typeof(used) != TYPE_BOOL or utility_cooldown < 0:
 		return _fail()
 
+	# Older runs stored the forward hop in the utility slot.
+	var legacy_dash := utility_id == &"dash"
+	var spirit_fields := ["dash_cooldown", "dash_used", "attacked_this_turn"]
+	if not dict.has_all(spirit_fields):
+		for key in spirit_fields:
+			if dict.has(key):
+				return _fail()
+		if upgrades_levels.has(&"run_and_gun"):
+			return _fail()
+	elif legacy_dash:
+		return _fail()
+	var cooldown: Variant = dict.get("dash_cooldown", utility_cooldown if legacy_dash else 0)
+	var dash_used: Variant = dict.get("dash_used", false)
+	var attacked: Variant = dict.get("attacked_this_turn", false)
+	if not _is_int(cooldown) or cooldown < 0 or cooldown > CombatConfig.DASH_COOLDOWN_TURNS:
+		return _fail()
+	if typeof(dash_used) != TYPE_BOOL or typeof(attacked) != TYPE_BOOL:
+		return _fail()
+	if (legacy_dash or cooldown > 0) and not upgrades_levels.has(&"dash"):
+		return _fail()
+	if dash_used and (points != 1 or used or not upgrades_levels.has(&"dash")
+			or cooldown != CombatConfig.DASH_COOLDOWN_TURNS):
+		return _fail()
+	if attacked and (points != 1 or dash_used or used or not upgrades_levels.has(&"run_and_gun")):
+		return _fail()
+	if legacy_dash:
+		utility_id = &"shove"
+		utility_cooldown = 0
+		used = false
+
 	if typeof(dict["boss_defeated"]) != TYPE_BOOL or typeof(dict["run_won"]) != TYPE_BOOL:
 		return _fail()
 
@@ -298,6 +331,9 @@ static func _parse(data: Variant) -> Dictionary:
 		"difficulty": difficulty,
 		"turn": turn,
 		"action_points": int(points),
+		"attacked_this_turn": attacked,
+		"dash_cooldown": int(cooldown),
+		"dash_used": dash_used,
 		"utility_used": used,
 		"health_current": health_current,
 		"health_max": health_max,

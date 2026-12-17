@@ -228,6 +228,9 @@ func apply_run_snapshot(state: Dictionary) -> void:
 	RngService.start_run(run_seed)
 	turns = TurnManager.new()
 	turns.set_turn(state["turn"], state.action_points)
+	turns.attacked_this_turn = state.attacked_this_turn
+	turns.dash.cooldown = state.dash_cooldown
+	turns.dash.used_this_turn = state.dash_used
 	health = PlayerHealth.new()
 	health.restore(state["health_current"], state["health_max"], state["directional_defense"])
 	upgrades = RunUpgrades.new(health)
@@ -255,11 +258,6 @@ func apply_run_snapshot(state: Dictionary) -> void:
 		_action_buttons.set_interact_available(can_interact())
 		_potion_button.set_available(_can_drink_potion())
 
-	var utility_id: StringName = state["utility_id"]
-	if utility_id == &"dash" and not utility.ability is DashAbility:
-		_equip_dash()
-	elif utility_id == &"shove" and not utility.ability is ShoveAbility:
-		_equip_shove()
 	utility.set_cooldown(state["utility_cooldown"], state.utility_used)
 	if not health.is_alive():
 		_on_player_died()
@@ -450,13 +448,11 @@ func _enter_floor(state: Dictionary = {}) -> void:
 	_potion_view.show_potions(potions)
 	utility = PlayerUtility.new(floor_data.grid, player, turns, attacks)
 	_connect_turn_autosave()
-	if upgrades.level(&"dash") > 0:
-		_equip_dash()
-	else:
-		_equip_shove()
+	_equip_shove()
 	_player_input.set_utility(utility)
 	_action_buttons.set_utility(utility)
 	movement = PlayerMovement.new(floor_data.grid, player, turns, _on_move_step)
+	movement.discounted_dash.connect(_attack_effects.show_dash)
 	_player_input.setup(player, movement, turns, attacks)
 	_refresh()
 
@@ -694,6 +690,8 @@ func _show_exit() -> void:
 ## Returns true when pressing wait/interact right now would perform an interaction
 ## (plant the cross, open the upgrade table, light the beacon, open a chest, or toggle a door) rather than waiting.
 func can_interact() -> bool:
+	if turns.attacked_this_turn:
+		return false
 	return (
 		_can_plant_cross()
 		or _can_open_upgrade_table()
@@ -704,6 +702,8 @@ func can_interact() -> bool:
 
 
 func _try_interact() -> bool:
+	if turns.attacked_this_turn:
+		return false
 	return (
 		_try_plant_cross()
 		or _try_open_upgrade_table()
@@ -755,6 +755,8 @@ func _try_pickup_potion() -> bool:
 
 
 func _can_drink_potion() -> bool:
+	if turns.attacked_this_turn:
+		return false
 	return (
 		has_potion
 		and player != null
@@ -867,12 +869,6 @@ func _try_open_upgrade_table() -> bool:
 	return turns.submit_action(TurnAction.interact())
 
 
-func _equip_dash() -> void:
-	var dash := DashAbility.new(floor_data.elevator_cell)
-	dash.dashed.connect(_attack_effects.show_dash)
-	utility.equip(dash)
-
-
 func _equip_shove() -> void:
 	var shove := ShoveAbility.new(upgrades)
 	shove.shoved.connect(_attack_effects.show_shove)
@@ -881,8 +877,7 @@ func _equip_shove() -> void:
 
 
 func _on_upgrade_screen_closed() -> void:
-	if upgrades.level(&"dash") > 0 and not utility.ability is DashAbility:
-		_equip_dash()
+	_refresh()
 	_upgrade_table_view.show_table(_upgrade_table_cell(), upgrade_table.state)
 	if health.is_alive():
 		_player_input.set_process_unhandled_input(true)

@@ -62,7 +62,6 @@ const HAZARD_ENEMY_DAMAGE := 1
 
 # --- Player attacks ---
 
-const DASH_DISTANCE := 2
 const DASH_COOLDOWN_TURNS := 4
 
 const SHOVE_DISTANCE := 1

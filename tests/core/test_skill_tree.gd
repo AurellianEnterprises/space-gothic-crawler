@@ -1,7 +1,7 @@
 extends GutTest
 ## Skill tree data, prerequisite rules, basket dependencies and the effects that are live.
 
-const TIER_ONE: Array[StringName] = [&"keen_edge", &"true_aim", &"extra_heart", &"quick_shove"]
+const TIER_ONE: Array[StringName] = [&"keen_edge", &"true_aim", &"extra_heart", &"quick_shove", &"run_and_gun"]
 const BEHAVIOR_PICKS: Array[StringName] = [&"wide_sweep", &"piercing_shot", &"dash"]
 
 var health: PlayerHealth
@@ -47,6 +47,7 @@ func test_tree_matches_the_approved_picks() -> void:
 		&"extra_heart": [spirit, [], 3, 6],
 		&"steadfast": [spirit, [&"extra_heart"], 1, 10],
 		&"quick_shove": [spirit, [], 2, 5],
+		&"run_and_gun": [spirit, [], 1, 10],
 		&"dash": [spirit, [&"quick_shove"], 1, 10],
 	}
 	assert_eq(UpgradeConfig.definitions.size(), expected.size())
@@ -64,10 +65,10 @@ func test_tree_matches_the_approved_picks() -> void:
 func test_reachable_needs_owned_prerequisites_and_drops_maxed_picks() -> void:
 	assert_eq(SkillTree.reachable({}), TIER_ONE)
 	var with_heart: Array[StringName] = [
-		&"keen_edge", &"true_aim", &"extra_heart", &"steadfast", &"quick_shove"
+		&"keen_edge", &"true_aim", &"extra_heart", &"steadfast", &"quick_shove", &"run_and_gun"
 	]
 	assert_eq(SkillTree.reachable({&"extra_heart": 1}), with_heart)
-	var maxed: Array[StringName] = [&"wide_sweep", &"true_aim", &"quick_shove"]
+	var maxed: Array[StringName] = [&"wide_sweep", &"true_aim", &"quick_shove", &"run_and_gun"]
 	assert_eq(
 		SkillTree.reachable({&"extra_heart": 3, &"steadfast": 1, &"keen_edge": 2}), maxed
 	)
@@ -201,3 +202,12 @@ func test_same_actions_give_the_same_result() -> void:
 		results.append([currency.total, upgrades.owned_levels(), _row_ids(), health.half_hearts])
 	assert_eq(results[0], results[1])
 	assert_eq(results[0][0], 85, "100 - (5 + 4 + 6)")
+
+
+func test_run_and_gun_purchase() -> void:
+	var pick := UpgradeConfig.definitions[&"run_and_gun"]
+	assert_eq(pick.name, "Run and Gun")
+	assert_not_null(load(pick.icon_path))
+	_buy([&"run_and_gun"])
+	assert_eq(currency.total, 90)
+	assert_true(upgrades.is_maxed(pick.id))
