@@ -413,6 +413,7 @@ func _enter_floor(state: Dictionary = {}) -> void:
 		)
 		floor_data = state.floor
 	noise_bus.grid = floor_data.grid
+	floor_data.grid.hazard_blocks_enemy = hazard_field.blocks_enemy
 	player = PlayerState.new(floor_data.start_cell)
 	if not state.is_empty():
 		player.cell = state.cell

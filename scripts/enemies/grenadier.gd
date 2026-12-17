@@ -340,7 +340,12 @@ func _step_survival() -> void:
 	var candidates: Array[Vector2i] = []
 	for dir: Facing.Dir in Facing.Dir.values():
 		var neighbor := cell + Facing.offset(dir)
-		if not _grid.is_walkable(neighbor) or neighbor == _player.cell or _occupied(neighbor, actors):
+		if (
+			not _grid.is_walkable(neighbor)
+			or neighbor == _player.cell
+			or _occupied(neighbor, actors)
+			or _grid.is_hazard_blocked_for_enemy(neighbor)
+		):
 			continue
 		# Never walk next to the knight on purpose.
 		if NoiseBus.manhattan_distance(neighbor, _player.cell) <= 1:
@@ -376,7 +381,12 @@ func _survival_score(tile: Vector2i, actors: Array[Object]) -> Array[int]:
 func _has_hidden_safe_neighbor(tile: Vector2i, actors: Array[Object]) -> bool:
 	for dir: Facing.Dir in Facing.Dir.values():
 		var next := tile + Facing.offset(dir)
-		if not _grid.is_walkable(next) or next == _player.cell or _occupied(next, actors):
+		if (
+			not _grid.is_walkable(next)
+			or next == _player.cell
+			or _occupied(next, actors)
+			or _grid.is_hazard_blocked_for_enemy(next)
+		):
 			continue
 		if NoiseBus.manhattan_distance(next, _player.cell) < CombatConfig.GRENADIER_MIN_DISTANCE:
 			continue
@@ -395,7 +405,7 @@ static func _score_greater(a: Array[int], b: Array[int]) -> bool:
 func _step_to_range() -> void:
 	var actors := _actors()
 	var blocked := func(tile: Vector2i) -> bool:
-		return tile != _player.cell and _occupied(tile, actors)
+		return tile != _player.cell and (_occupied(tile, actors) or _grid.is_hazard_blocked_for_enemy(tile))
 	var route := DoorBreaking.path(_grid, cell, {_player.cell: true}, blocked)
 	if route.is_empty():
 		return

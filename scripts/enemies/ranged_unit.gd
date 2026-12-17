@@ -84,6 +84,8 @@ func _investigate_step() -> void:
 		return
 	var actors := _actors()
 	var blocked := func(tile: Vector2i) -> bool:
+		if _grid.is_hazard_blocked_for_enemy(tile):
+			return true
 		return tile != investigate_cell and (tile == _player.cell or _occupied(tile, actors))
 	var route := DoorBreaking.path(_grid, cell, {investigate_cell: true}, blocked)
 	if route.is_empty():
@@ -112,7 +114,11 @@ func _patrol_step() -> void:
 	var next := Elite.choose_patrol_cell(
 		_grid, cell, facing, investigate_cell,
 		func(tile: Vector2i) -> bool:
-			return tile == _player.cell or _occupied(tile, actors)
+			return (
+				tile == _player.cell
+				or _occupied(tile, actors)
+				or _grid.is_hazard_blocked_for_enemy(tile)
+			)
 	)
 	if next == cell:
 		return
@@ -218,11 +224,15 @@ func _choose_step(distance: int) -> Vector2i:
 		for neighbor in _grid.get_walkable_neighbors(cell):
 			if neighbor == _player.cell:
 				return cell
-			if not _occupied(neighbor, actors) and NoiseBus.manhattan_distance(neighbor, _player.cell) > distance:
+			if (
+				not _occupied(neighbor, actors)
+				and not _grid.is_hazard_blocked_for_enemy(neighbor)
+				and NoiseBus.manhattan_distance(neighbor, _player.cell) > distance
+			):
 				return neighbor
 		return cell
 	var blocked := func(tile: Vector2i) -> bool:
-		return tile != _player.cell and _occupied(tile, actors)
+		return tile != _player.cell and (_occupied(tile, actors) or _grid.is_hazard_blocked_for_enemy(tile))
 	var route := DoorBreaking.path(_grid, cell, {_player.cell: true}, blocked)
 	if route.is_empty():
 		return cell

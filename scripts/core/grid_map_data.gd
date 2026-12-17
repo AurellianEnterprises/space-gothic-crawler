@@ -27,6 +27,8 @@ var _size: Vector2i
 var _cells: PackedByteArray
 ## Optional cage on this floor. Projectiles still pass through its cell.
 var movement_blocker := Vector2i(-1, -1)
+## Optional predicate func(cell: Vector2i) -> bool marking active hazards enemies avoid.
+var hazard_blocks_enemy: Callable
 
 
 ## Creates a grid with every cell set to fill. Negative dimensions become 0.
@@ -57,6 +59,11 @@ func set_cell(cell: Vector2i, type: Cell) -> bool:
 ## Floor, open doors and broken doors can be walked on; walls and closed doors can't.
 func is_walkable(cell: Vector2i) -> bool:
 	return cell != movement_blocker and is_open(cell)
+
+
+## True when a floor hazard should stop an enemy from choosing `cell` as a step.
+func is_hazard_blocked_for_enemy(cell: Vector2i) -> bool:
+	return hazard_blocks_enemy.is_valid() and bool(hazard_blocks_enemy.call(cell))
 
 
 func is_open(cell: Vector2i) -> bool:

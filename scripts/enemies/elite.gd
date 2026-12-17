@@ -81,7 +81,11 @@ func _patrol_step() -> void:
 	var next := choose_patrol_cell(
 		_grid, cell, facing, investigate_cell,
 		func(tile: Vector2i) -> bool:
-			return tile == _player.cell or _is_occupied_by_other_demon(tile)
+			return (
+				tile == _player.cell
+				or _is_occupied_by_other_demon(tile)
+				or _grid.is_hazard_blocked_for_enemy(tile)
+			)
 	)
 	if next != cell:
 		_try_step(next)
@@ -110,6 +114,10 @@ static func choose_patrol_cell(
 
 func _step_toward(target: Vector2i) -> bool:
 	var blocked := func(tile: Vector2i) -> bool:
+		if tile == _player.cell and tile == target:
+			return false
+		if _grid.is_hazard_blocked_for_enemy(tile):
+			return true
 		return tile != target and _is_occupied_by_other_demon(tile)
 	var path := DoorBreaking.path(_grid, cell, {target: true}, blocked)
 	if path.is_empty():
@@ -118,7 +126,11 @@ func _step_toward(target: Vector2i) -> bool:
 
 
 func _try_step(next: Vector2i) -> bool:
-	if next == _player.cell or _is_occupied_by_other_demon(next):
+	if (
+		next == _player.cell
+		or _is_occupied_by_other_demon(next)
+		or _grid.is_hazard_blocked_for_enemy(next)
+	):
 		return false
 	facing = _dir_from_offset(next - cell)
 	# The door signal broadcasts noise synchronously to all listeners.

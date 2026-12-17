@@ -28,6 +28,17 @@ func is_dangerous(cell: Vector2i) -> bool:
 	return false
 
 
+## True when a hazard that hurts enemies is live on `cell` now or will be on the next turn.
+## Spikes are always ON, while enemy-safe hazards (such as acid) never block enemies.
+func blocks_enemy(cell: Vector2i) -> bool:
+	for hazard in hazards:
+		if not hazard.affects_enemies or not hazard.cells.has(cell):
+			continue
+		if hazard.phase() == Hazard.Phase.ON or hazard.next_phase() == Hazard.Phase.ON:
+			return true
+	return false
+
+
 func was_step_hit(hazard: Hazard, cell: Vector2i) -> bool:
 	return _step_hit_cells.has(hazard) and _step_hit_cells[hazard] == cell
 
