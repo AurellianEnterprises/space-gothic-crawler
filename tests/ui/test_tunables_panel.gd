@@ -434,3 +434,84 @@ func test_tuned_badge_shows_in_hud_and_share_card_only_while_tuned() -> void:
 	_press(panel.find_child("Reset", true, false))
 	assert_false(Tunables.is_tuned())
 	assert_false(badge.is_visible_in_tree(), "Reset clears tuned state and hides HUD badge")
+
+
+func test_tuning_dash_range_updates_highlights_and_protects_save_slot() -> void:
+	main.free()
+	Tunables.url_search_override = "?tune=1"
+	var screen := SlotScreen.new()
+	screen.save_dir = _temp_dir
+	viewport.add_child(screen)
+	await wait_process_frames(1)
+
+	screen.open_slot(1)
+	await wait_process_frames(2)
+	var slot_main: Node2D = screen.main
+	slot_main.settings_path = _temp_dir.path_join("settings.cfg")
+	slot_main._unregister_enemies()
+	var original_seed: int = slot_main.run_seed
+	var default_dash := CombatConfig.PLAYER_DASH_RANGE
+	assert_eq(default_dash, 5)
+	assert_eq(Tunables.default_value("combat_config.gd: PLAYER_DASH_RANGE"), 5)
+
+	# Advance one clean untuned turn and prepare an open 7-tile corridor in bounds.
+	assert_true(slot_main.turns.submit_action(TurnAction.wait()))
+	assert_eq(slot_main.turns.get_turn(), 1)
+	var start: Vector2i = slot_main.player.cell
+	var step_dir := (
+		Vector2i(1, 0)
+		if slot_main.floor_data.grid.is_in_bounds(start + Vector2i(7, 0))
+		else Vector2i(-1, 0)
+	)
+	for step in range(1, 8):
+		var cell := start + step_dir * step
+		slot_main.floor_data.grid.set_cell(cell, GridMapData.Cell.FLOOR)
+		slot_main.floor_data.grid.cover.erase(cell)
+	for enemy: DamageableEntity in slot_main.enemies:
+		enemy.cell = Vector2i(0, 0)
+	slot_main._refresh()
+
+	var view: MovementRangeView = slot_main.get_node("World/MovementRangeView")
+	assert_true(view.dash_cells.has(start + step_dir * 5))
+	assert_false(view.dash_cells.has(start + step_dir * 6))
+
+	# Tune PLAYER_DASH_RANGE up via the ?tune=1 panel -> highlight and dash reach expand live.
+	var slot_panel: TunablesPanel = slot_main.get_node("Hud/TunablesPanel")
+	var slot_menu: PauseMenu = slot_main.get_node("Hud/PauseMenu")
+	_press_pause()
+	await wait_process_frames(1)
+	_press(slot_menu.find_child("Tune", true, false))
+	await wait_process_frames(1)
+	var dash_row := slot_panel.find_row("combat_config.gd: PLAYER_DASH_RANGE")
+	assert_eq((dash_row.find_child("Value", true, false) as Label).text, "5")
+	_press(dash_row.find_child("Plus", true, false))
+	assert_eq(CombatConfig.PLAYER_DASH_RANGE, 6)
+	assert_true(
+		view.dash_cells.has(start + step_dir * 6),
+		"tuned dash range refreshes highlight immediately"
+	)
+
+	_press(slot_panel.find_child("Close", true, false))
+	_press(slot_menu.find_child("Resume", true, false))
+	await wait_process_frames(1)
+
+	assert_true(slot_main.movement.try_move_to(start + step_dir * 6))
+	assert_eq(slot_main.player.cell, start + step_dir * 6)
+	assert_eq(slot_main.turns.get_turn(), 2)
+	assert_false(slot_main.autosave(), "tuned dash does not overwrite clean slot save")
+
+	# Resetting and reloading keeps the clean slot valid and resumes at the untuned turn.
+	screen.free()
+	Tunables.reset_all()
+	Tunables.url_search_override = ""
+	var reloaded := SlotScreen.new()
+	reloaded.save_dir = _temp_dir
+	viewport.add_child(reloaded)
+	await wait_process_frames(1)
+	assert_eq(reloaded.slots.read(1)["error"], OK)
+	reloaded.open_slot(1)
+	await wait_process_frames(2)
+	assert_eq(reloaded.main.run_seed, original_seed)
+	assert_eq(reloaded.main.turns.get_turn(), 1)
+	assert_eq(CombatConfig.PLAYER_DASH_RANGE, 5)
+	reloaded.free()

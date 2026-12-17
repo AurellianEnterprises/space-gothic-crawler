@@ -37,7 +37,7 @@ details.
   floors 4, 7 and 10), corridors, landmarks, solid room cover (pillars and crates from
   floor 3), doors, hazards, pickups and enemy placements. Each turn grants two action
   points (shown as lightning icons on the HUD): 1-tile moves, 1–2 tile short moves, turns
-  and Shove spend 1 AP, while 3-tile free dashes, attacks and waiting spend all remaining
+  and Shove spend 1 AP, while 3–5 tile free dashes, attacks and waiting spend all remaining
   AP (unless discounted by Spirit upgrades). Unspent AP carries across elevators. Reachable
   short-move and dash tiles highlight on the grid in two distinct non-red, non-blue colors;
   keys, swipes, taps/clicks on tiles, taps on the knight's own tile to turn, and on-screen
@@ -84,7 +84,7 @@ details.
 - **Upgrades.** Defeating the Warden unlocks that floor's upgrade table. Switch between
   the list and tree, then confirm the basket to spend kill currency once per floor.
   Blade, Gun and Spirit use prerequisites. Wide Sweep adds both flanks, Piercing Shot
-  reaches a second target, Dash keeps Shove equipped while passively discounting a 3-tile
+  reaches a second target, Dash keeps Shove equipped while passively discounting a 3–5 tile
   dash to 1 AP on a 4-turn cooldown, and Run and Gun reduces full-AP attacks to 1 AP while
   limiting the remaining point to moving or turning. Previously purchased upgrades stay
   marked as discovered per slot; undiscovered picks show a darker inset.

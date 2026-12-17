@@ -81,7 +81,7 @@ Pure logic in `scripts/core/`, all plain `RefCounted` classes.
   doesn't check whether a move is legal. It supports 1-tile directional moves (`try_move`), BFS
   multi-tile moves (`try_move_to` / `reachable_cells` / `find_path` in deterministic N, E, S, W
   order), and turning in place (`try_turn`). Short moves up to `PLAYER_SHORT_MOVE_RANGE` (2 steps)
-  and turns cost 1 AP; standard dashes up to `PLAYER_DASH_RANGE` (3 steps) cost 2 AP and end the
+  and turns cost 1 AP; standard dashes up to `PLAYER_DASH_RANGE` (5 steps) cost 2 AP and end the
   turn (or cost 1 AP without ending the turn when the passive `Dash` upgrade is ready, emitting
   `discounted_dash`).
   Paths cannot cross walls, closed doors, cover, or blocking actors, and face the player along the

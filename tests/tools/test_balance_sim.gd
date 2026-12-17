@@ -133,7 +133,7 @@ func test_sim_uses_two_action_points_with_short_move_and_dash() -> void:
 		if saw_partial_ap and saw_two_ap_dash:
 			break
 	assert_true(saw_partial_ap, "bot should take 1-AP actions leaving 1 AP before ending the turn")
-	assert_true(saw_two_ap_dash, "bot should take 2-AP 3-tile dashes that spend both AP and end the turn")
+	assert_true(saw_two_ap_dash, "bot should take 2-AP 5-tile dashes that spend both AP and end the turn")
 
 
 func test_sim_applies_noise_and_closed_door_damping() -> void:

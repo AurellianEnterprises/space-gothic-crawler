@@ -412,6 +412,7 @@ func _on_tuned_changed(is_tuned: bool) -> void:
 		_tuned_badge.set_tuned(is_tuned)
 	if turns != null:
 		_refresh_action_points()
+		_refresh_movement_ranges()
 
 
 func _refresh_tuned_badge() -> void:

@@ -160,8 +160,8 @@ class BlockingActor:
 
 
 func test_short_move_costs_one_ap_and_free_dash_costs_two_ap_and_ends_turn() -> void:
-	grid = GridMapData.new(Vector2i(9, 9), GridMapData.Cell.FLOOR)
-	player = PlayerState.new(Vector2i(4, 4))
+	grid = GridMapData.new(Vector2i(13, 13), GridMapData.Cell.FLOOR)
+	player = PlayerState.new(Vector2i(6, 6))
 	turns = TurnManager.new()
 	movement = PlayerMovement.new(grid, player, turns)
 	var actor := WatchingActor.new()
@@ -170,26 +170,46 @@ func test_short_move_costs_one_ap_and_free_dash_costs_two_ap_and_ends_turn() -> 
 	turns.register_actor(actor)
 
 	# 2-step short move costs 1 AP and does not end the turn.
-	assert_true(movement.try_move_to(Vector2i(6, 4)))
-	_assert_state(Vector2i(6, 4), E, 0)
+	assert_true(movement.reachable_cells()["short_move"].has(Vector2i(8, 6)))
+	assert_false(movement.reachable_cells()["short_move"].has(Vector2i(9, 6)))
+	assert_true(movement.try_move_to(Vector2i(8, 6)))
+	_assert_state(Vector2i(8, 6), E, 0)
 	assert_eq(turns.action_points, 1)
 	assert_true(actor.seen.is_empty())
 
-	# At 1 AP, dash tiles (3 steps away) are unreachable while 2-step short moves work.
+	# At 1 AP, dash tiles (3-5 steps away) are unreachable while 2-step short moves work.
 	assert_true(movement.reachable_cells()["dash"].is_empty())
-	assert_false(movement.try_move_to(Vector2i(3, 4)))
-	assert_true(movement.try_move_to(Vector2i(4, 4)))
-	_assert_state(Vector2i(4, 4), W, 1)
+	assert_false(movement.try_move_to(Vector2i(5, 6)))
+	assert_false(movement.try_move_to(Vector2i(4, 6)))
+	assert_false(movement.try_move_to(Vector2i(3, 6)))
+	assert_true(movement.try_move_to(Vector2i(6, 6)))
+	_assert_state(Vector2i(6, 6), W, 1)
 	assert_eq(turns.action_points, 2)
 	assert_eq(actor.seen.size(), 1)
 
-	# 3-step free dash at 2 AP costs 2 AP, ends the turn, and lets enemies act.
-	assert_true(movement.reachable_cells()["dash"].has(Vector2i(4, 1)))
-	assert_true(movement.try_move_to(Vector2i(4, 1)))
-	_assert_state(Vector2i(4, 1), N, 2)
+	# At 2 AP, tiles 3, 4, and 5 steps away are dash tiles, while 6 steps away is unreachable.
+	var dash_tiles: Array = movement.reachable_cells()["dash"]
+	assert_true(dash_tiles.has(Vector2i(6, 3)), "3 steps away is a dash tile")
+	assert_true(dash_tiles.has(Vector2i(6, 2)), "4 steps away is a dash tile")
+	assert_true(dash_tiles.has(Vector2i(6, 1)), "5 steps away is a dash tile")
+	assert_false(dash_tiles.has(Vector2i(6, 0)), "6 steps away is beyond dash range")
+	assert_false(movement.try_move_to(Vector2i(6, 0)))
+	_assert_state(Vector2i(6, 6), W, 1)
+	assert_eq(turns.action_points, 2)
+
+	# 4-step free dash at 2 AP costs 2 AP, ends the turn, and lets enemies act.
+	assert_true(movement.try_move_to(Vector2i(6, 2)))
+	_assert_state(Vector2i(6, 2), N, 2)
 	assert_eq(turns.action_points, 2)
 	assert_eq(actor.seen.size(), 2)
-	assert_eq(actor.seen[1], [Vector2i(4, 1), N])
+	assert_eq(actor.seen[1], [Vector2i(6, 2), N])
+
+	# 5-step free dash at 2 AP also costs 2 AP, ends the turn, and lets enemies act.
+	assert_true(movement.try_move_to(Vector2i(6, 7)))
+	_assert_state(Vector2i(6, 7), S, 3)
+	assert_eq(turns.action_points, 2)
+	assert_eq(actor.seen.size(), 3)
+	assert_eq(actor.seen[2], [Vector2i(6, 7), S])
 
 
 func test_paths_avoid_walls_closed_doors_cover_and_living_enemies_and_face_last_step() -> void:
@@ -215,7 +235,9 @@ func test_paths_avoid_walls_closed_doors_cover_and_living_enemies_and_face_last_
 	# Route around the living enemy via west -> south -> east: faces EAST on last step.
 	grid.set_cell(Vector2i(1, 3), GridMapData.Cell.FLOOR)
 	enemy.cell = Vector2i(3, 4)
-	# From (2,3) to (4,3) is 4 steps around wall at (3,3) and enemy at (3,4) -> out of dash range.
+	# From (2,3) to (4,4) is 5 steps around wall at (3,3) and enemy at (3,4) -> within dash range,
+	# while (4,3) is 6 steps around -> out of dash range.
+	assert_true(movement.can_move_to(Vector2i(4, 4)))
 	assert_false(movement.can_move_to(Vector2i(4, 3)))
 	# (2,4) -> (2,5) -> (3,5) is 3 steps: south, south, east -> faces EAST.
 	assert_eq(
