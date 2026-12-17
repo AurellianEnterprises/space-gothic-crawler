@@ -301,6 +301,21 @@ static func reset_all() -> void:
 		set_value(source, _defaults[source])
 
 
+## Runs `callback` while all tunables temporarily hold their compiled defaults, then restores
+## the active session values. Avoids copying state when untuned.
+static func with_defaults(callback: Callable) -> Variant:
+	if not is_tuned():
+		return callback.call()
+	var saved: Dictionary[String, Variant] = {}
+	for source: String in _targets:
+		saved[source] = current_value(source)
+	reset_all()
+	var result: Variant = callback.call()
+	for source: String in saved:
+		set_value(source, saved[source])
+	return result
+
+
 ## Lists all balance constants and static variables on a config script (for tests).
 static func config_values(config: Script) -> Dictionary[String, Variant]:
 	var result: Dictionary[String, Variant] = {}

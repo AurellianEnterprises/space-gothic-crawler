@@ -129,3 +129,41 @@ func test_live_edits_track_tuned_state_bounds_and_reset() -> void:
 	assert_true(CombatConfig.SHOVE_CANCELS_WARNING)
 	assert_eq(UpgradeConfig.definitions[&"keen_edge"].base_cost, default_cost)
 	assert_false(Tunables.is_tuned())
+
+
+func test_with_defaults_temporarily_restores_compiled_values() -> void:
+	var default_ap := CombatConfig.PLAYER_ACTION_POINTS
+	var default_hearts := CombatConfig.PLAYER_STARTING_MAX_HEARTS
+	var default_half_hearts := CombatConfig.PLAYER_STARTING_MAX_HALF_HEARTS
+	var default_max_level := UpgradeConfig.definitions[&"keen_edge"].max_level
+
+	assert_true(Tunables.set_value("combat_config.gd: PLAYER_ACTION_POINTS", default_ap + 2))
+	assert_true(Tunables.set_value("combat_config.gd: PLAYER_STARTING_MAX_HEARTS", default_hearts + 1))
+	assert_true(Tunables.set_value("combat_config.gd: PLAYER_STARTING_MAX_HALF_HEARTS", default_half_hearts + 3))
+	assert_true(Tunables.set_value("upgrade_config.gd: definitions[keen_edge].max_level", default_max_level + 2))
+
+	var observed: Dictionary = Tunables.with_defaults(func() -> Dictionary:
+		# Nested with_defaults runs safely when already at defaults.
+		var nested_ap: int = Tunables.with_defaults(func() -> int: return CombatConfig.PLAYER_ACTION_POINTS)
+		return {
+			"ap": CombatConfig.PLAYER_ACTION_POINTS,
+			"nested_ap": nested_ap,
+			"hearts": CombatConfig.PLAYER_STARTING_MAX_HEARTS,
+			"half_hearts": CombatConfig.PLAYER_STARTING_MAX_HALF_HEARTS,
+			"max_level": UpgradeConfig.definitions[&"keen_edge"].max_level,
+			"tuned": Tunables.is_tuned(),
+		}
+	)
+	assert_eq(observed["ap"], default_ap)
+	assert_eq(observed["nested_ap"], default_ap)
+	assert_eq(observed["hearts"], default_hearts)
+	assert_eq(observed["half_hearts"], default_half_hearts)
+	assert_eq(observed["max_level"], default_max_level)
+	assert_false(observed["tuned"])
+
+	# Active session values are restored intact afterward.
+	assert_true(Tunables.is_tuned())
+	assert_eq(CombatConfig.PLAYER_ACTION_POINTS, default_ap + 2)
+	assert_eq(CombatConfig.PLAYER_STARTING_MAX_HEARTS, default_hearts + 1)
+	assert_eq(CombatConfig.PLAYER_STARTING_MAX_HALF_HEARTS, default_half_hearts + 3)
+	assert_eq(UpgradeConfig.definitions[&"keen_edge"].max_level, default_max_level + 2)

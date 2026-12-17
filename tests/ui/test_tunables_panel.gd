@@ -197,17 +197,33 @@ func test_tuned_values_never_save_and_reset_on_reload() -> void:
 	await wait_process_frames(2)
 	var slot_main: Node2D = screen.main
 	slot_main.settings_path = _temp_dir.path_join("settings.cfg")
+	var original_seed: int = slot_main.run_seed
+	var default_ap := CombatConfig.PLAYER_ACTION_POINTS
 	var default_melee := CombatConfig.MELEE_DAMAGE
 	var default_reward := RewardConfig.NORMAL_KILL_CURRENCY
 
+	# Advance one clean untuned turn so the slot holds a distinct resumable turn.
+	assert_true(slot_main.turns.submit_action(TurnAction.wait()))
+	assert_eq(slot_main.turns.get_turn(), 1)
+	assert_eq(screen.slots.read(1)["error"], OK)
+
+	# Tune AP above default plus damage/rewards and finish a tuned turn.
+	assert_true(Tunables.set_value("combat_config.gd: PLAYER_ACTION_POINTS", default_ap + 1))
 	assert_true(Tunables.set_value("combat_config.gd: MELEE_DAMAGE", default_melee + 3))
 	assert_true(Tunables.set_value("reward_config.gd: NORMAL_KILL_CURRENCY", default_reward + 4))
-	assert_true(slot_main.autosave())
+	assert_true(slot_main.turns.submit_action(TurnAction.wait()))
+	assert_eq(slot_main.turns.get_turn(), 2)
+	assert_eq(slot_main.turns.action_points, default_ap + 1, "tuned turn refills to tuned AP cap")
+	assert_false(slot_main.autosave(), "tuned run does not overwrite the resumable slot")
 
-	# Save snapshot and raw slot JSON contain no tuned values or tuned flags.
-	var snap := RunSnapshot.capture(slot_main)
-	assert_false(snap.has("tuned"))
-	assert_false(snap.has("tunables"))
+	# Resetting mid-run still protects the slot from the already-tuned run state.
+	Tunables.reset_all()
+	assert_false(slot_main.autosave(), "post-reset autosave does not overwrite slot with tuned AP")
+	assert_true(slot_main.turns.submit_action(TurnAction.wait()))
+	assert_eq(slot_main.turns.get_turn(), 3)
+	assert_false(slot_main.autosave(), "run stays non-saving after reset until a fresh run")
+
+	# Save snapshot on disk contains no tuned values or flags and stays at the clean turn.
 	var saved_text := FileAccess.get_file_as_string(screen.slots.slot_path(1))
 	assert_false(saved_text.contains("tunables"))
 	assert_false(saved_text.contains("tuned"))
@@ -223,9 +239,15 @@ func test_tuned_values_never_save_and_reset_on_reload() -> void:
 	reloaded.save_dir = _temp_dir
 	viewport.add_child(reloaded)
 	await wait_process_frames(1)
+	var saved_before_open := reloaded.slots.read(1)
+	assert_eq(saved_before_open["error"], OK, "slot remains valid against default config after reload")
 	reloaded.open_slot(1)
 	await wait_process_frames(2)
 
+	assert_eq(reloaded.main.run_seed, original_seed, "reload resumes the exact same run")
+	assert_eq(reloaded.main.turns.get_turn(), 1, "resumes at the last untuned turn")
+	assert_eq(reloaded.main.turns.action_points, default_ap, "resumed AP matches default config")
+	assert_eq(CombatConfig.PLAYER_ACTION_POINTS, default_ap, "reload resets AP tunable")
 	assert_eq(CombatConfig.MELEE_DAMAGE, default_melee, "reload resets combat tunables")
 	assert_eq(RewardConfig.NORMAL_KILL_CURRENCY, default_reward, "reload resets reward tunables")
 	assert_false(Tunables.is_tuned())
@@ -235,6 +257,113 @@ func test_tuned_values_never_save_and_reset_on_reload() -> void:
 	assert_true(reloaded.main.get_node("Hud/PauseMenu").visible)
 	var tune_btn: Button = reloaded.main.get_node("Hud/PauseMenu").find_child("Tune", true, false)
 	assert_false(tune_btn.is_visible_in_tree())
+	reloaded.free()
+
+
+func test_snapshot_validation_and_slots_stay_safe_across_tuned_limits() -> void:
+	main.free()
+	Tunables.url_search_override = "?tune=1"
+	var screen := SlotScreen.new()
+	screen.save_dir = _temp_dir
+	viewport.add_child(screen)
+	await wait_process_frames(1)
+
+	# Seed a win streak so we can also confirm tuned death never breaks it or deletes the slot.
+	assert_true(screen.slots.record_win(1))
+	assert_eq(screen.slots.win_streak(1), 1)
+
+	screen.open_slot(1)
+	await wait_process_frames(2)
+	var slot_main: Node2D = screen.main
+	slot_main.settings_path = _temp_dir.path_join("settings.cfg")
+	var original_seed: int = slot_main.run_seed
+	var default_ap := CombatConfig.PLAYER_ACTION_POINTS
+	var default_dash_cd := CombatConfig.DASH_COOLDOWN_TURNS
+	var default_demon_hp := CombatConfig.BASIC_DEMON_HP
+
+	assert_true(slot_main.turns.submit_action(TurnAction.wait()))
+	assert_eq(slot_main.turns.get_turn(), 1)
+
+	# 1. Over-cap AP, dash cooldown, and enemy HP snapshots are rejected even while tuned.
+	assert_true(Tunables.set_value("combat_config.gd: PLAYER_ACTION_POINTS", default_ap + 2))
+	assert_true(Tunables.set_value("combat_config.gd: DASH_COOLDOWN_TURNS", default_dash_cd + 2))
+	assert_true(Tunables.set_value("combat_config.gd: BASIC_DEMON_HP", default_demon_hp + 5))
+
+	assert_true(slot_main.turns.submit_action(TurnAction.wait()))
+	var ap_snap := RunSnapshot.capture(slot_main)
+	assert_eq(ap_snap["action_points"], default_ap + 2)
+	assert_eq(
+		RunSnapshot.validate(ap_snap),
+		ERR_INVALID_DATA,
+		"RunSnapshot rejects tuned over-cap AP against compiled defaults"
+	)
+
+	var dash_snap := RunSnapshot.capture(slot_main)
+	dash_snap["action_points"] = default_ap
+	dash_snap["upgrades"] = {"dash": 1}
+	dash_snap["dash_cooldown"] = default_dash_cd + 2
+	assert_eq(
+		RunSnapshot.validate(dash_snap),
+		ERR_INVALID_DATA,
+		"RunSnapshot rejects tuned over-cap dash cooldown against compiled defaults"
+	)
+
+	var enemy_hp_snap := RunSnapshot.capture(slot_main)
+	enemy_hp_snap["action_points"] = default_ap
+	var mutated_enemy := false
+	for row: Dictionary in enemy_hp_snap["enemies"]:
+		if row["kind"] == "demon":
+			row["hp"] = default_demon_hp + 5
+			mutated_enemy = true
+			break
+	assert_true(mutated_enemy, "floor 1 snapshot includes a basic demon")
+	assert_eq(
+		RunSnapshot.validate(enemy_hp_snap),
+		ERR_INVALID_DATA,
+		"RunSnapshot rejects tuned over-cap enemy HP against compiled defaults"
+	)
+
+	# 2. Dying during a tuned run does not erase the pre-tuning slot save or break win streak.
+	slot_main.apply_hit_to_player(slot_main.health.max_half_hearts, slot_main.player.cell + Vector2i.DOWN)
+	assert_false(slot_main.health.is_alive())
+	assert_eq(screen.slots.win_streak(1), 1, "tuned death keeps existing win streak")
+	assert_eq(screen.slots.read(1)["error"], OK, "tuned death keeps existing resumable slot")
+
+	# 3. Lowering limits below defaults while tuned still lets the clean slot read and resume.
+	screen.free()
+	Tunables.reset_all()
+	assert_true(Tunables.set_value("combat_config.gd: PLAYER_ACTION_POINTS", 1))
+	assert_true(Tunables.set_value("combat_config.gd: BASIC_DEMON_HP", 1))
+	var lowered_screen := SlotScreen.new()
+	lowered_screen.save_dir = _temp_dir
+	viewport.add_child(lowered_screen)
+	await wait_process_frames(1)
+	assert_eq(
+		lowered_screen.slots.read(1)["error"],
+		OK,
+		"clean slot still validates when tunables are lowered below defaults"
+	)
+	lowered_screen.open_slot(1)
+	await wait_process_frames(2)
+	assert_eq(lowered_screen.main.run_seed, original_seed)
+	assert_eq(lowered_screen.main.turns.get_turn(), 1)
+	assert_eq(lowered_screen.main.turns.action_points, default_ap)
+	lowered_screen.free()
+
+	# 4. After reload back to defaults, the same run resumes cleanly with default config.
+	Tunables.reset_all()
+	Tunables.url_search_override = ""
+	var reloaded := SlotScreen.new()
+	reloaded.save_dir = _temp_dir
+	viewport.add_child(reloaded)
+	await wait_process_frames(1)
+	assert_eq(reloaded.slots.read(1)["error"], OK)
+	reloaded.open_slot(1)
+	await wait_process_frames(2)
+	assert_eq(reloaded.main.run_seed, original_seed)
+	assert_eq(reloaded.main.turns.get_turn(), 1)
+	assert_eq(reloaded.main.turns.action_points, default_ap)
+	assert_eq(reloaded.slots.win_streak(1), 1)
 	reloaded.free()
 
 
