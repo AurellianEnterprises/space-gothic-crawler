@@ -27,8 +27,10 @@ func _init(
 	floor_index: int,
 	health: PlayerHealth,
 	upgrades: RunUpgrades,
-	currency: RunCurrency
+	currency: RunCurrency,
+	dash: DashAbility = DashAbility.new()
 ) -> void:
+	_turns.dash = dash
 	_health = health
 	_currency = currency
 	_data = FloorGenerator.generate(run_seed, floor_index)
@@ -144,13 +146,18 @@ func _register(
 
 
 func _take_knight_turn() -> void:
-	if _attacks.get_melee_cells().any(_has_living_enemy):
+	if not _turns.attacked_this_turn and _attacks.get_melee_cells().any(_has_living_enemy):
 		_attacks.try_melee()
 		return
-	if _is_enemy_straight_ahead():
+	if not _turns.attacked_this_turn and _is_enemy_straight_ahead():
 		_attacks.try_ranged()
 		return
-	var step := _step_toward_nearest_enemy()
+	var path := _path_toward_nearest_enemy()
+	if _turns.dash.ready(_turns.upgrades) and path.size() > CombatConfig.PLAYER_DASH_RANGE:
+		var target := path[CombatConfig.PLAYER_DASH_RANGE - 1]
+		if _movement.try_move_to(target):
+			return
+	var step := Vector2i.ZERO if path.is_empty() else path[0] - _player.cell
 	for dir: Facing.Dir in Facing.Dir.values():
 		if Facing.offset(dir) == step:
 			var next_cell := _player.cell + step
@@ -158,12 +165,17 @@ func _take_knight_turn() -> void:
 				if _player.facing != dir:
 					_movement.try_turn(dir)
 					return
+				if _turns.attacked_this_turn:
+					break
 				_data.grid.set_cell(next_cell, GridMapData.Cell.DOOR_OPEN)
 				_turns.submit_action(TurnAction.interact({"door": next_cell, "open": true}))
 			# A move fails when the enemy is right there beside or behind the knight.
 			if _movement.try_move(dir) or _movement.try_turn(dir):
 				return
-	_turns.submit_action(TurnAction.wait())
+	if _turns.attacked_this_turn:
+		_movement.try_turn(Facing.turned_right(_player.facing))
+	else:
+		_turns.submit_action(TurnAction.wait())
 
 
 func _is_enemy_straight_ahead() -> bool:
@@ -175,15 +187,15 @@ func _is_enemy_straight_ahead() -> bool:
 	return false
 
 
-## First step of a shortest path to the nearest living enemy, or zero if none can be reached.
-func _step_toward_nearest_enemy() -> Vector2i:
+## Shortest route including the enemy cell, or empty if unreachable.
+func _path_toward_nearest_enemy() -> Array[Vector2i]:
 	var goals: Dictionary[Vector2i, bool] = {}
 	for enemy in enemies:
 		if enemy.is_alive():
 			goals[enemy.cell] = true
 	var origin := _player.cell
 	var queue: Array[Vector2i] = [origin]
-	var first: Dictionary[Vector2i, Vector2i] = {origin: origin}
+	var parent: Dictionary[Vector2i, Vector2i] = {origin: origin}
 	var head := 0
 	while head < queue.size():
 		var current := queue[head]
@@ -192,13 +204,19 @@ func _step_toward_nearest_enemy() -> Vector2i:
 			var type := _data.grid.get_cell(neighbor)
 			if type == GridMapData.Cell.WALL or neighbor == _data.grid.movement_blocker:
 				continue
-			if first.has(neighbor):
+			if parent.has(neighbor):
 				continue
-			first[neighbor] = neighbor if current == origin else first[current]
+			parent[neighbor] = current
 			if goals.has(neighbor):
-				return first[neighbor] - origin
+				var path: Array[Vector2i] = []
+				var cursor := neighbor
+				while cursor != origin:
+					path.append(cursor)
+					cursor = parent[cursor]
+				path.reverse()
+				return path
 			queue.append(neighbor)
-	return Vector2i.ZERO
+	return []
 
 
 func _has_living_enemy(cell: Vector2i) -> bool:

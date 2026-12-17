@@ -78,7 +78,7 @@ Pure logic in `scripts/core/`, all plain `RefCounted` classes.
   doesn't check whether a move is legal. It supports 1-tile directional moves (`try_move`), BFS
   multi-tile moves (`try_move_to` / `reachable_cells` / `find_path` in deterministic N, E, S, W
   order), and turning in place (`try_turn`). Short moves up to `PLAYER_SHORT_MOVE_RANGE` (2 steps)
-  and turns cost 1 AP; free dashes up to `PLAYER_DASH_RANGE` (3 steps) cost 2 AP and end the turn.
+  and turns cost 1 AP; standard dashes up to `PLAYER_DASH_RANGE` (3 steps) cost 2 AP and end the turn.
   Paths cannot cross walls, closed doors, cover, or blocking actors, and face the player along the
   last step taken. An optional step handler resolves pickups, elevator entry, and active hazards on
   every tile crossed, stopping movement early on death, elevator entry, or a hazard pull. Blocked
@@ -430,9 +430,11 @@ Main
   `_process` only while a shake is active and always ends at the exact offset it started from. It
   never uses the gameplay RNG, so shake and vibration can't change a seeded run.
   `ScreenShake.reduce_motion` turns shaking off.
-- **Utility:** Each floor equips Shove or the purchased Dash. Buying Dash immediately replaces
-  Shove until restart. Dash checks each step for walkability, live targets and the elevator.
-  A blocked first step is free. A successful dash draws a blue streak and uses one turn.
+- **Utility:** Each floor equips Shove. The Spirit Dash upgrade is passive. PlayerMovement
+  uses the same tile paths for discounted dashes, charging 1 AP when ready. TurnManager
+  keeps DashAbility across floors and counts four full turns after the activation turn.
+  Run and Gun reduces the attack cost to 1 AP. TurnManager restricts any remaining point
+  to movement or turning. RunSnapshot saves both the restriction and Dash timing.
   ActionButtons follows the equipped icon and cooldown
   via `changed`. AttackEffects flashes the two shove cells blue before enemies respond.
 - **Player combat:** Each floor creates one `PlayerAttacks` bound to the floor's grid, `player`,

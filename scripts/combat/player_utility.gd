@@ -38,7 +38,7 @@ func set_cooldown(remaining: int, just_used: bool = false) -> void:
 
 
 func try_use() -> bool:
-	if ability == null or cooldown_remaining > 0 or not _turns.is_waiting_for_player():
+	if _turns.attacked_this_turn or ability == null or cooldown_remaining > 0 or not _turns.is_waiting_for_player():
 		return false
 	if not ability.use(_grid, _player, _attacks.get_targets()):
 		return false

@@ -22,6 +22,9 @@ signal player_acted(action: TurnAction)
 signal turn_ended(turn: int)
 
 var action_points := CombatConfig.PLAYER_ACTION_POINTS
+var upgrades: RunUpgrades
+var dash := DashAbility.new()
+var attacked_this_turn := false
 var paused := false
 var _turn: int = 0
 var _is_resolving: bool = false
@@ -82,14 +85,23 @@ func submit_action(action: TurnAction) -> bool:
 	if action == null or not is_waiting_for_player():
 		return false
 
+	if attacked_this_turn and action.type not in [TurnAction.Type.MOVE, TurnAction.Type.TURN]:
+		return false
 	_is_resolving = true
-	action_points -= action.points_spent(action_points)
+	var cost := action.points_spent(action_points)
+	if action.type in [TurnAction.Type.MELEE, TurnAction.Type.RANGED] and cost > 0:
+		attacked_this_turn = true
+		if upgrades != null and upgrades.level(&"run_and_gun") > 0:
+			cost = 1
+	action_points -= cost
 	if action_points == 0:
 		_turn += 1
 		turn_started.emit(_turn)
 		player_acted.emit(action)
 		_run_actor_turns(_turn)
 		action_points = CombatConfig.PLAYER_ACTION_POINTS
+		attacked_this_turn = false
+		dash.end_turn()
 		turn_ended.emit(_turn)
 	else:
 		player_acted.emit(action)
@@ -104,6 +116,8 @@ func reset() -> bool:
 		return false
 	_turn = 0
 	action_points = CombatConfig.PLAYER_ACTION_POINTS
+	dash = DashAbility.new()
+	attacked_this_turn = false
 	_actors.clear()
 	return true
 

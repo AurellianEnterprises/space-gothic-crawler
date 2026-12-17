@@ -3,7 +3,7 @@ extends RefCounted
 ## One pick in the skill tree. The picks themselves are listed in UpgradeConfig.
 
 enum Effect {
-	HALF_HEARTS, MELEE, RANGED, SHOVE_COOLDOWN, DIRECTIONAL_DEFENSE, WIDE_SWEEP, PIERCING_SHOT, DASH
+	HALF_HEARTS, MELEE, RANGED, SHOVE_COOLDOWN, DIRECTIONAL_DEFENSE, WIDE_SWEEP, PIERCING_SHOT, DASH, RUN_AND_GUN
 }
 enum Branch { BLADE, GUN, SPIRIT }
 

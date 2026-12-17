@@ -421,9 +421,9 @@ func test_behavior_picks_replay_with_same_seed_and_keys() -> void:
 		var button: TextureButton = main.get_node("Hud/ActionButtons").find_child(
 			GameActions.UTILITY, true, false
 		)
-		var icon := "res://assets/placeholder/button_utility_dash_placeholder.svg"
+		var icon := "res://assets/placeholder/button_utility_shove_placeholder.svg"
 		assert_eq(button.texture_normal.resource_path, icon)
-		assert_true(main.utility.ability is DashAbility)
+		assert_true(main.utility.ability is ShoveAbility)
 		var effects: AttackEffects = main.get_node("World/AttackEffects")
 		for i in [1, 2]:
 			main.floor_data.grid.set_cell(table_cell + Vector2i.UP * i, GridMapData.Cell.FLOOR)
@@ -437,19 +437,26 @@ func test_behavior_picks_replay_with_same_seed_and_keys() -> void:
 		assert_eq(effects.get_child(-1).points[1], WorldConfig.cell_center(second.cell))
 		assert_eq([first.hp, second.hp], [0, 0])
 		watch_signals(main.attacks)
-		_key(KEY_L)
+		var destinations: Array = main.movement.reachable_cells().dash
+		assert_false(destinations.is_empty())
+		var destination: Vector2i = destinations.front()
+		assert_true(main.movement.try_move_to(destination))
 		assert_signal_not_emitted(main.attacks, "noise_emitted")
-		assert_eq(main.player.cell, second.cell)
-		assert_eq(main.utility.cooldown_remaining, 4)
+		assert_eq(main.player.cell, destination)
+		assert_eq(main.turns.action_points, 1)
+		assert_eq(main.utility.cooldown_remaining, 0)
+		assert_eq(main.turns.dash.cooldown, 4)
 		var streak: Line2D = effects.get_child(-1)
 		assert_eq(streak.points[0], WorldConfig.cell_center(table_cell))
-		assert_eq(streak.points[1], WorldConfig.cell_center(second.cell))
+		assert_eq(streak.points[1], WorldConfig.cell_center(destination))
 		assert_gt(streak.default_color.b, streak.default_color.r)
 		results.append([main.run_seed, main.turns.get_turn(), main.player.cell, first.hp, second.hp])
 		main.floor_index += 1
 		main._enter_floor()
-		assert_true(main.utility.ability is DashAbility)
+		assert_true(main.utility.ability is ShoveAbility)
+		assert_eq(main.turns.dash.cooldown, 4)
 		main.restart()
+		assert_eq(main.turns.dash.cooldown, 0)
 		assert_true(main.utility.ability is ShoveAbility)
 		assert_eq(button.texture_normal.resource_path, main.utility.ability.icon_path)
 	assert_eq(results[0], results[1])

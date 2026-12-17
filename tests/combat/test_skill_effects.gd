@@ -69,30 +69,40 @@ func test_piercing_stops_at_solid_cells() -> void:
 	assert_eq(first.hp, 6)
 
 
-func test_dash_stops_before_each_blocker_at_either_distance() -> void:
-	for kind in ["wall", "door", "enemy", "cage", "elevator", "clear"]:
-		for distance in [1, 2]:
-			before_each()
-			var cell: Vector2i = START + Vector2i.RIGHT * distance
-			var elevator := Vector2i.ZERO
-			match kind:
-				"wall": grid.set_cell(cell, GridMapData.Cell.WALL)
-				"door": grid.set_cell(cell, GridMapData.Cell.DOOR_CLOSED)
-				"enemy": _target(cell)
-				"cage": grid.movement_blocker = cell
-				"elevator": elevator = cell
-				"clear": _target(cell, 0)
-			var slot := PlayerUtility.new(grid, player, turns, attacks)
-			slot.equip(DashAbility.new(elevator))
-			var steps: int = 2 if kind == "clear" else distance - 1
-			assert_eq(slot.try_use(), steps > 0, kind)
-			assert_eq(player.cell, START + Vector2i.RIGHT * steps, kind)
-			assert_eq(player.facing, Facing.Dir.EAST)
-			assert_eq(turns.get_turn(), 1 if steps else 0)
-			assert_eq(slot.cooldown_remaining, 4 if steps else 0)
-			for remaining in range(4, 0, -1):
-				if steps == 0:
-					break
-				assert_false(slot.try_use())
-				turns.submit_action(TurnAction.wait())
-				assert_eq(slot.cooldown_remaining, remaining - 1)
+func test_discounted_dash_respects_blockers_and_four_full_turns() -> void:
+	upgrades.apply_purchase([&"dash"])
+	var movement := PlayerMovement.new(grid, player, turns)
+	var corner := START + Vector2i(2, 1)
+	grid.set_cell(START + Vector2i.RIGHT, GridMapData.Cell.WALL)
+	assert_false(movement.try_move_to(START + Vector2i(3, 0)))
+	assert_true(movement.try_move_to(corner))
+	assert_eq(turns.action_points, 1)
+	assert_true(movement.reachable_cells().dash.is_empty())
+	assert_true(movement.try_turn(Facing.Dir.NORTH))
+	assert_eq(turns.dash.cooldown, 4)
+	assert_true(movement.try_move_to(START))
+	assert_eq(turns.get_turn(), 2)
+	for remaining in [3, 2, 1]:
+		assert_eq(turns.dash.cooldown, remaining)
+		turns.submit_action(TurnAction.wait())
+	assert_true(movement.try_turn(Facing.Dir.SOUTH))
+	assert_has(movement.reachable_cells().dash, corner)
+	assert_true(movement.try_move_to(corner))
+	assert_eq(turns.dash.cooldown, 4)
+
+
+func test_run_and_gun_restricts_remaining_point() -> void:
+	upgrades.apply_purchase([&"run_and_gun"])
+	var movement := PlayerMovement.new(grid, player, turns)
+	var slot := PlayerUtility.new(grid, player, turns, attacks)
+	slot.equip(ShoveAbility.new(upgrades))
+	assert_true(attacks.try_melee())
+	assert_eq(turns.action_points, 1)
+	assert_false(attacks.try_ranged())
+	assert_false(slot.try_use())
+	assert_false(turns.submit_action(TurnAction.wait()))
+	assert_true(movement.try_move(Facing.Dir.NORTH))
+	assert_eq(turns.get_turn(), 1)
+	assert_true(movement.try_move(Facing.Dir.SOUTH))
+	assert_true(attacks.try_ranged())
+	assert_eq(turns.get_turn(), 2)

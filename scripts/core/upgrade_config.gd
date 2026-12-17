@@ -52,4 +52,9 @@ static var definitions: Dictionary[StringName, UpgradeDef] = {
 		UpgradeDef.Effect.DASH, 1, 1, 10,
 		"res://assets/placeholder/upgrade_dash_placeholder.svg", [&"quick_shove"]
 	),
+	&"run_and_gun": UpgradeDef.new(
+		&"run_and_gun", "Run and Gun", UpgradeDef.Branch.SPIRIT, Vector2i(4, 0),
+		UpgradeDef.Effect.RUN_AND_GUN, 1, 1, 10,
+		"res://assets/placeholder/upgrade_run_and_gun_placeholder.svg"
+	),
 }
