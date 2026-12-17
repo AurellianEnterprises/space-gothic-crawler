@@ -40,6 +40,8 @@ func _roster_signature(roster: Array[DamageableEntity]) -> Array[Array]:
 
 
 func _enemy_kind(enemy: DamageableEntity) -> StringName:
+	if enemy is SlowSwipe:
+		return &"slow_swipe"
 	if enemy is Elite:
 		return &"elite"
 	if enemy is Carrier:
@@ -70,6 +72,8 @@ func _dangerous_archetypes(roster: Array[DamageableEntity]) -> Array[StringName]
 
 func _expected_hp(enemy: DamageableEntity) -> int:
 	match _enemy_kind(enemy):
+		&"slow_swipe":
+			return CombatConfig.SLOW_SWIPE_HP
 		&"elite":
 			return CombatConfig.ELITE_HP
 		&"carrier":

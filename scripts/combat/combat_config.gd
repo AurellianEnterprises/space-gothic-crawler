@@ -45,6 +45,12 @@ static func can_spawn_elite(floor_index: int, difficulty: int = 0) -> bool:
 const ELITE_FIRST_FLOOR := 4
 const ELITE_HP := 8
 
+const SLOW_SWIPE_FIRST_FLOOR := 6
+const SLOW_SWIPE_HP := 8
+const SLOW_SWIPE_RESISTANCE := 1
+const SLOW_SWIPE_DAMAGE_HALF_HEARTS := 1
+const SLOW_SWIPE_MOVE_EVERY_N_TURNS := 2
+
 # --- Carrier ---
 
 const CARRIER_FIRST_FLOOR := 5

@@ -188,7 +188,8 @@ static func initial_roster(
 	):
 		occupied.append(crawler.cell)
 		result.append(crawler)
-	if plan.carrier or plan.elite or plan.grenadier_count > 0:
+	var spawn_swiper := floor_index >= CombatConfig.SLOW_SWIPE_FIRST_FLOOR
+	if plan.carrier or plan.elite or plan.grenadier_count > 0 or spawn_swiper:
 		var candidates := _special_enemy_candidates(floor_data, floor_index, occupied)
 		var service := RngServiceScript.new()
 		service.start_run(("%d:%d" % [run_seed, floor_index]).sha256_buffer().decode_s64(0))
@@ -210,7 +211,7 @@ static func initial_roster(
 			var index := service.stream(&"elite").randi_range(0, candidates.size() - 1)
 			var elite_cell: Vector2i = candidates.pop_at(index)
 			result.append(Elite.new(elite_cell, floor_data.grid, player, telegraph_board))
-		if plan.grenadier_count > 0 and not candidates.is_empty():
+		if (plan.grenadier_count > 0 or spawn_swiper) and not candidates.is_empty():
 			var breaches := HazardPlacer.place_breaches(
 				floor_data, run_seed, floor_index, occupied, strips, vents
 			)
@@ -230,6 +231,9 @@ static func initial_roster(
 				result.append(Grenadier.new(
 					spawn_cell, floor_data.grid, player, telegraph_board, g_type, acid_seed
 				))
+		if spawn_swiper and not candidates.is_empty():
+			var pick := service.stream(&"slow_swipe").randi_range(0, candidates.size() - 1)
+			result.append(SlowSwipe.new(candidates[pick], floor_data.grid, player))
 		if carrier != null:
 			result.append(carrier)
 		service.free()
@@ -273,6 +277,8 @@ static func from_dict(
 	var grid := floor_data.grid
 	var enemy: DamageableEntity
 	match row.kind:
+		"slow_swipe":
+			enemy = SlowSwipe.new(cell, grid, player)
 		"elite":
 			enemy = Elite.new(cell, grid, player, board)
 		"carrier":

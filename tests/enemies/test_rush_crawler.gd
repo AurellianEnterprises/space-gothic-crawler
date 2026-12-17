@@ -241,7 +241,7 @@ func test_spawner_respects_first_floor_exclusions_determinism_and_existing_place
 			var warden_cell := MinibossSpawner.NO_CELL
 			var boss_cell := BossSpawner.NO_CELL
 			for e in roster:
-				if e is BasicDemon and not e is Carrier and not e is Elite:
+				if e is BasicDemon and not e is Carrier and not e is Elite and not e is SlowSwipe:
 					demons.append(e.cell)
 				elif e is SwarmUnit:
 					swarms.append(e.cell)

@@ -512,8 +512,10 @@ static func _valid_roster(
 		"miniboss": CombatConfig.MINIBOSS_HP, "diagonal": CombatConfig.DIAGONAL_SHOOTER_HP,
 		"currency_miniboss": CombatConfig.MINIBOSS_HP,
 		"boss": CombatConfig.BOSS_HP, "elite": CombatConfig.ELITE_HP,
+		"slow_swipe": CombatConfig.SLOW_SWIPE_HP,
 	}
 	var elites := 0
+	var swipers := 0
 	var carriers := 0
 	var currency_guards := 0
 	var wardens := 0
@@ -567,6 +569,12 @@ static func _valid_roster(
 					return false
 		elif sanctified:
 			return false
+		if row.kind == "slow_swipe":
+			swipers += 1
+			if swipers > 1 or int(data.floor_index) < CombatConfig.SLOW_SWIPE_FIRST_FLOOR:
+				return false
+			if not _is_int(row.get("next_move_turn")) or row.next_move_turn < 0:
+				return false
 		if row.kind == "carrier":
 			carriers += 1
 			if carriers > 1 or not CombatConfig.can_spawn_carrier(int(data.floor_index), difficulty):
@@ -594,7 +602,7 @@ static func _valid_warning(row: Dictionary, grid: GridMapData, turn: int) -> boo
 	var warning: Dictionary = row.warning
 	if warning.is_empty():
 		return true
-	if not row.awake or row.kind in ["demon", "swarm", "rush"]:
+	if not row.awake or row.kind in ["demon", "swarm", "rush", "slow_swipe"]:
 		return false
 	if not _pair(warning.get("origin")) or warning.origin != row.cell:
 		return false
