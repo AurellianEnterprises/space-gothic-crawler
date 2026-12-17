@@ -82,13 +82,20 @@ func test_range_highlights_use_two_distinct_non_red_non_blue_colors_and_track_ap
 	var main: Node2D = ctx["main"]
 	var view: MovementRangeView = main.get_node("World/MovementRangeView")
 	var start: Vector2i = main.player.cell
-	_clear_corridor(
-		main, start, [start + Vector2i(1, 0), start + Vector2i(2, 0), start + Vector2i(3, 0)]
-	)
+	var corridor: Array[Vector2i] = []
+	for step in range(1, CombatConfig.PLAYER_DASH_RANGE + 2):
+		corridor.append(start + Vector2i(step, 0))
+	_clear_corridor(main, start, corridor)
 
+	assert_true(view.short_move_cells.has(start + Vector2i(1, 0)))
 	assert_true(view.short_move_cells.has(start + Vector2i(2, 0)))
-	assert_true(view.dash_cells.has(start + Vector2i(3, 0)))
-	assert_false(view.short_move_cells.has(start + Vector2i(3, 0)))
+	for dash_step in [3, 4, 5]:
+		var cell := start + Vector2i(dash_step, 0)
+		assert_true(view.dash_cells.has(cell), "step %d is highlighted as dash" % dash_step)
+		assert_false(view.short_move_cells.has(cell), "step %d is not a short move" % dash_step)
+	var beyond := start + Vector2i(6, 0)
+	assert_false(view.dash_cells.has(beyond), "step 6 is beyond dash highlight")
+	assert_false(view.short_move_cells.has(beyond))
 
 	# Closing a door removes tiles behind it; opening restores them.
 	var door_cell := start + Vector2i(1, 0)
@@ -131,6 +138,8 @@ func test_tap_highlighted_tile_moves_or_dashes_swipe_moves_one_and_knight_tap_tu
 	var lane: Array[Vector2i] = []
 	for dx in range(-2, 6):
 		lane.append(origin + Vector2i(dx, 0))
+	for dy in range(-6, 0):
+		lane.append(origin + Vector2i(0, dy))
 	_clear_corridor(main, origin, lane)
 	await wait_process_frames(2)
 
@@ -160,17 +169,32 @@ func test_tap_highlighted_tile_moves_or_dashes_swipe_moves_one_and_knight_tap_tu
 	assert_eq(main.turns.action_points, 2)
 	await wait_process_frames(2)
 
-	# Tap the north side of the knight's own tile -> turns north for 1 AP without moving.
-	knight_pos = main.get_node("World/Knight").get_global_transform_with_canvas().origin
-	_tap(viewport, knight_pos + Vector2(0, -35))
+	# Tap an unreachable tile 6 steps north at 2 AP -> rejected, spends 0 AP.
+	_tap(viewport, _cell_screen_center(main, dash_target + Vector2i(0, -6)))
 	assert_eq(main.player.cell, dash_target)
-	assert_eq(main.player.facing, Facing.Dir.NORTH)
-	assert_eq(main.turns.action_points, 1)
+	assert_eq(main.turns.action_points, 2)
 	assert_eq(main.turns.get_turn(), 2)
 
-	# Tap an unreachable tile 4 steps away -> rejected, spends 0 AP.
-	_tap(viewport, _cell_screen_center(main, dash_target + Vector2i(4, 0)))
-	assert_eq(main.player.cell, dash_target)
+	# Tap a highlighted 5-step dash tile north -> costs 2 AP and ends turn 3.
+	var far_dash_target := dash_target + Vector2i(0, -5)
+	_tap(viewport, _cell_screen_center(main, far_dash_target))
+	assert_eq(main.player.cell, far_dash_target)
+	assert_eq(main.player.facing, Facing.Dir.NORTH)
+	assert_eq(main.turns.get_turn(), 3)
+	assert_eq(main.turns.action_points, 2)
+	await wait_process_frames(2)
+
+	# Tap the south side of the knight's own tile -> turns south for 1 AP without moving.
+	knight_pos = main.get_node("World/Knight").get_global_transform_with_canvas().origin
+	_tap(viewport, knight_pos + Vector2(0, 35))
+	assert_eq(main.player.cell, far_dash_target)
+	assert_eq(main.player.facing, Facing.Dir.SOUTH)
+	assert_eq(main.turns.action_points, 1)
+	assert_eq(main.turns.get_turn(), 3)
+
+	# At 1 AP, a 3-step tile is unreachable -> rejected, spends 0 AP.
+	_tap(viewport, _cell_screen_center(main, far_dash_target + Vector2i(0, 3)))
+	assert_eq(main.player.cell, far_dash_target)
 	assert_eq(main.turns.action_points, 1)
 
 

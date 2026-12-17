@@ -330,11 +330,12 @@ func _take_knight_turn() -> void:
 		if target != null and _attacks.try_ranged_at(target.cell):
 			return
 	var path := _path_toward_nearest_enemy()
+	var dash_steps := mini(path.size() - 1, CombatConfig.PLAYER_DASH_RANGE)
 	if (
-		path.size() > CombatConfig.PLAYER_DASH_RANGE
+		dash_steps > CombatConfig.PLAYER_SHORT_MOVE_RANGE
 		and (_turns.action_points >= CombatConfig.PLAYER_ACTION_POINTS or _turns.dash.ready(_turns.upgrades))
 	):
-		if _movement.try_move_to(path[CombatConfig.PLAYER_DASH_RANGE - 1]):
+		if _movement.try_move_to(path[dash_steps - 1]):
 			return
 	if path.size() > CombatConfig.PLAYER_SHORT_MOVE_RANGE:
 		if _movement.try_move_to(path[CombatConfig.PLAYER_SHORT_MOVE_RANGE - 1]):

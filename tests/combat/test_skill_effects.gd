@@ -72,10 +72,17 @@ func test_piercing_stops_at_solid_cells() -> void:
 func test_discounted_dash_respects_blockers_and_four_full_turns() -> void:
 	upgrades.apply_purchase([&"dash"])
 	var movement := PlayerMovement.new(grid, player, turns)
-	var corner := START + Vector2i(2, 1)
-	grid.set_cell(START + Vector2i.RIGHT, GridMapData.Cell.WALL)
-	assert_false(movement.try_move_to(START + Vector2i(3, 0)))
-	assert_true(movement.try_move_to(corner))
+	var wall_cell := START + Vector2i.RIGHT
+	var far_dash := START + Vector2i(3, 0)
+	var out_of_range := START + Vector2i(4, 0)
+	grid.set_cell(wall_cell, GridMapData.Cell.WALL)
+	# Wall at (3,3) forces a 5-step detour to (5,3) and pushes (6,3) to 6 steps (out of range).
+	assert_false(movement.try_move_to(wall_cell))
+	assert_false(movement.try_move_to(out_of_range))
+	var path := movement.find_path(far_dash)
+	assert_eq(path.size(), CombatConfig.PLAYER_DASH_RANGE)
+	assert_false(path.has(wall_cell))
+	assert_true(movement.try_move_to(far_dash))
 	assert_eq(turns.action_points, 1)
 	assert_true(movement.reachable_cells().dash.is_empty())
 	assert_true(movement.try_turn(Facing.Dir.NORTH))
@@ -85,9 +92,9 @@ func test_discounted_dash_respects_blockers_and_four_full_turns() -> void:
 	for remaining in [3, 2, 1]:
 		assert_eq(turns.dash.cooldown, remaining)
 		turns.submit_action(TurnAction.wait())
-	assert_true(movement.try_turn(Facing.Dir.SOUTH))
-	assert_has(movement.reachable_cells().dash, corner)
-	assert_true(movement.try_move_to(corner))
+	assert_true(movement.try_turn(Facing.Dir.WEST))
+	assert_has(movement.reachable_cells().dash, far_dash)
+	assert_true(movement.try_move_to(far_dash))
 	assert_eq(turns.dash.cooldown, 4)
 
 

@@ -223,7 +223,7 @@ const HALF_HEARTS_PER_HEART: int = 2
 
 static var PLAYER_ACTION_POINTS: int = 2
 static var PLAYER_SHORT_MOVE_RANGE: int = 2
-static var PLAYER_DASH_RANGE: int = 3
+static var PLAYER_DASH_RANGE: int = 5
 
 ## The knight starts with 3 max hearts (= 6 half-hearts).
 static var PLAYER_STARTING_MAX_HEARTS: int = 3
