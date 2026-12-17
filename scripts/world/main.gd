@@ -64,6 +64,7 @@ var settings_path: String = Settings.DEFAULT_PATH
 var settings: Settings
 var _descending := false
 var _restoring := false
+var _player_cell_before_enemies := Vector2i(-1, -1)
 var _pending_resume: Dictionary = {}
 var _enemy_tiers: Dictionary[DamageableEntity, RewardConfig.Tier] = {}
 var _enemy_views: Dictionary[DamageableEntity, Sprite2D] = {}
@@ -527,7 +528,9 @@ func _spawn_enemies(state: Dictionary) -> void:
 	is_boss_defeated = state.boss_defeated
 	var groups := {}
 	for row: Dictionary in state.enemies:
-		var enemy := EnemySpawner.from_dict(row, floor_data, player, telegraph_board, turns.get_turn())
+		var enemy := EnemySpawner.from_dict(
+			row, floor_data, player, telegraph_board, turns.get_turn(), run_seed, floor_index
+		)
 		_register_floor_enemy(enemy, int(row.tier) as RewardConfig.Tier)
 		if enemy is SwarmUnit:
 			var group: Array[SwarmUnit] = []
@@ -559,6 +562,8 @@ func _register_floor_enemy(enemy: DamageableEntity, tier: RewardConfig.Tier) -> 
 		enemy.died.connect(_on_boss_died)
 	elif enemy is RangedUnit:
 		register_enemy(enemy, RangedView.new(), tier)
+	elif enemy is Grenadier:
+		register_enemy(enemy, GrenadierView.new(), tier)
 	elif enemy is SwarmUnit:
 		register_enemy(enemy, SwarmView.new(), tier)
 	elif enemy is RushCrawler:
@@ -595,7 +600,17 @@ func register_enemy(
 	enemy.died.connect(_remove_dead_enemies)
 	if enemy is Carrier:
 		enemy.died.connect(_leave_acid.bind(weakref(enemy)))
-	if enemy is Elite or enemy is Carrier or enemy is RangedUnit or enemy is Miniboss or enemy is FinalBoss:
+	elif enemy is Grenadier:
+		enemy.acid_spawned.connect(_add_acid_pools)
+		enemy.grenade_landed.connect(_attack_effects.show_grenade)
+	if (
+		enemy is Elite
+		or enemy is Carrier
+		or enemy is RangedUnit
+		or enemy is Grenadier
+		or enemy is Miniboss
+		or enemy is FinalBoss
+	):
 		enemy.attack.hit_player.connect(apply_hit_to_player)
 	else:
 		enemy.connect(&"attacked_player", _on_enemy_attacked_player)
@@ -604,7 +619,20 @@ func register_enemy(
 func _leave_acid(source: WeakRef) -> void:
 	var carrier := source.get_ref() as Carrier
 	if carrier != null:
-		add_hazard(AcidPool.new(carrier.cell))
+		_add_acid_pool(carrier.cell)
+
+
+func _add_acid_pools(cells: Array[Vector2i]) -> void:
+	for tile in cells:
+		_add_acid_pool(tile)
+
+
+func _add_acid_pool(tile: Vector2i) -> void:
+	for hazard: Hazard in hazard_field.hazards:
+		if hazard is AcidPool and hazard.cells[0] == tile:
+			hazard.remaining = maxi(hazard.remaining, CombatConfig.ACID_TURNS)
+			return
+	add_hazard(AcidPool.new(tile))
 
 
 func _update_fear() -> void:
@@ -871,7 +899,7 @@ func _dust_normal_enemies() -> void:
 	for enemy: DamageableEntity in enemies.filter(_is_normal):
 		turns.unregister_actor(enemy)
 		currency.unwatch(enemy)
-		if enemy is RangedUnit or enemy is Carrier or enemy is Elite:
+		if enemy is RangedUnit or enemy is Grenadier or enemy is Carrier or enemy is Elite:
 			enemy.attack.cancel()
 		elif enemy is RushCrawler:
 			enemy.cancel_pause()
@@ -889,6 +917,7 @@ func _on_player_acted(action: TurnAction) -> void:
 	if action.type == TurnAction.Type.MOVE or action.type == TurnAction.Type.UTILITY:
 		_try_pickup_potion()
 	# After the knight acts and before enemies do: spotters alert allies that see them.
+	_player_cell_before_enemies = player.cell
 	if action.consumes_turn:
 		AggroSpread.spread(enemies, floor_data.grid, player.cell)
 	_refresh()
@@ -897,7 +926,7 @@ func _on_player_acted(action: TurnAction) -> void:
 func _on_turn_ended(_turn: int) -> void:
 	var before_hazards := player.cell
 	hazard_field.advance(player, enemies, apply_hit_to_player)
-	if health.is_alive() and player.cell != before_hazards:
+	if health.is_alive() and (player.cell != before_hazards or player.cell != _player_cell_before_enemies):
 		_try_pickup_potion()
 	if not health.is_alive():
 		_descending = false
@@ -1084,6 +1113,8 @@ func _refresh() -> void:
 			(view as DemonView).show_demon(enemy as BasicDemon)
 		elif view is RangedView:
 			view.show_unit(enemy as RangedUnit)
+		elif view is GrenadierView:
+			(view as GrenadierView).show_unit(enemy as Grenadier)
 		elif view is SwarmView:
 			(view as SwarmView).show_unit(enemy as SwarmUnit)
 		elif view is RushView:

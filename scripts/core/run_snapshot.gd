@@ -385,17 +385,23 @@ static func _parse(data: Variant) -> Dictionary:
 		return _fail()
 
 	var pools: Variant = dict.get("acid_pools", [])
-	if not pools is Array or pools.size() > 1:
+	if not pools is Array:
 		return _fail()
+	var seen_pools: Dictionary[Vector2i, bool] = {}
 	for pool: Variant in pools:
 		if not pool is Dictionary or not _pair(pool.get("cell")):
 			return _fail()
 		if not _is_int(pool.get("remaining")) or pool.remaining < 1 or pool.remaining > CombatConfig.ACID_TURNS:
 			return _fail()
-		if not CombatConfig.can_spawn_carrier(floor_index, difficulty):
+		if (
+			not CombatConfig.can_spawn_carrier(floor_index, difficulty)
+			and CombatConfig.grenadier_count_for_floor(floor_index) <= 0
+		):
 			return _fail()
-		if terrain.grid.get_cell(Vector2i(pool.cell[0], pool.cell[1])) == GridMapData.Cell.WALL:
+		var pool_cell := Vector2i(pool.cell[0], pool.cell[1])
+		if seen_pools.has(pool_cell) or terrain.grid.get_cell(pool_cell) == GridMapData.Cell.WALL:
 			return _fail()
+		seen_pools[pool_cell] = true
 	var chests: Variant = dict.get("chests", [])
 	if not _valid_chests(chests, terrain, demo, electric, vents, breaches, spikes):
 		return _fail()
@@ -453,7 +459,8 @@ static func _valid_roster(
 	var max_hp := {
 		"demon": CombatConfig.BASIC_DEMON_HP, "swarm": CombatConfig.SWARM_UNIT_HP,
 		"rush": CombatConfig.RUSH_CRAWLER_HP, "carrier": CombatConfig.CARRIER_HP,
-		"ranged": CombatConfig.RANGED_UNIT_HP, "miniboss": CombatConfig.MINIBOSS_HP,
+		"ranged": CombatConfig.RANGED_UNIT_HP, "grenadier": CombatConfig.GRENADIER_HP,
+		"miniboss": CombatConfig.MINIBOSS_HP,
 		"currency_miniboss": CombatConfig.MINIBOSS_HP,
 		"boss": CombatConfig.BOSS_HP, "elite": CombatConfig.ELITE_HP,
 	}
@@ -511,13 +518,15 @@ static func _valid_roster(
 			return false
 		if row.kind == "carrier":
 			carriers += 1
-			if carriers > 1 or data.has("acid_pools") or not CombatConfig.can_spawn_carrier(int(data.floor_index), difficulty):
+			if carriers > 1 or not CombatConfig.can_spawn_carrier(int(data.floor_index), difficulty):
 				return false
 			if not _is_int(row.get("next_move_turn")) or row.next_move_turn < 0:
 				return false
 		if row.kind == "rush" and not _valid_rush_state(row, grid, cell):
 			return false
 		if row.kind == "ranged" and not _valid_investigation(row, grid):
+			return false
+		if row.kind == "grenadier" and not _valid_grenadier_state(row, grid):
 			return false
 		if row.tier != tier or not _valid_warning(row, grid, int(data.turn)):
 			return false
@@ -732,6 +741,23 @@ static func _valid_investigation(row: Dictionary, grid: GridMapData) -> bool:
 	if target.is_empty():
 		return true
 	return row.awake and _pair(target) and grid.is_in_bounds(Vector2i(target[0], target[1]))
+
+
+static func _valid_grenadier_state(row: Dictionary, grid: GridMapData) -> bool:
+	if not row.get("grenade_type") is String or Grenadier.type_from_name(row.grenade_type) < 0:
+		return false
+	if not _is_int(row.get("cooldown")):
+		return false
+	var cd := int(row.cooldown)
+	if cd < 0 or cd > CombatConfig.GRENADIER_COOLDOWN_TURNS:
+		return false
+	var target: Variant = row.get("target")
+	if not target is Array:
+		return false
+	var warning: Variant = row.get("warning")
+	if not warning is Dictionary or warning.is_empty():
+		return target.is_empty()
+	return _pair(target) and grid.is_in_bounds(Vector2i(target[0], target[1]))
 
 
 static func _valid_rush_state(row: Dictionary, grid: GridMapData, cell: Vector2i) -> bool:
