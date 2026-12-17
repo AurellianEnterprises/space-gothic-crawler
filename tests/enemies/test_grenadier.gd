@@ -206,6 +206,93 @@ func test_electric_strip_follows_hallway_and_is_deterministic_in_room() -> void:
 	assert_has(first_board.active_cells(), Vector2i(6, 6))
 
 
+func test_electric_strip_near_walls_covers_one_sided_strips_in_both_orientations() -> void:
+	var cases := [
+		# East-West dead-ends (3-tile and 2-tile, expanding east / west)
+		{
+			"name": "ew_next_3",
+			"open": [Vector2i(2, 5), Vector2i(3, 5), Vector2i(4, 5), Vector2i(5, 5)],
+			"grenadier": Vector2i(5, 5),
+			"target": Vector2i(2, 5),
+			"expected": [Vector2i(2, 5), Vector2i(3, 5), Vector2i(4, 5)],
+		},
+		{
+			"name": "ew_next_2",
+			"open": [Vector2i(2, 5), Vector2i(3, 5), Vector2i(2, 6), Vector2i(2, 7)],
+			"grenadier": Vector2i(2, 7),
+			"target": Vector2i(2, 5),
+			"expected": [Vector2i(2, 5), Vector2i(2, 6), Vector2i(2, 7)],
+		},
+		{
+			"name": "ew_next_2_only",
+			"open": [Vector2i(2, 5), Vector2i(3, 5), Vector2i(3, 6), Vector2i(3, 7)],
+			"grenadier": Vector2i(3, 7),
+			"target": Vector2i(2, 5),
+			"expected": [Vector2i(2, 5), Vector2i(3, 5)],
+		},
+		{
+			"name": "ew_prev_3",
+			"open": [Vector2i(2, 5), Vector2i(3, 5), Vector2i(4, 5), Vector2i(5, 5)],
+			"grenadier": Vector2i(2, 5),
+			"target": Vector2i(5, 5),
+			"expected": [Vector2i(3, 5), Vector2i(4, 5), Vector2i(5, 5)],
+		},
+		{
+			"name": "ew_prev_2_only",
+			"open": [Vector2i(4, 5), Vector2i(5, 5), Vector2i(4, 6), Vector2i(4, 7)],
+			"grenadier": Vector2i(4, 7),
+			"target": Vector2i(5, 5),
+			"expected": [Vector2i(4, 5), Vector2i(5, 5)],
+		},
+		# North-South dead-ends (3-tile and 2-tile, expanding south / north)
+		{
+			"name": "ns_next_3",
+			"open": [Vector2i(5, 2), Vector2i(5, 3), Vector2i(5, 4), Vector2i(5, 5)],
+			"grenadier": Vector2i(5, 5),
+			"target": Vector2i(5, 2),
+			"expected": [Vector2i(5, 2), Vector2i(5, 3), Vector2i(5, 4)],
+		},
+		{
+			"name": "ns_next_2_only",
+			"open": [Vector2i(5, 2), Vector2i(5, 3), Vector2i(6, 3), Vector2i(7, 3)],
+			"grenadier": Vector2i(7, 3),
+			"target": Vector2i(5, 2),
+			"expected": [Vector2i(5, 2), Vector2i(5, 3)],
+		},
+		{
+			"name": "ns_prev_3",
+			"open": [Vector2i(5, 2), Vector2i(5, 3), Vector2i(5, 4), Vector2i(5, 5)],
+			"grenadier": Vector2i(5, 2),
+			"target": Vector2i(5, 5),
+			"expected": [Vector2i(5, 3), Vector2i(5, 4), Vector2i(5, 5)],
+		},
+		{
+			"name": "ns_prev_2_only",
+			"open": [Vector2i(5, 4), Vector2i(5, 5), Vector2i(6, 4), Vector2i(7, 4)],
+			"grenadier": Vector2i(7, 4),
+			"target": Vector2i(5, 5),
+			"expected": [Vector2i(5, 4), Vector2i(5, 5)],
+		},
+	]
+	for spec: Dictionary in cases:
+		var local_grid := GridMapData.new(Vector2i(11, 11), GridMapData.Cell.WALL)
+		for tile: Vector2i in spec["open"]:
+			local_grid.set_cell(tile, GridMapData.Cell.FLOOR)
+		var local_board := TelegraphBoard.new()
+		var knight := PlayerState.new(spec["target"])
+		var unit := Grenadier.new(spec["grenadier"], local_grid, knight, local_board, Grenadier.Type.ELECTRIC)
+		var hits := []
+		unit.attack.hit_player.connect(func(dmg: int, _src: Vector2i) -> void: hits.append(dmg))
+		unit.take_turn(1)
+		var strip := local_board.active_cells()
+		var expected: Array = spec["expected"]
+		assert_eq(strip.size(), expected.size(), "%s strip length" % spec["name"])
+		for tile: Vector2i in expected:
+			assert_has(strip, tile, "%s should include %s" % [spec["name"], tile])
+		unit.take_turn(2)
+		assert_eq(hits, [CombatConfig.GRENADIER_DAMAGE_HALF_HEARTS], "%s lands damage" % spec["name"])
+
+
 func test_fire_hits_only_target_tile_and_dodging_avoids_damage() -> void:
 	player.cell = Vector2i(6, 6)
 	var unit := Grenadier.new(Vector2i(3, 6), grid, player, board, Grenadier.Type.FIRE)
