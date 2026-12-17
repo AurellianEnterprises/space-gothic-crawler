@@ -52,7 +52,10 @@ static func capture(main: Node) -> Dictionary:
 	for hazard: Hazard in main.hazard_field.hazards:
 		if hazard is AcidPool:
 			var tile := hazard.cells[0]
-			pools.append({"cell": [tile.x, tile.y], "remaining": hazard.remaining})
+			var entry := {"cell": [tile.x, tile.y], "remaining": hazard.remaining}
+			if main.hazard_field.was_step_hit(hazard, tile):
+				entry["step_hit"] = true
+			pools.append(entry)
 
 	var doors := _capture_doors(main.floor_data.grid)
 	var chests := []
@@ -400,6 +403,8 @@ static func _parse(data: Variant) -> Dictionary:
 		if not pool is Dictionary or not _pair(pool.get("cell")):
 			return _fail()
 		if not _is_int(pool.get("remaining")) or pool.remaining < 1 or pool.remaining > CombatConfig.ACID_TURNS:
+			return _fail()
+		if typeof(pool.get("step_hit", false)) != TYPE_BOOL:
 			return _fail()
 		if (
 			not CombatConfig.can_spawn_carrier(floor_index, difficulty)

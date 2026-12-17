@@ -5,10 +5,15 @@ extends Node
 ## Follows one finger at a time and decides when it lifts. Touches on the
 ## on-screen buttons never get here, because the GUI handles them first.
 
+## Emitted when the player taps a dungeon grid tile outside the knight's own tile.
+signal tile_tapped(cell: Vector2i)
+
 const _NO_FINGER := -1
 
 ## The node taps are measured from. Without one, the screen center is used.
 var player_node: CanvasItem
+## The world node whose canvas transform maps screen taps to grid cells.
+var world_node: CanvasItem
 
 var _finger: int = _NO_FINGER
 var _start: Vector2
@@ -26,9 +31,21 @@ func _unhandled_input(event: InputEvent) -> void:
 		_finger = _NO_FINGER
 		if touch.canceled:
 			return
-		var action := GestureClassifier.classify(_start, touch.position, _player_position())
+		var player_pos := _player_position()
+		var tile_px := _tile_size_px()
+		var action := GestureClassifier.classify(_start, touch.position, player_pos, tile_px)
 		if action != &"":
 			GameActions.fire(action)
+		elif (
+			GestureClassifier.is_tap(_start, touch.position)
+			and is_instance_valid(world_node)
+			and not GestureClassifier.is_on_knight_tile(_start, player_pos, tile_px)
+		):
+			tile_tapped.emit(
+				GestureClassifier.screen_to_cell(
+					_start, world_node.get_global_transform_with_canvas()
+				)
+			)
 
 
 func _notification(what: int) -> void:
@@ -41,3 +58,11 @@ func _player_position() -> Vector2:
 	if is_instance_valid(player_node):
 		return player_node.get_global_transform_with_canvas().origin
 	return get_viewport().get_visible_rect().get_center()
+
+
+func _tile_size_px() -> float:
+	if is_instance_valid(world_node):
+		var scale_x := world_node.get_global_transform_with_canvas().get_scale().x
+		if scale_x > 0.0:
+			return scale_x * WorldConfig.TILE_SIZE
+	return GestureClassifier.DEFAULT_TILE_PX

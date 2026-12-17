@@ -114,3 +114,51 @@ func test_restore_occupied_spike_and_legacy_floor() -> void:
 	snap.erase("spike_cells")
 	assert_eq(target.resume_from(snap), OK)
 	assert_true(RunSnapshot.capture(target).spike_cells.is_empty())
+
+
+func test_knight_step_elsewhere_preserves_enemy_spike_damage_and_knight_reentry() -> void:
+	var spike_cell := Vector2i(2, 0)
+	var hits_without_step := []
+	var hits_with_step := []
+
+	# Baseline: enemy enters spike with no knight step before turn end.
+	var field_a := HazardField.new()
+	field_a.add(SpikeTrap.new(spike_cell))
+	var player_a := PlayerState.new(Vector2i.ZERO)
+	var enemy_a := DamageableEntity.new(spike_cell, 10)
+	field_a.advance(player_a, [enemy_a], func(amount, cell): hits_without_step.append([amount, cell]))
+	assert_eq(enemy_a.hp, 10 - CombatConfig.HAZARD_ENEMY_DAMAGE)
+	assert_true(hits_without_step.is_empty())
+
+	# With a knight step elsewhere between enemy placement (e.g. Shove) and turn end.
+	var field_b := HazardField.new()
+	field_b.add(SpikeTrap.new(spike_cell))
+	var player_b := PlayerState.new(Vector2i.ZERO)
+	var enemy_b := DamageableEntity.new(spike_cell, 10)
+	var hit_b := func(amount, cell): hits_with_step.append([amount, cell])
+	player_b.cell = Vector2i.LEFT
+	field_b.resolve_player_step(player_b, [enemy_b], hit_b)
+	assert_eq(enemy_b.hp, 10, "step elsewhere must not damage enemy early")
+	field_b.advance(player_b, [enemy_b], hit_b)
+	assert_eq(enemy_b.hp, enemy_a.hp, "enemy still takes spike damage at turn end")
+	assert_true(hits_with_step.is_empty())
+
+	# Remaining on the spike next turn still does not repeat damage even if knight steps elsewhere.
+	player_b.cell = Vector2i.ZERO
+	field_b.resolve_player_step(player_b, [enemy_b], hit_b)
+	field_b.advance(player_b, [enemy_b], hit_b)
+	assert_eq(enemy_b.hp, enemy_a.hp)
+
+	# Knight steps onto spike (immediate hit), steps off (rearms), and steps back on (immediate hit).
+	enemy_b.cell = Vector2i(5, 0)
+	player_b.cell = spike_cell
+	field_b.resolve_player_step(player_b, [enemy_b], hit_b)
+	assert_eq(hits_with_step.size(), 1)
+	player_b.cell = Vector2i(1, 0)
+	field_b.resolve_player_step(player_b, [enemy_b], hit_b)
+	assert_eq(hits_with_step.size(), 1)
+	player_b.cell = spike_cell
+	field_b.resolve_player_step(player_b, [enemy_b], hit_b)
+	assert_eq(hits_with_step.size(), 2, "knight exit and re-entry triggers immediate damage")
+	field_b.advance(player_b, [enemy_b], hit_b)
+	assert_eq(hits_with_step.size(), 2, "turn end does not double-hit knight already hurt on step")

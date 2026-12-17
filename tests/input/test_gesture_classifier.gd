@@ -49,19 +49,40 @@ func test_swipe_threshold() -> void:
 
 
 func test_tap_threshold() -> void:
-	# START is up and to the left of the player, further up than left.
-	assert_eq(_swipe(Vector2(InputConfig.TAP_MAX_DISTANCE, 0)), GameActions.FACE_UP)
-	assert_eq(_swipe(Vector2(InputConfig.TAP_MAX_DISTANCE + 1, 0)), &"")
+	# Start on the north side of the knight's own tile; small finger drift stays a tap.
+	var knight_north := PLAYER + Vector2(0, -35)
+	assert_eq(
+		GestureClassifier.classify(
+			knight_north, knight_north + Vector2(InputConfig.TAP_MAX_DISTANCE, 0), PLAYER
+		),
+		GameActions.FACE_UP
+	)
+	assert_eq(
+		GestureClassifier.classify(
+			knight_north, knight_north + Vector2(InputConfig.TAP_MAX_DISTANCE + 1, 0), PLAYER
+		),
+		&""
+	)
 
 
-func test_tap_faces_the_tapped_side() -> void:
+func test_tap_on_knight_tile_faces_the_tapped_side() -> void:
 	for action: StringName in FACE_VECTORS:
-		assert_eq(_tap(FACE_VECTORS[action] * 300.0), action)
-	assert_eq(_tap(Vector2(300, -200)), GameActions.FACE_RIGHT)
-	assert_eq(_tap(Vector2(200, -300)), GameActions.FACE_UP)
+		assert_eq(_tap(FACE_VECTORS[action] * 35.0), action)
+	assert_eq(_tap(Vector2(40, -25)), GameActions.FACE_RIGHT)
+	assert_eq(_tap(Vector2(25, -40)), GameActions.FACE_UP)
 
 
-func test_tap_on_the_player_is_ignored() -> void:
+func test_tap_outside_knight_tile_is_not_a_turn_and_maps_to_grid_cell() -> void:
+	var half := GestureClassifier.DEFAULT_TILE_PX * InputConfig.TAP_TURN_HALF_TILE
+	assert_true(GestureClassifier.is_on_knight_tile(PLAYER + Vector2(half, 0), PLAYER))
+	assert_false(GestureClassifier.is_on_knight_tile(PLAYER + Vector2(half + 1.0, 0), PLAYER))
+	for action: StringName in FACE_VECTORS:
+		assert_eq(_tap(FACE_VECTORS[action] * (half + 10.0)), &"")
+	var transform := Transform2D(0.0, Vector2.ONE * WorldConfig.PIXEL_SCALE, 0.0, Vector2.ZERO)
+	assert_eq(GestureClassifier.screen_to_cell(Vector2(300, 180), transform), Vector2i(2, 1))
+
+
+func test_tap_on_the_player_center_is_ignored() -> void:
 	assert_eq(_tap(Vector2.ZERO), &"")
 	assert_eq(_tap(Vector2(InputConfig.TAP_DEAD_ZONE - 1, 0)), &"")
 	assert_eq(_tap(Vector2(InputConfig.TAP_DEAD_ZONE, 0)), GameActions.FACE_RIGHT)

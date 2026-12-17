@@ -196,11 +196,11 @@ func test_swipe_moves() -> void:
 	assert_eq(turns.action_points, 1)
 
 
-func test_tap_turns_in_place_toward_any_side() -> void:
-	_swipe(center + Vector2(0, 300), Vector2.ZERO)
+func test_tap_on_knight_tile_turns_in_place_toward_any_side() -> void:
+	_swipe(center + Vector2(0, 35), Vector2.ZERO)
 	_assert_state(Vector2i(2, 2), S, 0)
 	assert_eq(turns.action_points, 1)
-	_swipe(center + Vector2(-300, 0), Vector2.ZERO)
+	_swipe(center + Vector2(-35, 0), Vector2.ZERO)
 	_assert_state(Vector2i(2, 2), W, 1)
 	assert_eq(turns.action_points, 2)
 
@@ -210,9 +210,19 @@ func test_tap_is_measured_from_the_player_node() -> void:
 	knight.position = Vector2(100, 300)
 	gestures.add_sibling(knight)
 	gestures.player_node = knight
-	_swipe(Vector2(400, 300), Vector2.ZERO)
+	_swipe(Vector2(140, 300), Vector2.ZERO)
 	_assert_state(Vector2i(2, 2), E, 0)
 	assert_eq(turns.action_points, 1)
+
+
+func test_try_tap_cell_moves_to_reachable_tile_and_respects_disabled_input() -> void:
+	assert_true(input.try_tap_cell(Vector2i(4, 2)))
+	_assert_state(Vector2i(4, 2), E, 0)
+	assert_eq(turns.action_points, 1)
+	input.set_process_unhandled_input(false)
+	assert_false(input.try_tap_cell(Vector2i(2, 2)))
+	_assert_state(Vector2i(4, 2), E, 0)
+	input.set_process_unhandled_input(true)
 
 
 func test_second_finger_is_ignored() -> void:

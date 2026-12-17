@@ -45,6 +45,13 @@ func set_potion_handler(handler: Callable) -> void:
 	_potion_handler = handler
 
 
+## Handles a grid tile tap translated by TouchGestures (gameplay never reads touch events).
+func try_tap_cell(cell: Vector2i) -> bool:
+	if not is_processing_unhandled_input() or _turns == null or _movement == null:
+		return false
+	return _movement.try_move_to(cell)
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(GameActions.PAUSE):
 		get_viewport().set_input_as_handled()

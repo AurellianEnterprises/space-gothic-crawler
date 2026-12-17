@@ -56,8 +56,11 @@ func test_swipe_and_tap_through_a_visible_hint_still_work() -> void:
 	assert_eq(hints.current_hint(), ControlHints.Hint.TAP)
 
 	await wait_process_frames(1)
-	# The tap hand sits above the screen center, so tapping it turns the knight north.
-	_swipe(hand.get_global_rect().get_center(), Vector2.ZERO)
+	# Tap the north edge of the knight's own tile right through the visible tap hand.
+	var hand_rect := hand.get_global_rect()
+	var knight_north := Vector2(hand_rect.get_center().x, hand_rect.end.y - 10.0)
+	assert_true(hand_rect.has_point(knight_north))
+	_swipe(knight_north, Vector2.ZERO)
 	assert_eq(player.facing, Facing.Dir.NORTH, "tap on the hand still turns")
 	assert_eq(hints.current_hint(), ControlHints.Hint.NONE)
 

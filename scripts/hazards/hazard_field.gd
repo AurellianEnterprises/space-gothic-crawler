@@ -4,6 +4,7 @@ extends RefCounted
 signal changed
 
 var hazards: Array[Hazard] = []
+var _step_hit_cells: Dictionary[Hazard, Vector2i] = {}
 
 
 func add(hazard: Hazard) -> void:
@@ -14,6 +15,7 @@ func add(hazard: Hazard) -> void:
 
 func clear() -> void:
 	hazards.clear()
+	_step_hit_cells.clear()
 	changed.emit()
 
 
@@ -24,9 +26,46 @@ func is_dangerous(cell: Vector2i) -> bool:
 	return false
 
 
+func was_step_hit(hazard: Hazard, cell: Vector2i) -> bool:
+	return _step_hit_cells.has(hazard) and _step_hit_cells[hazard] == cell
+
+
+func mark_step_hit(hazard: Hazard, cell: Vector2i) -> void:
+	if hazard != null and hazards.has(hazard):
+		_step_hit_cells[hazard] = cell
+
+
+## Resolves active hazards as the knight enters a tile during a move or dash,
+## without advancing any hazard phase timers.
+func resolve_player_step(
+	player: PlayerState,
+	enemies: Array[DamageableEntity],
+	hit_player: Callable,
+	is_alive: Callable = Callable()
+) -> void:
+	if hazards.is_empty():
+		return
+	for hazard: Hazard in hazards.duplicate():
+		if is_alive.is_valid() and not bool(is_alive.call()):
+			break
+		if hazard is SpikeTrap:
+			if hazard.update_player_step(player):
+				hit_player.call(CombatConfig.HAZARD_DAMAGE_HALF_HEARTS, player.cell)
+			continue
+		if hazard.phase() != Hazard.Phase.ON:
+			continue
+		if hazard is VacuumBreach:
+			hazard.pull_player(player, enemies)
+		if hazard.cells.has(player.cell):
+			hit_player.call(CombatConfig.HAZARD_DAMAGE_HALF_HEARTS, player.cell)
+			_step_hit_cells[hazard] = player.cell
+
+
 ## Resolve each plate independently against final positions. Death removes enemies
 ## synchronously, so iterate a copy whenever a plate is live.
 func advance(player: PlayerState, enemies: Array[DamageableEntity], hit_player: Callable) -> void:
+	var stepped_hits := _step_hit_cells.duplicate()
+	_step_hit_cells.clear()
 	if hazards.is_empty():
 		return
 	# A carrier killed by a plate can add acid during this pass.
@@ -39,7 +78,8 @@ func advance(player: PlayerState, enemies: Array[DamageableEntity], hit_player: 
 		if hazard is SpikeTrap and not hazard.update_occupant(player, enemies):
 			continue
 		if hazard.cells.has(player.cell):
-			hit_player.call(CombatConfig.HAZARD_DAMAGE_HALF_HEARTS, player.cell)
+			if not (stepped_hits.has(hazard) and stepped_hits[hazard] == player.cell):
+				hit_player.call(CombatConfig.HAZARD_DAMAGE_HALF_HEARTS, player.cell)
 		if hazard is AcidPool and hazard.remaining <= 0:
 			hazards.erase(hazard)
 		if not hazard.affects_enemies:
