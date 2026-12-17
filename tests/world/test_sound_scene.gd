@@ -315,3 +315,201 @@ func test_sanctification_swell_fades_back_to_exploration() -> void:
 	assert_gt(choir.volume_linear, 0.1)
 	await wait_seconds(1.6)
 	assert_lt(choir.volume_linear, 0.001)
+
+
+func _find_door_pair(scene: Node2D) -> Dictionary:
+	var grid: GridMapData = scene.floor_data.grid
+	for y in grid.size.y:
+		for x in grid.size.x:
+			var door := Vector2i(x, y)
+			var cell_type := grid.get_cell(door)
+			if cell_type != GridMapData.Cell.DOOR_OPEN and cell_type != GridMapData.Cell.DOOR_CLOSED:
+				continue
+			for dir: Facing.Dir in Facing.Dir.values():
+				var approach := door - Facing.offset(dir)
+				if grid.is_walkable(approach) and grid.get_cell(approach) == GridMapData.Cell.FLOOR:
+					return {"door": door, "approach": approach, "facing": dir}
+	return {}
+
+
+func _clear_enemies(scene: Node2D) -> void:
+	for enemy in scene.enemies.duplicate():
+		scene.turns.unregister_actor(enemy)
+		scene._remove_enemy(enemy)
+
+
+func test_potion_plays_once_when_drunk_and_not_when_empty() -> void:
+	main.sound.clear_history()
+	assert_false(main._try_drink_potion())
+	assert_true(main.sound.last_played.is_empty())
+
+	main.has_potion = true
+	main.health.take_hit(2, main.player.cell + Vector2i.UP, main.player)
+	main.sound.clear_history()
+	assert_true(main._try_drink_potion())
+	assert_eq(main.sound.last_played.count(&"potion"), 1)
+
+	main.sound.clear_history()
+	assert_false(main._try_drink_potion())
+	assert_eq(main.sound.last_played.count(&"potion"), 0)
+
+
+func test_door_open_close_and_break_play_once_each() -> void:
+	_clear_enemies(main)
+	var pair := _find_door_pair(main)
+	assert_false(pair.is_empty(), "floor has an approachable door")
+	var door: Vector2i = pair["door"]
+	main.player.cell = pair["approach"]
+	main.player.facing = pair["facing"]
+
+	# Start closed, open -> door_open once.
+	main.floor_data.grid.set_cell(door, GridMapData.Cell.DOOR_CLOSED)
+	main.sound.clear_history()
+	assert_true(main._try_interact())
+	assert_eq(main.floor_data.grid.get_cell(door), GridMapData.Cell.DOOR_OPEN)
+	assert_eq(main.sound.last_played, [&"door_open"] as Array[StringName])
+
+	# Close -> door_close once.
+	main.sound.clear_history()
+	assert_true(main._try_interact())
+	assert_eq(main.floor_data.grid.get_cell(door), GridMapData.Cell.DOOR_CLOSED)
+	assert_eq(main.sound.last_played, [&"door_close"] as Array[StringName])
+
+	# Break closed door -> door_break once.
+	main.sound.clear_history()
+	assert_true(DoorBreaking.try_break(main.floor_data.grid, door))
+	assert_eq(main.floor_data.grid.get_cell(door), GridMapData.Cell.DOOR_BROKEN)
+	assert_eq(main.sound.last_played, [&"door_break"] as Array[StringName])
+
+
+func test_grenade_blast_plays_once_on_landing() -> void:
+	_clear_enemies(main)
+	var room: Rect2i = main.floor_data.rooms[0]
+	var origin := room.position
+	var target := room.position + Vector2i(2, 0)
+	main.player.cell = target
+	for grenade_type: Grenadier.Type in [Grenadier.Type.FIRE, Grenadier.Type.ACID]:
+		var grenadier := Grenadier.new(
+			origin, main.floor_data.grid, main.player, main.telegraph_board, grenade_type
+		)
+		grenadier.awake = true
+		main.register_enemy(grenadier, GrenadierView.new(), RewardConfig.Tier.NORMAL)
+		var turn: int = main.turns.get_turn() + 1
+		main.sound.clear_history()
+		grenadier.take_turn(turn)
+		assert_true(grenadier.attack.is_active())
+		assert_eq(main.sound.last_played.count(&"grenade_blast"), 0)
+
+		main.sound.clear_history()
+		grenadier.take_turn(turn + CombatConfig.DEFAULT_WARNING_TURNS)
+		assert_eq(main.sound.last_played.count(&"grenade_blast"), 1)
+		main.turns.unregister_actor(grenadier)
+		main._remove_enemy(grenadier)
+
+
+func test_chest_open_plays_once_and_not_when_already_open() -> void:
+	_clear_enemies(main)
+	var room: Rect2i = main.floor_data.rooms[0]
+	main.player.cell = room.position
+	main.player.facing = Facing.Dir.EAST
+	var chest := TreasureChest.new(main.player.cell + Vector2i.RIGHT)
+	main.chests.append(chest)
+
+	main.sound.clear_history()
+	assert_true(main._try_interact())
+	assert_true(chest.opened)
+	assert_eq(main.sound.last_played, [&"chest_open"] as Array[StringName])
+
+	main.sound.clear_history()
+	assert_false(main._try_open_chest())
+	assert_true(main.sound.last_played.is_empty())
+
+
+func test_hazard_hit_plays_once_on_hazard_damage_and_not_when_dead() -> void:
+	_clear_enemies(main)
+	var room: Rect2i = main.floor_data.rooms[0]
+	main.player.cell = room.position
+	var acid_cell := room.position + Vector2i.RIGHT
+	main.add_hazard(AcidPool.new(acid_cell))
+
+	main.sound.clear_history()
+	assert_true(main.movement.try_move(Facing.Dir.EAST))
+	assert_eq(main.sound.last_played, [&"hazard_hit"] as Array[StringName])
+
+	# A dead knight takes no damage and plays no hazard_hit.
+	main.apply_hit_to_player(main.health.half_hearts, main.player.cell + Vector2i.UP)
+	main.sound.clear_history()
+	main.hazard_field.resolve_player_step(
+		main.player, main.enemies, main.apply_hit_to_player, main.health.is_alive
+	)
+	assert_true(main.sound.last_played.is_empty())
+
+
+func test_aim_toggle_plays_once_per_toggle_and_not_when_firing() -> void:
+	_clear_enemies(main)
+	main.sound.clear_history()
+	_key(KEY_K)
+	assert_true(main._player_input.ranged_aiming)
+	assert_eq(main.sound.last_played, [&"aim_toggle"] as Array[StringName])
+
+	main.sound.clear_history()
+	_key(KEY_K)
+	assert_false(main._player_input.ranged_aiming)
+	assert_eq(main.sound.last_played, [&"aim_toggle"] as Array[StringName])
+
+	# Entering aim mode and tapping a cone cell fires shot without an extra aim_toggle.
+	_key(KEY_K)
+	var cone: Array[Vector2i] = main.attacks.get_ranged_cone_cells()
+	assert_false(cone.is_empty())
+	main.sound.clear_history()
+	assert_true(main._player_input.try_tap_cell(cone[0]))
+	assert_false(main._player_input.ranged_aiming)
+	assert_eq(main.sound.last_played, [&"shot"] as Array[StringName])
+
+
+func test_new_placeholder_sounds_stay_silent_when_muted() -> void:
+	_clear_enemies(main)
+	main.sound.muted = true
+	main.sound.clear_history()
+
+	# aim_toggle
+	_key(KEY_K)
+	_key(KEY_K)
+
+	# potion
+	main.has_potion = true
+	assert_true(main._try_drink_potion())
+
+	# chest_open
+	var room: Rect2i = main.floor_data.rooms[0]
+	main.player.cell = room.position
+	main.player.facing = Facing.Dir.EAST
+	main.chests.append(TreasureChest.new(main.player.cell + Vector2i.RIGHT))
+	assert_true(main._try_open_chest())
+
+	# door_open, door_close, door_break
+	var pair := _find_door_pair(main)
+	var door: Vector2i = pair["door"]
+	main.player.cell = pair["approach"]
+	main.player.facing = pair["facing"]
+	main.floor_data.grid.set_cell(door, GridMapData.Cell.DOOR_CLOSED)
+	assert_true(main._try_toggle_door())
+	assert_true(main._try_toggle_door())
+	assert_true(DoorBreaking.try_break(main.floor_data.grid, door))
+
+	# hazard_hit
+	main.player.cell = room.position
+	main.add_hazard(AcidPool.new(room.position + Vector2i.RIGHT))
+	assert_true(main.movement.try_move(Facing.Dir.EAST))
+
+	# grenade_blast
+	var grenadier := Grenadier.new(
+		room.position, main.floor_data.grid, main.player, main.telegraph_board, Grenadier.Type.ACID
+	)
+	grenadier.awake = true
+	main.register_enemy(grenadier, GrenadierView.new(), RewardConfig.Tier.NORMAL)
+	var turn: int = main.turns.get_turn() + 1
+	grenadier.take_turn(turn)
+	grenadier.take_turn(turn + CombatConfig.DEFAULT_WARNING_TURNS)
+
+	assert_true(main.sound.last_played.is_empty(), "muted sound plays none of the new cues")

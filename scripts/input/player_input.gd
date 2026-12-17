@@ -9,6 +9,8 @@ extends Node
 signal pause_requested
 ## Emitted whenever ranged aim mode is toggled on or off (free, spends 0 AP).
 signal ranged_aiming_changed(active: bool)
+## Emitted when ranged aim mode is explicitly toggled by the player (not cleared automatically).
+signal ranged_aiming_toggled(active: bool)
 
 var ranged_aiming := false
 
@@ -25,11 +27,13 @@ func set_utility(utility: PlayerUtility) -> void:
 	_utility = utility
 
 
-func set_ranged_aiming(active: bool) -> void:
+func set_ranged_aiming(active: bool, silent: bool = false) -> void:
 	if ranged_aiming == active:
 		return
 	ranged_aiming = active
 	ranged_aiming_changed.emit(ranged_aiming)
+	if not silent:
+		ranged_aiming_toggled.emit(ranged_aiming)
 
 
 ## Connects to the current floor. Until this is called, only pause works.
@@ -43,7 +47,7 @@ func setup(
 	_movement = movement
 	_turns = turns
 	_attacks = attacks
-	set_ranged_aiming(false)
+	set_ranged_aiming(false, true)
 
 
 ## Sets what wait/interact tries before waiting. The handler takes no arguments and
@@ -66,7 +70,7 @@ func try_tap_cell(cell: Vector2i) -> bool:
 			return false
 		if _turns.attacked_this_turn or not _turns.is_waiting_for_player():
 			return false
-		set_ranged_aiming(false)
+		set_ranged_aiming(false, true)
 		return _attacks.try_ranged_at(cell)
 	if _movement == null:
 		return false
@@ -85,22 +89,22 @@ func _unhandled_input(event: InputEvent) -> void:
 func _submit(event: InputEvent) -> bool:
 	for action: StringName in GameActions.MOVES:
 		if event.is_action_pressed(action):
-			set_ranged_aiming(false)
+			set_ranged_aiming(false, true)
 			_movement.try_move(GameActions.MOVES[action])
 			return true
 	for action: StringName in GameActions.FACES:
 		if event.is_action_pressed(action):
-			set_ranged_aiming(false)
+			set_ranged_aiming(false, true)
 			_movement.try_turn(GameActions.FACES[action])
 			return true
 	if event.is_action_pressed(GameActions.TURN_LEFT):
-		set_ranged_aiming(false)
+		set_ranged_aiming(false, true)
 		_movement.try_turn(Facing.turned_left(_player.facing))
 	elif event.is_action_pressed(GameActions.TURN_RIGHT):
-		set_ranged_aiming(false)
+		set_ranged_aiming(false, true)
 		_movement.try_turn(Facing.turned_right(_player.facing))
 	elif event.is_action_pressed(GameActions.MELEE):
-		set_ranged_aiming(false)
+		set_ranged_aiming(false, true)
 		if _attacks != null:
 			_attacks.try_melee()
 		else:
@@ -114,7 +118,7 @@ func _submit(event: InputEvent) -> bool:
 		else:
 			_turns.submit_action(TurnAction.ranged())
 	elif event.is_action_pressed(GameActions.UTILITY):
-		set_ranged_aiming(false)
+		set_ranged_aiming(false, true)
 		if _utility != null:
 			_utility.try_use()
 		else:
@@ -122,13 +126,13 @@ func _submit(event: InputEvent) -> bool:
 	elif event.is_action_pressed(GameActions.WAIT_INTERACT):
 		if _turns.attacked_this_turn:
 			return true
-		set_ranged_aiming(false)
+		set_ranged_aiming(false, true)
 		if not (_interaction_handler.is_valid() and _interaction_handler.call()):
 			_turns.submit_action(TurnAction.wait())
 	elif event.is_action_pressed(GameActions.DRINK_POTION):
 		if _turns.attacked_this_turn:
 			return true
-		set_ranged_aiming(false)
+		set_ranged_aiming(false, true)
 		if _potion_handler.is_valid():
 			_potion_handler.call()
 	else:
