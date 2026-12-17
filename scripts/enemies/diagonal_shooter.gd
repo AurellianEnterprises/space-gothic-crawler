@@ -65,15 +65,34 @@ func lane_from(origin: Vector2i, step: Vector2i, actors: Array[Object]) -> Array
 	var at := origin
 	for i in CombatConfig.DIAGONAL_SHOOTER_RANGE:
 		var next := at + step
-		if not _grid.is_open(next):
-			break
-		if not _grid.is_open(Vector2i(next.x, at.y)) and not _grid.is_open(Vector2i(at.x, next.y)):
-			break
-		if next != _player.cell and _blocked_by_other(next, actors):
+		if not _shot_passes(at, next, actors):
 			break
 		lane.append(next)
 		at = next
 	return lane
+
+
+## True if a shot at `at` can carry on into the diagonal neighbor `next`.
+func _shot_passes(at: Vector2i, next: Vector2i, actors: Array[Object]) -> bool:
+	if not _grid.is_open(next):
+		return false
+	if not _grid.is_open(Vector2i(next.x, at.y)) and not _grid.is_open(Vector2i(at.x, next.y)):
+		return false
+	return next == _player.cell or not _blocked_by_other(next, actors)
+
+
+## Rechecks the locked lane at impact: an enemy or a closed door that moved into the lane
+## after the warning stops the shot there, so only the unobstructed prefix can hit.
+func _shot_reaches_player() -> bool:
+	var actors := _actors()
+	var at := attack.origin()
+	for next in attack.lane_cells():
+		if not _shot_passes(at, next, actors):
+			return false
+		if next == _player.cell:
+			return true
+		at = next
+	return false
 
 
 func _try_fire(turn: int) -> bool:

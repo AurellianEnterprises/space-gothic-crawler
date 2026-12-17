@@ -133,7 +133,7 @@ func take_turn(turn: int) -> void:
 		investigating = false
 		patrolling = false
 	if attack.is_active():
-		attack.advance(turn, _player.cell)
+		attack.advance(turn, _player.cell, _shot_reaches_player())
 		return
 	if investigating:
 		_investigate_step()
@@ -174,6 +174,11 @@ func _try_fire(turn: int) -> bool:
 		return false
 	_face(delta.sign())
 	attack.begin(cell, lane, CombatConfig.RANGED_UNIT_DAMAGE_HALF_HEARTS, turn)
+	return true
+
+
+## Whether a due shot still reaches the knight. Regular shots always hit their whole lane.
+func _shot_reaches_player() -> bool:
 	return true
 
 

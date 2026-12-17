@@ -14,8 +14,13 @@
   bone details, with the body recolored to `#7a4fb5`. Drawn by `DiagonalShooterView`.
 - Saves: rows use kind `"diagonal"` with the same fields as `"ranged"`. `RunSnapshot` validates them
   and rejects them before floor 6.
-- `RangedUnit`: firing moved into `_try_fire()` and HP is an optional constructor argument, so the
-  subclass can override them. Behavior is unchanged.
+- At impact the diagonal shooter rechecks its locked lane from the origin outward: if an enemy
+  or a closed door now sits before the knight's cell, the shot resolves as a miss. Things entering
+  the lane past the knight don't matter.
+- `RangedUnit`: firing moved into `_try_fire()`, HP is an optional constructor argument, and a
+  `_shot_reaches_player()` hook (always true for regular shots) feeds `TelegraphedAttack.advance()`'s
+  new optional `reaches` argument. Regular shooter behavior is unchanged.
+- `TelegraphedAttack`: new `origin()` and `lane_cells()` getters.
 
 ## Why
 The owner wanted a shooter that punishes holding one straight line (hallway camping).
@@ -29,11 +34,12 @@ The shooter is placed **after** the floor's other enemies, hazards, chests and p
 still validate and replay the same layout. `SimulatedFloor` places it the same way.
 
 ## Tests
-- `tests/enemies/test_diagonal_shooter.gd` (new).
+- `tests/enemies/test_diagonal_shooter.gd` (new), including impact-time blocker tests (enemy or
+  door entering the lane before the knight, enemy entering past the knight, regular shot unchanged).
 - `test_run_snapshot.gd`: the all-kinds mid-floor replay now expects 10 kinds, including `"diagonal"`,
   and keeps aiming the regular shooter.
 - `test_balance_sim.gd`: counts regular shooters and diagonal shooters separately.
-- Full suite: 611/611 passing.
+- Full suite: 615/615 passing.
 
 ## Risks / follow-ups
 - The corner-squeeze rule isn't in the issue. I added it so shots can't pass through wall corners.

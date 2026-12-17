@@ -100,6 +100,49 @@ func test_first_enemy_stops_the_shot() -> void:
 	] as Array[Vector2i], "the lane ends before the enemy past the knight")
 
 
+func test_enemy_stepping_into_the_lane_before_impact_blocks_the_shot() -> void:
+	var blocker := BasicDemon.new(Vector2i(3, 4), grid, player, turns)
+	blocker.register_with(turns)
+	unit.take_turn(1)
+	assert_true(unit.attack.is_active())
+	blocker.cell = Vector2i(4, 4)
+	unit.take_turn(2)
+	assert_signal_not_emitted(unit.attack, "hit_player")
+	assert_signal_emit_count(unit.attack, "resolved", 1)
+	assert_false(unit.attack.is_active(), "the blocked shot still resolves and clears")
+
+
+func test_door_closing_in_the_lane_before_impact_blocks_the_shot() -> void:
+	unit.take_turn(1)
+	grid.set_cell(Vector2i(4, 4), GridMapData.Cell.DOOR_CLOSED)
+	unit.take_turn(2)
+	assert_signal_not_emitted(unit.attack, "hit_player")
+	assert_false(unit.attack.is_active())
+
+
+func test_enemy_entering_the_lane_past_the_knight_does_not_save_it() -> void:
+	var blocker := BasicDemon.new(Vector2i(9, 9), grid, player, turns)
+	blocker.register_with(turns)
+	unit.take_turn(1)
+	blocker.cell = Vector2i(6, 6)
+	unit.take_turn(2)
+	assert_signal_emit_count(unit.attack, "hit_player", 1)
+
+
+func test_regular_shot_still_hits_through_an_enemy_entering_its_lane() -> void:
+	var ranged := RangedUnit.new(Vector2i(5, 2), grid, player, board)
+	ranged.register_with(turns)
+	ranged.awake = true
+	watch_signals(ranged.attack)
+	var blocker := BasicDemon.new(Vector2i(4, 3), grid, player, turns)
+	blocker.register_with(turns)
+	ranged.take_turn(1)
+	assert_true(ranged.attack.is_active())
+	blocker.cell = Vector2i(5, 3)
+	ranged.take_turn(2)
+	assert_signal_emit_count(ranged.attack, "hit_player", 1, "regular shots keep their old rules")
+
+
 func test_shot_does_not_squeeze_between_two_solid_corners() -> void:
 	grid.set_cell(Vector2i(3, 2), GridMapData.Cell.WALL)
 	grid.set_cell(Vector2i(2, 3), GridMapData.Cell.WALL)
