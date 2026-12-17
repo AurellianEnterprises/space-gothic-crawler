@@ -28,12 +28,39 @@ var _pending_slot := 0
 var _delete_buttons: Array[TextureButton] = []
 var _cards_root: ColorRect
 var _cards: Array[Button] = []
+var _gallery: PlaceholderGallery
 
 
 func _ready() -> void:
 	slots = SaveSlots.new(save_dir)
 	_build_cards()
+	if OS.has_feature("web") and PlaceholderGallery.requested(JavaScriptBridge.eval("window.location.search")):
+		_open_gallery()
+		return
 	refresh()
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F5:
+		if not OS.has_feature("web") and main == null and not _delete_popup.visible:
+			_open_gallery()
+			get_viewport().set_input_as_handled()
+
+
+func _open_gallery() -> void:
+	if _gallery != null:
+		return
+	_cards_root.hide()
+	_gallery = PlaceholderGallery.new()
+	_gallery.back_requested.connect(_close_gallery)
+	add_child(_gallery)
+
+
+func _close_gallery() -> void:
+	_gallery.queue_free()
+	_gallery = null
+	refresh()
+	_cards_root.show()
 
 
 ## Redraws every card from the slot files on disk.
