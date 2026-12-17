@@ -112,6 +112,9 @@ func test_scene_shot_wakes_in_range_swarm_group_only_and_ignores_other_types() -
 	# Place non-swarm enemies behind the wall well within noise range (Manhattan distance <= 5).
 	demons[0].cell = Vector2i(wall_x + 2, origin.y)
 	ranged_units[0].cell = Vector2i(wall_x + 2, origin.y + 1)
+	var nearest := Vector2i(wall_x + 1, origin.y)
+	main.floor_data.grid.set_cell(nearest, GridMapData.Cell.FLOOR)
+	main.floor_data.grid.set_cell(nearest + Vector2i.DOWN, GridMapData.Cell.FLOOR)
 	wardens[0].cell = Vector2i(wall_x + 2, origin.y - 1)
 	# Place one member of the floor's swarm group within range (distance 5) and peers farther away.
 	swarms[0].cell = Vector2i(wall_x + 3, origin.y)
@@ -143,7 +146,13 @@ func test_scene_shot_wakes_in_range_swarm_group_only_and_ignores_other_types() -
 		assert_false(u.awake, "out-of-range swarm group stays asleep")
 	assert_false(demons[0].awake, "basic demon ignores noise")
 	assert_true(ranged_units[0].awake, "ranged unit wakes on noise and stays awake to patrol")
-	assert_true(ranged_units[0].patrolling, "blocked ranged investigation enters patrol")
+	var shooter := ranged_units[0]
+	assert_true(shooter.investigating)
+	assert_eq(shooter.investigate_cell, nearest)
+	assert_eq(shooter.cell, nearest + Vector2i.DOWN)
+	shooter.take_turn(2)
+	assert_eq(shooter.cell, nearest)
+	assert_true(shooter.patrolling, "blocked ranged investigation enters patrol on arrival")
 	assert_false(wardens[0].awake, "Warden only turns toward noise; it does not wake")
 
 	# Final boss on floor 10 only turns toward noise; it does not wake.

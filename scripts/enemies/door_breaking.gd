@@ -18,9 +18,16 @@ static func try_break(grid: GridMapData, target: Vector2i) -> bool:
 
 ## BFS in turns. A closed door spends one extra queue round waiting to break.
 ## Entry cost depends only on the destination, so first discovery is cheapest.
+## For a single noise goal, fall back to the closest reachable cell. Equal
+## distances keep the first cell reached in turn order.
 static func path(
-	grid: GridMapData, start: Vector2i, goals: Dictionary, blocked: Callable
+	grid: GridMapData, start: Vector2i, goals: Dictionary, blocked: Callable,
+	nearest_if_blocked := false
 ) -> Array[Vector2i]:
+	nearest_if_blocked = nearest_if_blocked and goals.size() == 1
+	var destination := start
+	var source: Vector2i = goals.keys()[0] if nearest_if_blocked else start
+	var best_distance := NoiseBus.manhattan_distance(start, source)
 	var queue: Array[Vector2i] = [start]
 	var parent: Dictionary[Vector2i, Vector2i] = {start: start}
 	var pending: Dictionary[Vector2i, bool] = {}
@@ -32,12 +39,13 @@ static func path(
 			queue.append(current)
 			continue
 		if goals.has(current):
-			var route: Array[Vector2i] = []
-			while current != start:
-				route.append(current)
-				current = parent[current]
-			route.reverse()
-			return route
+			destination = current
+			break
+		if nearest_if_blocked:
+			var distance := NoiseBus.manhattan_distance(current, source)
+			if distance < best_distance:
+				best_distance = distance
+				destination = current
 		for neighbor in grid.get_neighbors(current):
 			if parent.has(neighbor) or not can_enter(grid, neighbor) or blocked.call(neighbor):
 				continue
@@ -45,4 +53,9 @@ static func path(
 			if grid.get_cell(neighbor) == GridMapData.Cell.DOOR_CLOSED:
 				pending[neighbor] = true
 			queue.append(neighbor)
-	return []
+	var route: Array[Vector2i] = []
+	while destination != start:
+		route.append(destination)
+		destination = parent[destination]
+	route.reverse()
+	return route
