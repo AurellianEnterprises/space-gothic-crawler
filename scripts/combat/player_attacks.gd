@@ -123,21 +123,116 @@ func try_melee() -> bool:
 	)
 
 
-## Fires a ranged shot straight along facing and emits noise.
-## Stops at the first live entity (second with Piercing Shot), blocking cell (wall / closed door), or grid edge.
-## Returns false if called mid-turn.
+## Returns true when cell lies inside the ranged aiming cone from origin along facing.
+static func is_cell_in_cone(
+	origin: Vector2i,
+	facing: Facing.Dir,
+	cell: Vector2i,
+	max_range: int = CombatConfig.RANGED_CONE_RANGE,
+	half_angle_deg: float = float(CombatConfig.RANGED_CONE_HALF_ANGLE_DEG)
+) -> bool:
+	var delta := cell - origin
+	if delta == Vector2i.ZERO:
+		return false
+	if delta.x * delta.x + delta.y * delta.y > max_range * max_range:
+		return false
+	var fwd := Facing.offset(facing)
+	var along := delta.x * fwd.x + delta.y * fwd.y
+	if along <= 0:
+		return false
+	var side := absi(delta.x * fwd.y - delta.y * fwd.x)
+	return rad_to_deg(atan2(float(side), float(along))) <= half_angle_deg + 0.001
+
+
+## Returns every in-bounds, unblocked cell inside the knight's ranged aiming cone
+## in deterministic row-major order.
+func get_ranged_cone_cells() -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	var max_range := CombatConfig.RANGED_CONE_RANGE
+	for dy in range(-max_range, max_range + 1):
+		for dx in range(-max_range, max_range + 1):
+			var candidate := _player.cell + Vector2i(dx, dy)
+			if not _grid.is_in_bounds(candidate):
+				continue
+			if not is_cell_in_cone(_player.cell, _player.facing, candidate):
+				continue
+			if _is_blocking_cell(candidate):
+				continue
+			if _has_clear_shot(_player.cell, candidate):
+				cells.append(candidate)
+	return cells
+
+
+## Fires a ranged shot straight along facing up to cone range and emits noise.
+## Stops at the first live entity (second with Piercing Shot), blocking cell (wall / closed door / cover),
+## cone range limit, or grid edge. Returns false if called mid-turn or after attacking this turn.
 func try_ranged() -> bool:
 	if _turns.attacked_this_turn or not _turns.is_waiting_for_player():
 		return false
-	var damage := _turns.upgrades.ranged_damage() if _turns.upgrades != null else CombatConfig.RANGED_DAMAGE
 	var step := Facing.offset(_player.facing)
+	return _fire_ranged_along_delta(step)
+
+
+## Fires one bullet toward a target cell inside the knight's facing cone and emits noise.
+## Returns false if target is outside the cone, out of bounds, mid-turn, or after attacking this turn.
+func try_ranged_at(target: Vector2i) -> bool:
+	if _turns.attacked_this_turn or not _turns.is_waiting_for_player():
+		return false
+	if not _grid.is_in_bounds(target) or not is_cell_in_cone(_player.cell, _player.facing, target):
+		return false
+	return _fire_ranged_along_delta(target - _player.cell)
+
+
+func _fire_ranged_along_delta(delta: Vector2i) -> bool:
+	var damage := _turns.upgrades.ranged_damage() if _turns.upgrades != null else CombatConfig.RANGED_DAMAGE
+	var max_range := CombatConfig.RANGED_CONE_RANGE
+	var max_dist_sq := max_range * max_range
+	var origin := _player.cell
+	var scale := maxi(1, ceili(float(max_range + 1) / maxf(1.0, Vector2(delta).length())))
+	var x0 := origin.x
+	var y0 := origin.y
+	var x1 := origin.x + delta.x * scale
+	var y1 := origin.y + delta.y * scale
+	var dx := absi(x1 - x0)
+	var dy := absi(y1 - y0)
+	var sx := 1 if x0 < x1 else -1
+	var sy := 1 if y0 < y1 else -1
+	var err := dx - dy
+
 	var path: Array[Vector2i] = []
-	var stop_cell := _player.cell
+	var stop_cell := origin
 	var stop_reason := RangedStop.NONE
 	var hit_targets: Array[DamageableEntity] = []
 	var piercing := _turns.upgrades != null and _turns.upgrades.level(&"piercing_shot") > 0
-	var probe := _player.cell + step
-	while _grid.is_in_bounds(probe):
+
+	while x0 != x1 or y0 != y1:
+		var prev_x := x0
+		var prev_y := y0
+		var e2 := 2 * err
+		var stepped_x := false
+		var stepped_y := false
+		if e2 > -dy:
+			err -= dy
+			x0 += sx
+			stepped_x = true
+		if e2 < dx:
+			err += dx
+			y0 += sy
+			stepped_y = true
+
+		var probe := Vector2i(x0, y0)
+		var offset := probe - origin
+		if offset.x * offset.x + offset.y * offset.y > max_dist_sq:
+			break
+		if not _grid.is_in_bounds(probe):
+			break
+		if stepped_x and stepped_y:
+			var side_a := Vector2i(prev_x + sx, prev_y)
+			var side_b := Vector2i(prev_x, prev_y + sy)
+			if _is_blocking_cell(side_a) and _is_blocking_cell(side_b):
+				stop_cell = side_a
+				stop_reason = RangedStop.BLOCKING_CELL
+				break
 		if _is_blocking_cell(probe):
 			stop_cell = probe
 			stop_reason = RangedStop.BLOCKING_CELL
@@ -150,7 +245,6 @@ func try_ranged() -> bool:
 			if not piercing or hit_targets.size() == 2:
 				stop_reason = RangedStop.ENTITY
 				break
-		probe += step
 
 	for hit in hit_targets:
 		hit.take_damage(damage)
@@ -173,7 +267,44 @@ func try_ranged() -> bool:
 	)
 
 
+func _has_clear_shot(from: Vector2i, to: Vector2i) -> bool:
+	var x0 := from.x
+	var y0 := from.y
+	var x1 := to.x
+	var y1 := to.y
+	var dx := absi(x1 - x0)
+	var dy := absi(y1 - y0)
+	var sx := 1 if x0 < x1 else -1
+	var sy := 1 if y0 < y1 else -1
+	var err := dx - dy
+	while x0 != x1 or y0 != y1:
+		var prev_x := x0
+		var prev_y := y0
+		var e2 := 2 * err
+		var stepped_x := false
+		var stepped_y := false
+		if e2 > -dy:
+			err -= dy
+			x0 += sx
+			stepped_x = true
+		if e2 < dx:
+			err += dx
+			y0 += sy
+			stepped_y = true
+		if stepped_x and stepped_y:
+			var side_a := Vector2i(prev_x + sx, prev_y)
+			var side_b := Vector2i(prev_x, prev_y + sy)
+			if _is_blocking_cell(side_a) and _is_blocking_cell(side_b):
+				return false
+		var current := Vector2i(x0, y0)
+		if _is_blocking_cell(current):
+			return false
+	return true
+
+
 func _is_blocking_cell(cell: Vector2i) -> bool:
+	if _grid.cover.has(cell):
+		return true
 	var cell_type := _grid.get_cell(cell)
 	return cell_type == GridMapData.Cell.WALL or cell_type == GridMapData.Cell.DOOR_CLOSED
 

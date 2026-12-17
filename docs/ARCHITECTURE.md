@@ -114,14 +114,21 @@ ActionButtons --------------------------+
 - `InputConfig` is the one place for swipe and tap thresholds and the button layout, sizes and icons.
 - A swipe fires `move_*` (1 tile, 1 AP). A tap inside `TouchGestures.player_node`'s own tile
   (`InputConfig.TAP_TURN_HALF_TILE`, outside `InputConfig.TAP_DEAD_ZONE`) fires `face_*` to turn
-  in place (1 AP). A tap on any other grid tile emits `TouchGestures.tile_tapped(cell)`, which
-  `PlayerInput.try_tap_cell(cell)` routes to `PlayerMovement.try_move_to(cell)`. `turn_left` and
-  `turn_right` are relative to the current facing.
+  in place (1 AP). A tap or desktop left-click on any other grid tile emits
+  `TouchGestures.tile_tapped(cell)` (ignoring emulated duplicate mouse/touch events), which
+  `PlayerInput.try_tap_cell(cell)` routes to `PlayerAttacks.try_ranged_at(cell)` while in ranged
+  aim mode (for reachable cone tiles) or to `PlayerMovement.try_move_to(cell)` otherwise.
+  `turn_left` and `turn_right` are relative to the current facing.
 - `TouchGestures` and `PlayerInput` use `_unhandled_input`, so touches on UI never become gestures.
   Buttons can't take keyboard focus, so keys never operate them.
 - `PlayerInput.setup(player, movement, turns, attacks)` connects it to the current floor (`attacks`
-  is optional; when provided, melee and ranged delegate to `PlayerAttacks.try_melee()` and
-  `try_ranged()`). `pause` isn't a turn; it emits `pause_requested`.
+  is optional; when provided, `melee` delegates to `PlayerAttacks.try_melee()`, and `ranged`
+  toggles `ranged_aiming` without spending AP so tapping/clicking a highlighted cone tile fires
+  via `PlayerAttacks.try_ranged_at(cell)` and pressing `ranged` again cancels). `pause` isn't a
+  turn; it emits `pause_requested`.
+- `ActionButtons.set_ranged_aiming(active)` tints the ranged button's `self_modulate` with
+  `InputConfig.RANGED_AIM_TINT`, and `MovementRangeView.show_aim_cone(cells)` replaces move/dash
+  highlights with a third non-red, non-blue aiming color while aim mode is active.
 - `PlayerInput.set_utility(slot)` routes L and the utility button to the same slot. Without a
   slot, utility still submits a plain turn.
 - `PlayerInput.set_interaction_handler(handler)` sets what `wait_interact` tries first. If the handler
@@ -193,9 +200,15 @@ Pure logic in `scripts/combat/`, all plain `RefCounted` classes.
   `DamageableEntity` targets and submits turn-consuming `TurnAction`s to `TurnManager`:
   - `try_melee()` strikes front-left, front and front-right (plus both side cells with Wide Sweep), is silent,
     and consumes one turn.
-  - `try_ranged()` traces along the facing direction to the first live target (second with
-    Piercing Shot), wall, closed door or grid edge. Each hit takes the same damage and emits
-    `ranged_hit` for visual feedback. The shot emits noise once and consumes one turn.
+  - `get_ranged_cone_cells()` computes all in-bounds, unblocked cells within
+    `CombatConfig.RANGED_CONE_RANGE` (5 tiles) and `CombatConfig.RANGED_CONE_HALF_ANGLE_DEG` (45°)
+    of `player.facing` using integer Bresenham line-of-fire checks blocked by walls, closed doors,
+    and cover (pillars/crates).
+  - `try_ranged_at(target)` (and straight-ahead `try_ranged()`) traces along the integer-scaled
+    Bresenham ray up to cone range to the first live target (second with Piercing Shot), wall,
+    closed door, cover, or grid edge. Each hit takes the same damage and emits `ranged_hit` for
+    visual feedback. The shot emits noise once and spends AP (ending the turn, or leaving 1
+    move/turn-only AP with Run and Gun at full AP).
   - Damage and combat signals resolve before `TurnManager.submit_action()`, so turn signals and
     actors see post-attack target state.
 - `NoiseBus` (`scripts/core/noise_bus.gd`) routes noise events (`emit_noise(cell, loudness)`) to

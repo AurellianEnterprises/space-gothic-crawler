@@ -39,7 +39,7 @@ func test_ranged_shot_spawns_one_neutral_bubble_and_fades_out() -> void:
 	await wait_process_frames(2)
 	assert_eq(noise_effects.get_child_count(), 0, "no bubble before any noise")
 
-	_key(KEY_K)
+	assert_true(main.attacks.try_ranged())
 	assert_eq(noise_effects.get_child_count(), 1)
 	var bubble := noise_effects.get_child(0) as NoiseBubble
 	assert_not_null(bubble)
@@ -134,7 +134,7 @@ func test_scene_shot_wakes_in_range_swarm_group_only_and_ignores_other_types() -
 
 	# Fire north (not toward any enemy) so only noise can reach them.
 	main.player.facing = Facing.Dir.NORTH
-	_key(KEY_K)
+	assert_true(main.attacks.try_ranged())
 
 	assert_eq(noise_effects.get_child_count(), 1)
 	for u in swarms:
@@ -159,7 +159,7 @@ func test_scene_shot_wakes_in_range_swarm_group_only_and_ignores_other_types() -
 	boss.cell = b_origin + Vector2i(2, 0)
 	boss.awake = false
 	main.player.facing = Facing.Dir.WEST
-	_key(KEY_K)
+	assert_true(main.attacks.try_ranged())
 	assert_false(boss.awake, "final boss does not wake on noise")
 	assert_eq(boss.facing, Facing.Dir.WEST, "final boss turns toward the shot")
 
@@ -173,7 +173,7 @@ func test_descent_clears_noise_bubbles_and_old_listeners() -> void:
 	)
 	assert_eq(main.noise_bus.get_listeners(), floor2_listeners)
 
-	_key(KEY_K)
+	assert_true(main.attacks.try_ranged())
 	assert_eq(noise_effects.get_child_count(), 1)
 
 	main.player.cell = main.floor_data.elevator_cell + Vector2i.LEFT

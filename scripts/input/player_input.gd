@@ -7,6 +7,10 @@ extends Node
 
 ## Pausing isn't a turn, so it's passed on to whoever owns the pause menu.
 signal pause_requested
+## Emitted whenever ranged aim mode is toggled on or off (free, spends 0 AP).
+signal ranged_aiming_changed(active: bool)
+
+var ranged_aiming := false
 
 var _player: PlayerState
 var _movement: PlayerMovement
@@ -21,6 +25,13 @@ func set_utility(utility: PlayerUtility) -> void:
 	_utility = utility
 
 
+func set_ranged_aiming(active: bool) -> void:
+	if ranged_aiming == active:
+		return
+	ranged_aiming = active
+	ranged_aiming_changed.emit(ranged_aiming)
+
+
 ## Connects to the current floor. Until this is called, only pause works.
 func setup(
 	player: PlayerState,
@@ -32,6 +43,7 @@ func setup(
 	_movement = movement
 	_turns = turns
 	_attacks = attacks
+	set_ranged_aiming(false)
 
 
 ## Sets what wait/interact tries before waiting. The handler takes no arguments and
@@ -45,9 +57,18 @@ func set_potion_handler(handler: Callable) -> void:
 	_potion_handler = handler
 
 
-## Handles a grid tile tap translated by TouchGestures (gameplay never reads touch events).
+## Handles a grid tile tap or click translated by TouchGestures (gameplay never reads touch events).
 func try_tap_cell(cell: Vector2i) -> bool:
-	if not is_processing_unhandled_input() or _turns == null or _movement == null:
+	if not is_processing_unhandled_input() or _turns == null:
+		return false
+	if ranged_aiming:
+		if _attacks == null or not _attacks.get_ranged_cone_cells().has(cell):
+			return false
+		if _turns.attacked_this_turn or not _turns.is_waiting_for_player():
+			return false
+		set_ranged_aiming(false)
+		return _attacks.try_ranged_at(cell)
+	if _movement == null:
 		return false
 	return _movement.try_move_to(cell)
 
@@ -64,27 +85,36 @@ func _unhandled_input(event: InputEvent) -> void:
 func _submit(event: InputEvent) -> bool:
 	for action: StringName in GameActions.MOVES:
 		if event.is_action_pressed(action):
+			set_ranged_aiming(false)
 			_movement.try_move(GameActions.MOVES[action])
 			return true
 	for action: StringName in GameActions.FACES:
 		if event.is_action_pressed(action):
+			set_ranged_aiming(false)
 			_movement.try_turn(GameActions.FACES[action])
 			return true
 	if event.is_action_pressed(GameActions.TURN_LEFT):
+		set_ranged_aiming(false)
 		_movement.try_turn(Facing.turned_left(_player.facing))
 	elif event.is_action_pressed(GameActions.TURN_RIGHT):
+		set_ranged_aiming(false)
 		_movement.try_turn(Facing.turned_right(_player.facing))
 	elif event.is_action_pressed(GameActions.MELEE):
+		set_ranged_aiming(false)
 		if _attacks != null:
 			_attacks.try_melee()
 		else:
 			_turns.submit_action(TurnAction.melee())
 	elif event.is_action_pressed(GameActions.RANGED):
 		if _attacks != null:
-			_attacks.try_ranged()
+			if ranged_aiming:
+				set_ranged_aiming(false)
+			elif not _turns.attacked_this_turn and _turns.is_waiting_for_player():
+				set_ranged_aiming(true)
 		else:
 			_turns.submit_action(TurnAction.ranged())
 	elif event.is_action_pressed(GameActions.UTILITY):
+		set_ranged_aiming(false)
 		if _utility != null:
 			_utility.try_use()
 		else:
@@ -92,11 +122,13 @@ func _submit(event: InputEvent) -> bool:
 	elif event.is_action_pressed(GameActions.WAIT_INTERACT):
 		if _turns.attacked_this_turn:
 			return true
+		set_ranged_aiming(false)
 		if not (_interaction_handler.is_valid() and _interaction_handler.call()):
 			_turns.submit_action(TurnAction.wait())
 	elif event.is_action_pressed(GameActions.DRINK_POTION):
 		if _turns.attacked_this_turn:
 			return true
+		set_ranged_aiming(false)
 		if _potion_handler.is_valid():
 			_potion_handler.call()
 	else:

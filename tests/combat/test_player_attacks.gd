@@ -316,3 +316,102 @@ func test_same_combat_sequence_is_deterministic() -> void:
 	var first := _run_combat_sequence()
 	var second := _run_combat_sequence()
 	assert_eq(first, second)
+
+
+func test_cone_geometry_covers_range_five_and_forty_five_degrees_for_every_facing() -> void:
+	var large_grid := GridMapData.new(Vector2i(15, 15), GridMapData.Cell.FLOOR)
+	var origin := Vector2i(7, 7)
+	for dir: Facing.Dir in Facing.Dir.values():
+		var p := PlayerState.new(origin, dir)
+		var tm := TurnManager.new()
+		var atk := PlayerAttacks.new(large_grid, p, tm)
+		var fwd := Facing.offset(dir)
+		var side := Vector2i(-fwd.y, fwd.x)
+		var cone := atk.get_ranged_cone_cells()
+
+		# In-cone checks: straight at range 5, 45-deg diagonal at (3,3), angled at (4,3) (dist 5).
+		assert_has(cone, origin + fwd * 5, "straight at range 5")
+		assert_has(cone, origin + fwd * 3 + side * 3, "45-deg diagonal inside range")
+		assert_has(cone, origin + fwd * 4 - side * 3, "dist 5 within 45 deg")
+
+		# Out-of-cone checks: origin, behind, side, >45 deg, >5 distance.
+		assert_does_not_have(cone, origin)
+		assert_does_not_have(cone, origin - fwd)
+		assert_does_not_have(cone, origin + side)
+		assert_does_not_have(cone, origin + fwd + side * 2, ">45 deg")
+		assert_does_not_have(cone, origin + fwd * 6, "beyond range 5")
+		assert_does_not_have(cone, origin + fwd * 4 + side * 4, "diagonal dist > 5")
+
+
+func test_try_ranged_at_rejects_outside_cone_and_blocks_walls_doors_pillars_and_crates() -> void:
+	var large_grid := GridMapData.new(Vector2i(15, 15), GridMapData.Cell.FLOOR)
+	var origin := Vector2i(7, 7)
+	var p := PlayerState.new(origin, E)
+	var tm := TurnManager.new()
+	var atk := PlayerAttacks.new(large_grid, p, tm)
+	var dummy := DamageableEntity.new(origin + Vector2i(4, 2))
+	atk.add_target(dummy)
+
+	# Targets outside cone return false without spending AP or dealing damage.
+	for invalid: Vector2i in [
+		origin,
+		origin + Vector2i(-1, 0),
+		origin + Vector2i(0, 2),
+		origin + Vector2i(1, 2),
+		origin + Vector2i(6, 0),
+		Vector2i(-1, 7),
+	]:
+		assert_false(atk.try_ranged_at(invalid), "outside cone %s" % [invalid])
+	assert_eq(tm.get_turn(), 0)
+	assert_eq(tm.action_points, CombatConfig.PLAYER_ACTION_POINTS)
+
+	# Walls, closed doors, pillars, and crates along the ray block the shot.
+	var mid := origin + Vector2i(2, 1)
+	for kind in ["wall", "door", "pillar", "crate"]:
+		large_grid.set_cell(mid, GridMapData.Cell.FLOOR)
+		large_grid.cover.erase(mid)
+		match kind:
+			"wall":
+				large_grid.set_cell(mid, GridMapData.Cell.WALL)
+			"door":
+				large_grid.set_cell(mid, GridMapData.Cell.DOOR_CLOSED)
+			"pillar":
+				large_grid.set_cell(mid, GridMapData.Cell.WALL)
+				large_grid.cover[mid] = GridMapData.Cover.PILLAR
+			"crate":
+				large_grid.cover[mid] = GridMapData.Cover.CRATE
+		assert_does_not_have(atk.get_ranged_cone_cells(), dummy.cell, kind)
+		assert_true(atk.try_ranged_at(dummy.cell), kind)
+		assert_eq(dummy.hp, CombatConfig.DUMMY_HP, "blocked by %s" % kind)
+
+	# Clear blocker -> angled bullet hits dummy.
+	large_grid.set_cell(mid, GridMapData.Cell.FLOOR)
+	large_grid.cover.erase(mid)
+	assert_has(atk.get_ranged_cone_cells(), dummy.cell)
+	assert_true(atk.try_ranged_at(dummy.cell))
+	assert_eq(dummy.hp, CombatConfig.DUMMY_HP - CombatConfig.RANGED_DAMAGE)
+
+
+func test_try_ranged_at_hits_first_enemy_along_angled_path_or_two_with_piercing() -> void:
+	var large_grid := GridMapData.new(Vector2i(15, 15), GridMapData.Cell.FLOOR)
+	var origin := Vector2i(7, 7)
+	var p := PlayerState.new(origin, E)
+	var tm := TurnManager.new()
+	var atk := PlayerAttacks.new(large_grid, p, tm)
+	var first := DamageableEntity.new(origin + Vector2i(2, 1), 4)
+	var second := DamageableEntity.new(origin + Vector2i(4, 2), 4)
+	atk.add_target(first)
+	atk.add_target(second)
+
+	# Aiming at second hits first and stops without piercing.
+	assert_true(atk.try_ranged_at(second.cell))
+	assert_eq(first.hp, 3)
+	assert_eq(second.hp, 4)
+
+	# With piercing_shot owned, aiming at first pierces through to second.
+	var upgrades := RunUpgrades.new(PlayerHealth.new())
+	upgrades.apply_purchase([&"piercing_shot"])
+	atk.set_upgrades(upgrades)
+	assert_true(atk.try_ranged_at(first.cell))
+	assert_eq(first.hp, 2)
+	assert_eq(second.hp, 3)

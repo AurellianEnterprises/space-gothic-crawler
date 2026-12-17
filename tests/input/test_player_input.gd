@@ -156,12 +156,27 @@ func test_attack_keys_use_player_attacks_when_configured() -> void:
 	var attacks := PlayerAttacks.new(grid, player, turns, [target])
 	input.setup(player, PlayerMovement.new(grid, player, turns), turns, attacks)
 	watch_signals(attacks)
+	watch_signals(input)
 
 	_key(KEY_J)
 	assert_eq(target.hp, CombatConfig.DUMMY_HP - CombatConfig.MELEE_DAMAGE)
 	assert_signal_emit_count(attacks, "melee_resolved", 1)
 
+	# Pressing K toggles ranged aim mode without spending AP; pressing K again cancels.
 	_key(KEY_K)
+	assert_true(input.ranged_aiming)
+	assert_eq(turns.get_turn(), 1)
+	_key(KEY_K)
+	assert_false(input.ranged_aiming)
+	assert_eq(turns.get_turn(), 1)
+
+	# Aiming then tapping a highlighted cone tile fires and exits aim mode.
+	_key(KEY_K)
+	assert_true(input.ranged_aiming)
+	assert_false(input.try_tap_cell(Vector2i(2, 3)), "behind knight rejected while aiming")
+	assert_true(input.ranged_aiming)
+	assert_true(input.try_tap_cell(Vector2i(2, 1)))
+	assert_false(input.ranged_aiming)
 	assert_eq(
 		target.hp, CombatConfig.DUMMY_HP - CombatConfig.MELEE_DAMAGE - CombatConfig.RANGED_DAMAGE
 	)

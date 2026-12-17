@@ -278,7 +278,7 @@ func test_confirm_spends_applies_stats_uses_table_and_persists_until_restart() -
 	watch_signals(main.attacks)
 	_key(KEY_J)
 	assert_eq(get_signal_parameters(main.attacks, "melee_resolved")[2], 5)
-	_key(KEY_K)
+	assert_true(main.attacks.try_ranged())
 	assert_eq(get_signal_parameters(main.attacks, "ranged_resolved")[4], 2)
 
 	# Interacting with the USED table now waits and spends a turn.
@@ -433,7 +433,7 @@ func test_behavior_picks_replay_with_same_seed_and_keys() -> void:
 		main.attacks.add_target(second)
 		_key(KEY_J)
 		assert_eq(effects.get_child(-1).get_child_count(), 5)
-		_key(KEY_K)
+		assert_true(main.attacks.try_ranged_at(first.cell))
 		assert_eq(effects.get_child(-1).points[1], WorldConfig.cell_center(second.cell))
 		assert_eq([first.hp, second.hp], [0, 0])
 		watch_signals(main.attacks)
