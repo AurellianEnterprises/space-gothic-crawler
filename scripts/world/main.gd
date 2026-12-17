@@ -128,6 +128,9 @@ func _ready() -> void:
 	_gestures.tile_tapped.connect(_player_input.try_tap_cell)
 	currency.total_changed.connect(_currency_counter.show_total)
 	_control_hints.set_melee_button(_action_buttons.get_button(GameActions.MELEE))
+	_control_hints.set_ranged_button(_action_buttons.get_button(GameActions.RANGED))
+	_control_hints.set_ap_indicator($Hud/ActionPoints)
+	_control_hints.watch_input(_player_input)
 	_player_input.set_interaction_handler(_try_interact)
 	_player_input.set_potion_handler(_try_drink_potion)
 	_player_input.pause_requested.connect(_open_pause)
@@ -1017,6 +1020,7 @@ func _on_player_acted(action: TurnAction) -> void:
 	_player_cell_before_enemies = player.cell
 	if turns.action_points == 0:
 		AggroSpread.spread(enemies, floor_data.grid, player.cell)
+	_control_hints.set_action_points(turns.action_points)
 	_refresh()
 	if action.consumes_turn and turns.action_points > 0:
 		autosave()
@@ -1261,6 +1265,7 @@ func _refresh() -> void:
 	_action_buttons.set_interact_available(can_interact())
 	_potion_button.set_available(_can_drink_potion())
 	_control_hints.set_enemy_adjacent(_awake_enemy_adjacent())
+	_control_hints.set_enemy_in_cone(_enemy_in_ranged_cone())
 	_debug_overlay.show_state(run_seed, turns.get_turn(), player.facing, electric_floor_count())
 	_refresh_movement_ranges()
 
@@ -1286,11 +1291,31 @@ func _refresh_movement_ranges() -> void:
 	):
 		if _player_input.ranged_aiming and attacks != null:
 			_movement_range_view.show_aim_cone(attacks.get_ranged_cone_cells())
+			_control_hints.clear_tap_target()
 		else:
 			var ranges := movement.reachable_cells()
 			_movement_range_view.show_ranges(ranges["short_move"], ranges["dash"])
+			_point_tap_hint(ranges["short_move"])
 	else:
 		_movement_range_view.clear()
+		_control_hints.clear_tap_target()
+
+
+## Aims the tap-move hint at a highlighted short-move tile: the one in front if it is
+## highlighted, else the first. Hides it when there is none.
+func _point_tap_hint(short_move: Array[Vector2i]) -> void:
+	if short_move.is_empty():
+		_control_hints.clear_tap_target()
+		return
+	var target := Facing.cell_front(player.cell, player.facing)
+	if not short_move.has(target):
+		target = short_move[0]
+	_control_hints.show_tap_target(tap_hint_offset(target))
+
+
+## Screen offset of a cell's center from the knight's, which the camera keeps centered.
+func tap_hint_offset(cell: Vector2i) -> Vector2:
+	return Vector2(cell - player.cell) * WorldConfig.TILE_SIZE * _world.scale * _camera.zoom
 
 
 func _is_enemy_seen(enemy: DamageableEntity) -> bool:
@@ -1305,5 +1330,15 @@ func _awake_enemy_adjacent() -> bool:
 	for enemy: DamageableEntity in enemies:
 		var gap: Vector2i = (enemy.cell - player.cell).abs()
 		if gap.x + gap.y == 1 and enemy.get(&"awake") == true and enemy.is_alive():
+			return true
+	return false
+
+
+func _enemy_in_ranged_cone() -> bool:
+	if attacks == null:
+		return false
+	var cone := attacks.get_ranged_cone_cells()
+	for enemy: DamageableEntity in enemies:
+		if enemy.is_alive() and cone.has(enemy.cell):
 			return true
 	return false
