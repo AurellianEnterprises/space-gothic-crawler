@@ -574,3 +574,56 @@ func test_cards_show_wings_only_for_slots_with_a_stored_shield() -> void:
 		if _number(screen, index).visible:
 			assert_false(wings_rect.intersects(_number(screen, index).get_global_rect()),
 					"slot %d wings avoid floor number" % index)
+
+
+func test_gallery_query_requires_exact_flag() -> void:
+	assert_true(PlaceholderGallery.requested("?gallery=1"))
+	assert_true(PlaceholderGallery.requested("?seed=2&gallery=1&x=0"))
+	for query in ["", "?gallery=0", "?gallery=10", "?nogallery=1", "?x=gallery=1"]:
+		assert_false(PlaceholderGallery.requested(query))
+
+
+func test_gallery_shows_world_art_and_returns_without_writing_slots() -> void:
+	var screen := _screen()
+	assert_true(screen.slots.write(1, _snapshot_on_floor(3)))
+	var files := DirAccess.get_files_at(_temp_dir)
+	var original := {}
+	for file in files:
+		original[file] = FileAccess.get_file_as_bytes(_temp_dir.path_join(file))
+	var key := InputEventKey.new()
+	key.keycode = KEY_F5
+	key.pressed = true
+	_viewport.push_input(key, true)
+	await wait_process_frames(4)
+	var gallery := screen.get_node("PlaceholderGallery") as PlaceholderGallery
+	assert_false(screen.card(1).is_visible_in_tree())
+	var scroller: ScrollContainer = gallery.find_children("*", "ScrollContainer", true, false)[0]
+	assert_gt(scroller.get_v_scroll_bar().max_value, scroller.size.y)
+	var displayed := {}
+	for icon: TextureRect in gallery.find_children("Artwork", "TextureRect", true, false):
+		var texture := icon.texture
+		if texture is AtlasTexture:
+			texture = texture.atlas
+		displayed[texture.resource_path] = true
+		assert_gt(icon.size.x, 0.0)
+		assert_lte(icon.get_global_rect().end.x, float(_viewport.size.x))
+	var config: Script = load("res://scripts/world/world_config.gd")
+	var constants := config.get_script_constant_map()
+	for key_name: String in constants:
+		if key_name.ends_with("_TEXTURE"):
+			assert_true(displayed.has(constants[key_name]), key_name)
+	for plates in [HazardView.ELECTRIC_PLATES, HazardView.BREACH_PLATES, HazardView.FIRE_VENT_PLATES]:
+		for plate: Texture2D in plates:
+			assert_true(displayed.has(plate.resource_path))
+	var overlays := gallery.find_children("*", "MovementRangeView", true, false)
+	assert_eq(overlays.size(), 3)
+	assert_true(overlays[0].short_move_cells.has(Vector2i.ZERO))
+	assert_true(overlays[1].dash_cells.has(Vector2i.ZERO))
+	assert_true(overlays[2].aim_cells.has(Vector2i.ZERO))
+	(gallery.find_child("Back", true, false) as Button).pressed.emit()
+	await wait_process_frames(2)
+	assert_true(screen.card(1).is_visible_in_tree())
+	assert_null(screen.main)
+	assert_eq(DirAccess.get_files_at(_temp_dir), files)
+	for file in files:
+		assert_eq(FileAccess.get_file_as_bytes(_temp_dir.path_join(file)), original[file])
