@@ -8,6 +8,7 @@ var viewport: SubViewport
 
 
 func before_each() -> void:
+	SkillLayout.reset()
 	viewport = SubViewport.new()
 	viewport.size = SCREEN
 	add_child_autofree(viewport)
@@ -70,6 +71,27 @@ func _content_alpha(button: Button) -> float:
 func test_toggle_button_art_matches_tile_size() -> void:
 	for path: String in [WorldConfig.BUTTON_TREE_TEXTURE, WorldConfig.BUTTON_LIST_TEXTURE]:
 		assert_eq((load(path) as Texture2D).get_size(), Vector2.ONE * WorldConfig.TILE_SIZE, path)
+
+
+func after_each() -> void:
+	SkillLayout.reset()
+
+
+func test_shuffled_layouts_draw_each_prerequisite_directly_above_its_pick() -> void:
+	for run_seed in range(1, 13):
+		var rng := RandomNumberGenerator.new()
+		rng.seed = run_seed
+		SkillLayout.apply(SkillLayout.shuffled(rng))
+		var tree := _mount_standalone_tree()
+		tree.show_owned({})
+		await wait_process_frames(2)
+		assert_eq(tree.get_edges().size(), 4)
+		for edge in tree.get_edges():
+			var top_rect := tree.get_node_control(edge["from"]).get_global_rect()
+			var bot_rect := tree.get_node_control(edge["to"]).get_global_rect()
+			assert_lt(top_rect.end.y, bot_rect.position.y, "%s above %s" % [edge["from"], edge["to"]])
+			assert_almost_eq(top_rect.get_center().x, bot_rect.get_center().x, 1.0)
+		tree.get_parent().free()
 
 
 func test_tree_draws_three_branches_positions_edges_and_fits_portrait_width() -> void:

@@ -47,7 +47,8 @@ func cost_of_next(id: StringName) -> int:
 func rows() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	var levels := _upgrades.owned_levels()
-	for def: UpgradeDef in UpgradeConfig.definitions.values():
+	for id in SkillLayout.ordered_ids():
+		var def: UpgradeDef = UpgradeConfig.definitions[id]
 		var pending := _basket.count(def.id)
 		var buyable := SkillTree.is_buyable(def.id, levels, _basket)
 		if not buyable and pending == 0:

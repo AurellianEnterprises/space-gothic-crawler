@@ -228,6 +228,11 @@ func apply_run_snapshot(state: Dictionary) -> void:
 	floor_index = state["floor_index"]
 	streak_difficulty = state["difficulty"]
 	RngService.start_run(run_seed)
+	# Saves from before the shuffle have no layout and keep the default one.
+	var skill_layout: Dictionary[StringName, Vector2i] = {}
+	if state.has("skill_layout"):
+		skill_layout = state["skill_layout"]
+	SkillLayout.apply(skill_layout)
 	turns = TurnManager.new()
 	turns.set_turn(state["turn"], state.action_points)
 	turns.attacked_this_turn = state.attacked_this_turn
@@ -298,6 +303,7 @@ func _start_run() -> void:
 	else:
 		streak_difficulty = CombatConfig.difficulty_for_streak(streak_difficulty)
 	RngService.start_run(run_seed)
+	SkillLayout.apply(SkillLayout.shuffled(RngService.stream(SkillLayout.STREAM)))
 	turns = TurnManager.new()
 	health = PlayerHealth.new()
 	upgrades = RunUpgrades.new(health)

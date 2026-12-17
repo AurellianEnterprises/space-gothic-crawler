@@ -4,6 +4,8 @@ extends RefCounted
 signal changed
 
 var hazards: Array[Hazard] = []
+## Set to the hazard currently dealing damage inside a hit_player callback, else null.
+var active_hazard: Hazard = null
 var _step_hit_cells: Dictionary[Hazard, Vector2i] = {}
 
 
@@ -50,14 +52,14 @@ func resolve_player_step(
 			break
 		if hazard is SpikeTrap:
 			if hazard.update_player_step(player):
-				hit_player.call(CombatConfig.HAZARD_DAMAGE_HALF_HEARTS, player.cell)
+				_hit_player_with(hazard, hit_player, player.cell)
 			continue
 		if hazard.phase() != Hazard.Phase.ON:
 			continue
 		if hazard is VacuumBreach:
 			hazard.pull_player(player, enemies)
 		if hazard.cells.has(player.cell):
-			hit_player.call(CombatConfig.HAZARD_DAMAGE_HALF_HEARTS, player.cell)
+			_hit_player_with(hazard, hit_player, player.cell)
 			_step_hit_cells[hazard] = player.cell
 
 
@@ -79,7 +81,7 @@ func advance(player: PlayerState, enemies: Array[DamageableEntity], hit_player: 
 			continue
 		if hazard.cells.has(player.cell):
 			if not (stepped_hits.has(hazard) and stepped_hits[hazard] == player.cell):
-				hit_player.call(CombatConfig.HAZARD_DAMAGE_HALF_HEARTS, player.cell)
+				_hit_player_with(hazard, hit_player, player.cell)
 		if hazard is AcidPool and hazard.remaining <= 0:
 			hazards.erase(hazard)
 		if not hazard.affects_enemies:
@@ -88,3 +90,9 @@ func advance(player: PlayerState, enemies: Array[DamageableEntity], hit_player: 
 			if hazard.cells.has(enemy.cell):
 				enemy.take_damage(CombatConfig.HAZARD_ENEMY_DAMAGE)
 	changed.emit()
+
+
+func _hit_player_with(hazard: Hazard, hit_player: Callable, cell: Vector2i) -> void:
+	active_hazard = hazard
+	hit_player.call(CombatConfig.HAZARD_DAMAGE_HALF_HEARTS, cell)
+	active_hazard = null
