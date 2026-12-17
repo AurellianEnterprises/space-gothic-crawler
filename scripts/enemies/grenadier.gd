@@ -283,7 +283,11 @@ func _choose_acid_cells(
 	var count := mini(CombatConfig.GRENADIER_ACID_TILES, candidates.size())
 	if count <= 0:
 		return []
-	var seed_value := _acid_seed if _has_acid_seed else RngService.get_run_seed()
+	var seed_value := _acid_seed
+	if not _has_acid_seed:
+		var tree := Engine.get_main_loop() as SceneTree
+		var autoload := tree.root.get_node_or_null(^"RngService") if tree != null and tree.root != null else null
+		seed_value = autoload.get_run_seed() if autoload != null else 0
 	var service := RngServiceScript.new()
 	service.start_run(
 		("%d:%d:%d:%d:%d:%d" % [seed_value, due_turn, origin.x, origin.y, center.x, center.y])
