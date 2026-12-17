@@ -5,6 +5,8 @@ extends DamageableEntity
 ## Each turn it does one thing: resolve its slam, warn of a new one, turn to face an
 ## adjacent knight, or move. Its slam covers the same three-cell arc as the knight's melee.
 
+signal woke_up(miniboss: Miniboss)
+
 var facing := Facing.Dir.SOUTH
 var awake := false
 var guards_currency := false
@@ -53,9 +55,10 @@ func take_turn(turn: int) -> void:
 		attack.advance(turn, _player.cell)
 		return
 	if not awake:
-		awake = BasicDemon.has_line_of_sight(_grid, cell, _player.cell)
-		if not awake:
+		if not BasicDemon.has_line_of_sight(_grid, cell, _player.cell):
 			return
+		awake = true
+		woke_up.emit(self)
 
 	var arc := PlayerAttacks.melee_cells_for(cell, facing)
 	if arc.has(_player.cell):

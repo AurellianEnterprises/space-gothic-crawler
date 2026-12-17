@@ -8,6 +8,8 @@ extends DamageableEntity
 ## front arc, shoot a knight in a clear lane 2 to 5 cells away, turn to face an adjacent
 ## knight, or step toward the knight.
 
+signal woke_up(boss: FinalBoss)
+
 var facing := Facing.Dir.SOUTH
 var awake := false
 var attack: TelegraphedAttack
@@ -61,9 +63,10 @@ func take_turn(turn: int) -> void:
 		attack.advance(turn, _player.cell)
 		return
 	if not awake:
-		awake = BasicDemon.has_line_of_sight(_grid, cell, _player.cell)
-		if not awake:
+		if not BasicDemon.has_line_of_sight(_grid, cell, _player.cell):
 			return
+		awake = true
+		woke_up.emit(self)
 
 	var arc := PlayerAttacks.melee_cells_for(cell, facing)
 	if arc.has(_player.cell):
