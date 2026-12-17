@@ -15,9 +15,11 @@ var _details := VBoxContainer.new()
 var _tree := SkillTreeView.new()
 var _seed_label := Label.new()
 var _sound_button: TextureButton
+var _music_button: TextureButton
 var _vibration_button: TextureButton
 var _shake_button: TextureButton
 var _sound_on := true
+var _music_on := true
 var _vibration_on := true
 var _shake_on := true
 var _restart: TextureButton
@@ -50,6 +52,10 @@ func _ready() -> void:
 	_sound_button = ConfirmPopup.add_icon(
 		settings_row, "SoundToggle", WorldConfig.BUTTON_SOUND_ON_TEXTURE,
 		_toggle_setting.bind(&"sound_on")
+	)
+	_music_button = ConfirmPopup.add_icon(
+		settings_row, "MusicToggle", WorldConfig.BUTTON_MUSIC_ON_TEXTURE,
+		_toggle_setting.bind(&"music_on")
 	)
 	_vibration_button = ConfirmPopup.add_icon(
 		settings_row, "VibrationToggle", WorldConfig.BUTTON_VIBRATION_ON_TEXTURE,
@@ -98,6 +104,7 @@ func sync_settings(settings: Settings) -> void:
 	if settings == null:
 		return
 	_sound_on = settings.sound_on
+	_music_on = settings.music_on
 	_vibration_on = settings.vibration_on
 	_shake_on = settings.shake_on
 	_refresh_toggle_icons()
@@ -109,6 +116,9 @@ func _toggle_setting(key: StringName) -> void:
 		&"sound_on":
 			_sound_on = not _sound_on
 			enabled = _sound_on
+		&"music_on":
+			_music_on = not _music_on
+			enabled = _music_on
 		&"vibration_on":
 			_vibration_on = not _vibration_on
 			enabled = _vibration_on
@@ -125,6 +135,10 @@ func _refresh_toggle_icons() -> void:
 	if _sound_button != null:
 		_sound_button.texture_normal = load(
 			WorldConfig.BUTTON_SOUND_ON_TEXTURE if _sound_on else WorldConfig.BUTTON_SOUND_OFF_TEXTURE
+		)
+	if _music_button != null:
+		_music_button.texture_normal = load(
+			WorldConfig.BUTTON_MUSIC_ON_TEXTURE if _music_on else WorldConfig.BUTTON_MUSIC_OFF_TEXTURE
 		)
 	if _vibration_button != null:
 		_vibration_button.texture_normal = load(

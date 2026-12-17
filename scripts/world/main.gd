@@ -91,6 +91,7 @@ var _enemy_pips: Dictionary[DamageableEntity, HealthPips] = {}
 @onready var _noise_effects: Node2D = $World/NoiseEffects
 @onready var _player_input: PlayerInput = $PlayerInput
 @onready var _gestures: TouchGestures = $TouchGestures
+var music := MusicPlayer.new()
 @onready var sound: SoundService = $SoundService
 @onready var _action_buttons: ActionButtons = $Hud/ActionButtons
 @onready var _potion_button: PotionButton = $Hud/PotionButton
@@ -132,6 +133,8 @@ func _ready() -> void:
 	_pause_menu.resume_requested.connect(_resume_play)
 	_pause_menu.restart_requested.connect(restart)
 	_pause_menu.setting_toggled.connect(_on_setting_toggled)
+	add_child(music)
+	sound.playback_unlocked.connect(_apply_settings)
 	settings = Settings.new(settings_path)
 	settings.load()
 	_apply_settings()
@@ -333,6 +336,7 @@ func _apply_settings() -> void:
 	if settings == null:
 		return
 	settings.apply_to(sound, haptics, _camera)
+	music.set_enabled(settings.music_on and sound.is_unlocked())
 
 
 func _on_setting_toggled(key: StringName, enabled: bool) -> void:
@@ -341,6 +345,8 @@ func _on_setting_toggled(key: StringName, enabled: bool) -> void:
 	match key:
 		&"sound_on":
 			settings.sound_on = enabled
+		&"music_on":
+			settings.music_on = enabled
 		&"vibration_on":
 			settings.vibration_on = enabled
 		&"shake_on":
@@ -385,6 +391,7 @@ func add_hazard(hazard: Hazard) -> void:
 
 
 func _enter_floor(state: Dictionary = {}) -> void:
+	music.reset_swell()
 	hazard_field.clear()
 	telegraph_board.clear()
 	noise_bus.clear()
@@ -927,6 +934,7 @@ func _try_plant_cross() -> bool:
 		_attack_effects.add_child(DustEffect.new(demonstration.cell))
 	_altar.show_altar(_altar_cell(), true)
 	sound.play(&"sanctify")
+	music.sanctify()
 	return turns.submit_action(TurnAction.interact())
 
 
@@ -1170,7 +1178,23 @@ func _remove_enemy(enemy: DamageableEntity) -> void:
 		view.free()
 
 
+func _refresh_music() -> void:
+	var combat := false
+	var choir := false
+	for enemy in enemies:
+		if not enemy.is_alive():
+			continue
+		if enemy.get(&"awake") == true:
+			combat = true
+		if enemy is Miniboss and not enemy.guards_currency:
+			choir = choir or floor_data.upgrade_table_room.has_point(player.cell)
+		elif enemy is FinalBoss:
+			choir = choir or BossSpawner.beacon_room(floor_data).has_point(player.cell)
+	music.update_layers(combat, choir)
+
+
 func _refresh() -> void:
+	_refresh_music()
 	for i in _points.get_child_count():
 		_points.get_child(i).modulate.a = 1.0 if i < turns.action_points else 0.3
 	_knight.show_player(player)

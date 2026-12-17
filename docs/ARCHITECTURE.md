@@ -597,13 +597,16 @@ Main
   before the first tap. `Main` hooks existing combat, health, upgrade, telegraph, elevator, boss,
   and ending signals into `sound.play()` without changing gameplay rules (and suppresses `warning`
   during `apply_run_snapshot`). Every cue has a visual twin listed in `docs/SOUND_DIRECTION.md`.
+  `MusicPlayer` (`scripts/audio/music_player.gd`) shares the Web unlock gate. Main updates
+  the drone, percussion and choir mix on floor and turn refreshes. Sanctification adds a
+  timed choir swell. Music has independent players and a separate mute preference.
 - **Settings** (`scripts/core/settings.gd`, `Settings`) — plain `RefCounted` preferences store
-  holding `sound_on`, `vibration_on`, and `shake_on` (all defaulting to on), persisted via
+  holding `sound_on`, `music_on`, `vibration_on`, and `shake_on` (all defaulting to on), persisted via
   `ConfigFile` to `user://settings.cfg` (separate from `SaveSlots`, with `Main.settings_path`
   overridable in tests). Missing, unreadable, or malformed files fall back to defaults without
-  crashing. `PauseMenu` displays a row of three icon toggle buttons (`SoundToggle`,
+  crashing. `PauseMenu` displays a row of four icon toggle buttons (`SoundToggle`, `MusicToggle`,
   `VibrationToggle`, `ShakeToggle`, struck-through when off) that emit `setting_toggled` to
-  `Main`, which applies the change immediately to `SoundService`, `Haptics`, and `ScreenShake`
+  `Main`, which applies the change immediately to `SoundService`, `MusicPlayer`, `Haptics`, and `ScreenShake`
   and saves to disk.
 - `run_seed` and `floor_index` are exported on Main and set up the first run of each launch.
 

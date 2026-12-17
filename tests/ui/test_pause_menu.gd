@@ -185,6 +185,7 @@ func test_settings_toggles_have_big_targets_and_distinct_on_off_icons() -> void:
 	await wait_process_frames(2)
 	var cases: Array[Array] = [
 		["SoundToggle", WorldConfig.BUTTON_SOUND_ON_TEXTURE, WorldConfig.BUTTON_SOUND_OFF_TEXTURE],
+		["MusicToggle", WorldConfig.BUTTON_MUSIC_ON_TEXTURE, WorldConfig.BUTTON_MUSIC_OFF_TEXTURE],
 		[
 			"VibrationToggle",
 			WorldConfig.BUTTON_VIBRATION_ON_TEXTURE,
@@ -359,3 +360,35 @@ func test_challenge_run_pause_menu_shows_replayed_seed() -> void:
 	assert_eq(challenge_main.run_seed, remembered_seed)
 	_press(challenge_pause)
 	assert_eq(seed_label.text, "Seed %d" % remembered_seed)
+
+
+func test_music_toggle_is_independent_and_persists() -> void:
+	_press(pause_button)
+	var music_button: TextureButton = menu.find_child("MusicToggle", true, false)
+	assert_true(main.music._players[0].playing)
+	_press(music_button)
+	for player: AudioStreamPlayer in main.music._players:
+		assert_false(player.playing)
+	assert_true(main.sound.play(&"melee"))
+	var restarted := _spawn_main(_settings_path)
+	assert_false(restarted.music._players[0].playing)
+	assert_false(restarted.sound.muted)
+	_press(music_button)
+	_press(menu.find_child("SoundToggle", true, false))
+	assert_true(main.sound.muted)
+	assert_true(main.music._players[0].playing)
+
+
+func test_music_waits_for_web_gesture_even_with_effects_muted() -> void:
+	var scene: Node2D = load("res://scenes/main.tscn").instantiate()
+	scene.settings_path = _settings_path
+	var effects: SoundService = scene.get_node("SoundService")
+	effects.require_gesture_unlock = true
+	add_child_autofree(scene)
+	scene._on_setting_toggled(&"sound_on", false)
+	assert_false(scene.music._players[0].playing)
+	var event := InputEventScreenTouch.new()
+	event.pressed = true
+	effects._input(event)
+	assert_true(scene.music._players[0].playing)
+	assert_true(effects.muted)

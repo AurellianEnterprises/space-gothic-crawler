@@ -9,6 +9,7 @@ const SECTION := "preferences"
 
 var path: String
 var sound_on: bool = true
+var music_on: bool = true
 var vibration_on: bool = FeedbackConfig.HAPTICS_ENABLED_DEFAULT
 var shake_on: bool = not FeedbackConfig.REDUCE_MOTION_DEFAULT
 
@@ -20,6 +21,7 @@ func _init(file_path: String = DEFAULT_PATH) -> void:
 ## Resets all preferences to their owner-approved defaults (all on).
 func reset_defaults() -> void:
 	sound_on = true
+	music_on = true
 	vibration_on = FeedbackConfig.HAPTICS_ENABLED_DEFAULT
 	shake_on = not FeedbackConfig.REDUCE_MOTION_DEFAULT
 
@@ -37,6 +39,7 @@ func load() -> Error:
 		reset_defaults()
 		return err
 	sound_on = _read_bool(cfg, "sound_on", true)
+	music_on = _read_bool(cfg, "music_on", true)
 	vibration_on = _read_bool(cfg, "vibration_on", FeedbackConfig.HAPTICS_ENABLED_DEFAULT)
 	shake_on = _read_bool(cfg, "shake_on", not FeedbackConfig.REDUCE_MOTION_DEFAULT)
 	return OK
@@ -53,6 +56,7 @@ func save() -> Error:
 			return mk_err
 	var cfg := ConfigFile.new()
 	cfg.set_value(SECTION, "sound_on", sound_on)
+	cfg.set_value(SECTION, "music_on", music_on)
 	cfg.set_value(SECTION, "vibration_on", vibration_on)
 	cfg.set_value(SECTION, "shake_on", shake_on)
 	return cfg.save(path)

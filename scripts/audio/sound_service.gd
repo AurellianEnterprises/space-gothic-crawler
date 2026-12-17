@@ -7,6 +7,8 @@ extends Node
 ## ids, records played ids in `last_played` for tests, and waits for the first
 ## user gesture on Web builds so browsers never log autoplay errors before a tap.
 
+signal playback_unlocked
+
 const DEFAULT_POOL_SIZE := 8
 const _SILENT_DB := -80.0
 
@@ -50,6 +52,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if _is_unlock_gesture(event):
 		_unlocked = true
+		playback_unlocked.emit()
 
 
 ## True when playback is unlocked (always true off Web; on Web, after first tap/click/key).
