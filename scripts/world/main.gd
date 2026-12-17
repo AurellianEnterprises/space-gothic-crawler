@@ -425,6 +425,7 @@ func _enter_floor(state: Dictionary = {}) -> void:
 		potions = PotionPlacer.place(
 			floor_data, run_seed, floor_index, enemies, demonstration, hazard_field.hazards, chests
 		)
+		_spawn_diagonal_shooter()
 	else:
 		chests = []
 		for row: Dictionary in state.get("chests", []):
@@ -539,6 +540,20 @@ func _spawn_enemies(state: Dictionary) -> void:
 			unit.set_group(group)
 
 
+## Placed last on a fresh floor so every earlier spawn, hazard and pickup keeps its cell.
+func _spawn_diagonal_shooter() -> void:
+	if sanctification.is_sanctified(floor_index):
+		return
+	var taken := DiagonalShooter.floor_start_taken(
+		player.cell, enemies, demonstration, hazard_field.hazards, chests, potions
+	)
+	var shooter := DiagonalShooter.spawn(
+		floor_data, run_seed, floor_index, player, telegraph_board, taken
+	)
+	if shooter != null:
+		_register_floor_enemy(shooter, RewardConfig.Tier.NORMAL)
+
+
 func _on_currency_guard_died() -> void:
 	currency_reward_granted = true
 	_currency_marker.hide()
@@ -557,6 +572,8 @@ func _register_floor_enemy(enemy: DamageableEntity, tier: RewardConfig.Tier) -> 
 	elif enemy is FinalBoss:
 		register_enemy(enemy, BossView.new(), tier)
 		enemy.died.connect(_on_boss_died)
+	elif enemy is DiagonalShooter:
+		register_enemy(enemy, DiagonalShooterView.new(), tier)
 	elif enemy is RangedUnit:
 		register_enemy(enemy, RangedView.new(), tier)
 	elif enemy is SwarmUnit:

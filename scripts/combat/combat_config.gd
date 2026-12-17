@@ -111,6 +111,13 @@ const RANGED_UNIT_MIN_DISTANCE := 3
 const RANGED_FIRST_FLOOR := 3
 const RANGED_FLOORS_PER_EXTRA := 3
 
+# --- Diagonal shooter ---
+const DIAGONAL_SHOOTER_HP := 2
+const DIAGONAL_SHOOTER_DAMAGE_HALF_HEARTS := 1
+## Maximum diagonal steps a shot travels.
+const DIAGONAL_SHOOTER_RANGE := 5
+const DIAGONAL_SHOOTER_FIRST_FLOOR := 6
+
 
 @warning_ignore("integer_division")
 static func ranged_count_for_floor(floor_index: int) -> int:

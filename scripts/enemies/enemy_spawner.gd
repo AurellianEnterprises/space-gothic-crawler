@@ -256,6 +256,8 @@ static func from_dict(
 			enemy = RushCrawler.new(cell, grid, player, board)
 		"ranged":
 			enemy = RangedUnit.new(cell, grid, player, board)
+		"diagonal":
+			enemy = DiagonalShooter.new(cell, grid, player, board)
 		"currency_miniboss":
 			enemy = Miniboss.new(cell, grid, player, board, floor_data.currency_room)
 			enemy.guards_currency = true

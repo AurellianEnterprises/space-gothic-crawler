@@ -454,6 +454,7 @@ static func _valid_roster(
 		"demon": CombatConfig.BASIC_DEMON_HP, "swarm": CombatConfig.SWARM_UNIT_HP,
 		"rush": CombatConfig.RUSH_CRAWLER_HP, "carrier": CombatConfig.CARRIER_HP,
 		"ranged": CombatConfig.RANGED_UNIT_HP, "miniboss": CombatConfig.MINIBOSS_HP,
+		"diagonal": CombatConfig.DIAGONAL_SHOOTER_HP,
 		"currency_miniboss": CombatConfig.MINIBOSS_HP,
 		"boss": CombatConfig.BOSS_HP, "elite": CombatConfig.ELITE_HP,
 	}
@@ -517,7 +518,9 @@ static func _valid_roster(
 				return false
 		if row.kind == "rush" and not _valid_rush_state(row, grid, cell):
 			return false
-		if row.kind == "ranged" and not _valid_investigation(row, grid):
+		if row.kind in ["ranged", "diagonal"] and not _valid_investigation(row, grid):
+			return false
+		if row.kind == "diagonal" and int(data.floor_index) < CombatConfig.DIAGONAL_SHOOTER_FIRST_FLOOR:
 			return false
 		if row.tier != tier or not _valid_warning(row, grid, int(data.turn)):
 			return false

@@ -10,6 +10,8 @@ var _origin: Vector2i
 var _damage: int
 var _due: int
 var _dead := false
+## Lane color on the board; set once by the owning enemy.
+var style := TelegraphBoard.Style.DEFAULT
 
 
 func _init(board: TelegraphBoard, enemy: DamageableEntity) -> void:
@@ -34,7 +36,7 @@ func begin(
 	_origin = origin
 	_damage = damage_half_hearts
 	_due = turn + warning_turns
-	_board.add(get_instance_id(), cells)
+	_board.add(get_instance_id(), cells, style)
 	return true
 
 

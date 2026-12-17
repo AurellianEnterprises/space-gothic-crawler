@@ -425,12 +425,13 @@ func test_midfloor_replay_with_pending_lane_and_all_enemy_kinds() -> void:
 	var shooter: RangedUnit
 	for enemy in source.enemies:
 		kinds[enemy.to_dict().kind] = true
-		if enemy is RangedUnit:
+		if enemy is RangedUnit and not enemy is DiagonalShooter:
 			shooter = enemy
 		if enemy is Miniboss or enemy is FinalBoss or enemy is BasicDemon:
 			enemy.awake = true
 			enemy.take_damage(1)
-	assert_eq(kinds.size(), 9)
+	assert_eq(kinds.size(), 10)
+	assert_has(kinds, "diagonal")
 	assert_has(kinds, "currency_miniboss")
 	assert_has(kinds, "elite")
 	assert_has(kinds, "carrier")
