@@ -113,6 +113,7 @@ static func capture(main: Node) -> Dictionary:
 		"currency": main.currency.total,
 		"sanctified_floors": sanctified,
 		"upgrades": upgrades_dict,
+		"skill_layout": _layout_to_dict(SkillLayout.current()),
 		"utility": {
 			"id": utility_id,
 			"cooldown": utility_cooldown,
@@ -126,6 +127,37 @@ static func capture(main: Node) -> Dictionary:
 	if not pools.is_empty():
 		snapshot.acid_pools = pools
 	return snapshot
+
+
+## Pick id -> [x, y], with ids sorted so the same layout always saves the same text.
+static func _layout_to_dict(layout: Dictionary[StringName, Vector2i]) -> Dictionary:
+	var names: Array[String] = []
+	for id: StringName in layout:
+		names.append(String(id))
+	names.sort()
+	var result: Dictionary = {}
+	for name: String in names:
+		var at: Vector2i = layout[StringName(name)]
+		result[name] = [at.x, at.y]
+	return result
+
+
+## The reverse of _layout_to_dict. Returns an empty (invalid) layout for malformed data.
+static func _layout_from_dict(raw: Variant) -> Dictionary[StringName, Vector2i]:
+	var result: Dictionary[StringName, Vector2i] = {}
+	if typeof(raw) != TYPE_DICTIONARY:
+		return result
+	var raw_dict: Dictionary = raw
+	for raw_key: Variant in raw_dict:
+		var value: Variant = raw_dict[raw_key]
+		if typeof(raw_key) != TYPE_STRING and typeof(raw_key) != TYPE_STRING_NAME:
+			return {}
+		if typeof(value) != TYPE_ARRAY or value.size() != 2:
+			return {}
+		if not _is_int(value[0]) or not _is_int(value[1]):
+			return {}
+		result[StringName(raw_key)] = Vector2i(int(value[0]), int(value[1]))
+	return result
 
 
 ## Validates `data` without touching any scene. Returns OK or ERR_INVALID_DATA.
@@ -256,6 +288,13 @@ static func _parse(data: Variant) -> Dictionary:
 		if lvl > 0:
 			upgrades_levels[id] = lvl
 
+	# Saves from before the skill tree shuffle have no layout: they keep the default one.
+	var skill_layout: Dictionary[StringName, Vector2i] = {}
+	if dict.has("skill_layout"):
+		skill_layout = _layout_from_dict(dict["skill_layout"])
+		if not SkillLayout.is_valid(skill_layout):
+			return _fail()
+
 	if typeof(dict["utility"]) != TYPE_DICTIONARY:
 		return _fail()
 	var utility_dict: Dictionary = dict["utility"]
@@ -341,6 +380,7 @@ static func _parse(data: Variant) -> Dictionary:
 		"currency": currency_total,
 		"sanctified_floors": sanctified_floors,
 		"upgrades": upgrades_levels,
+		"skill_layout": skill_layout,
 		"utility_id": utility_id,
 		"utility_cooldown": utility_cooldown,
 		"boss_defeated": bool(dict["boss_defeated"]),

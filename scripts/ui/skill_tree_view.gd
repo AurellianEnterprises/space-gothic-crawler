@@ -267,7 +267,7 @@ func _rebuild_tree(defs: Array[UpgradeDef]) -> void:
 		var cols := _sorted_unique_cols(branch_defs)
 		var by_pos: Dictionary[Vector2i, UpgradeDef] = {}
 		for def in branch_defs:
-			by_pos[def.tree_position] = def
+			by_pos[SkillLayout.position_of(def.id)] = def
 
 		var panel := PanelContainer.new()
 		panel.name = "Branch_%s" % _branch_name(branch)
@@ -446,7 +446,7 @@ func _compute_edges(defs: Array[UpgradeDef], basket: Array[StringName]) -> Array
 			color = _LINE_OWNED
 		elif dep_state == NodeState.REACHABLE:
 			color = _LINE_REACHABLE
-		for req_id in def.requires:
+		for req_id in SkillLayout.requires_of(def.id):
 			if not _nodes.has(req_id):
 				continue
 			result.append({
@@ -500,7 +500,7 @@ static func _make_box(bg: Color, border: Color, border_width: int) -> StyleBoxFl
 static func _sorted_unique_cols(defs: Array[UpgradeDef]) -> Array[int]:
 	var seen: Dictionary[int, bool] = {}
 	for def in defs:
-		seen[def.tree_position.x] = true
+		seen[SkillLayout.position_of(def.id).x] = true
 	var cols: Array[int] = []
 	for x in seen:
 		cols.append(x)
@@ -511,7 +511,7 @@ static func _sorted_unique_cols(defs: Array[UpgradeDef]) -> Array[int]:
 static func _sorted_unique_rows(defs: Array[UpgradeDef]) -> Array[int]:
 	var seen: Dictionary[int, bool] = {}
 	for def in defs:
-		seen[def.tree_position.y] = true
+		seen[SkillLayout.position_of(def.id).y] = true
 	var rows: Array[int] = []
 	for y in seen:
 		rows.append(y)

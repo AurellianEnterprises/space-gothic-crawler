@@ -11,6 +11,7 @@ var currency: RunCurrency
 
 
 func before_each() -> void:
+	SkillLayout.reset()
 	health = PlayerHealth.new()
 	upgrades = RunUpgrades.new(health)
 	currency = RunCurrency.new()

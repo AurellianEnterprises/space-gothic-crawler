@@ -358,11 +358,11 @@ func test_bad_data_is_rejected_without_side_effects() -> void:
 		invalid_payloads.append(d)
 
 	# Missing every required top-level key ("doors", "chests", "potions", "has_potion", "electric_phases", "fire_vent_phases", "breach_phases", "spike_cells",
-	# "currency_reward_granted", "difficulty", "action_points", "damage_taken" and "enemies_killed" are optional for older v2 saves).
+	# "currency_reward_granted", "difficulty", "action_points", "damage_taken", "enemies_killed" and "skill_layout" are optional for older v2 saves).
 	for key: String in baseline.keys():
 		if key in [
 			"doors", "chests", "potions", "has_potion", "electric_phases", "fire_vent_phases", "breach_phases", "spike_cells",
-			"currency_reward_granted", "difficulty", "action_points", "damage_taken", "enemies_killed",
+			"currency_reward_granted", "difficulty", "action_points", "damage_taken", "enemies_killed", "skill_layout",
 		]:
 			continue
 		var d := baseline.duplicate(true)
@@ -429,6 +429,9 @@ func test_bad_data_is_rejected_without_side_effects() -> void:
 		["enemies_killed", "3"],
 		["enemies_killed", 1.5],
 		["enemies_killed", true],
+		["skill_layout", "bad"],
+		["skill_layout", {}],
+		["skill_layout", {"keen_edge": [0, 0]}],
 	]
 	for pair in mutations:
 		var d := baseline.duplicate(true)
