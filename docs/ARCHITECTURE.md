@@ -57,11 +57,14 @@ form the deterministic, event-driven turn loop core.
   `points_spent(remaining)` charges one point for 1-tile/short movement, turning or Shove and all
   remaining points for attacks, waiting, turn-ending actions (`ends_turn = true`, such as a 2-AP
   free dash), and other paid actions.
-- `TurnManager.submit_action(action)` accepts one action at a time (rejecting `null` or re-entrant
-  calls). It deducts the cost from `action_points` (initially `CombatConfig.PLAYER_ACTION_POINTS`).
-  At zero it increments the turn counter, emits `turn_started(turn)`,
-  emits `player_acted(action)`, calls `take_turn(turn)` on every registered actor in deterministic
-  registration order (FIFO), refills points and emits `turn_ended(turn)`. With points left it emits only
+- `TurnManager.submit_action(action)` accepts one action at a time (rejecting `null`, paused or
+  re-entrant calls, and non-`MOVE`/non-`TURN` actions while `attacked_this_turn` is true). It
+  deducts the cost from `action_points` (initially `CombatConfig.PLAYER_ACTION_POINTS`); a paid
+  `MELEE` or `RANGED` action sets `attacked_this_turn = true` and costs `1` AP instead of all
+  remaining points when `upgrades` has `run_and_gun`. At zero it increments the turn counter, emits
+  `turn_started(turn)`, emits `player_acted(action)`, calls `take_turn(turn)` on every registered
+  actor in deterministic registration order (FIFO), refills points, clears `attacked_this_turn`,
+  advances `dash.end_turn()`, and emits `turn_ended(turn)`. With points left it emits only
   `player_acted(action)` without advancing the turn or running actors.
 
 ## Grid and Movement
@@ -78,7 +81,9 @@ Pure logic in `scripts/core/`, all plain `RefCounted` classes.
   doesn't check whether a move is legal. It supports 1-tile directional moves (`try_move`), BFS
   multi-tile moves (`try_move_to` / `reachable_cells` / `find_path` in deterministic N, E, S, W
   order), and turning in place (`try_turn`). Short moves up to `PLAYER_SHORT_MOVE_RANGE` (2 steps)
-  and turns cost 1 AP; standard dashes up to `PLAYER_DASH_RANGE` (3 steps) cost 2 AP and end the turn.
+  and turns cost 1 AP; standard dashes up to `PLAYER_DASH_RANGE` (3 steps) cost 2 AP and end the
+  turn (or cost 1 AP without ending the turn when the passive `Dash` upgrade is ready, emitting
+  `discounted_dash`).
   Paths cannot cross walls, closed doors, cover, or blocking actors, and face the player along the
   last step taken. An optional step handler resolves pickups, elevator entry, and active hazards on
   every tile crossed, stopping movement early on death, elevator entry, or a hazard pull. Blocked
@@ -123,9 +128,10 @@ ActionButtons --------------------------+
   Buttons can't take keyboard focus, so keys never operate them.
 - `PlayerInput.setup(player, movement, turns, attacks)` connects it to the current floor (`attacks`
   is optional; when provided, `melee` delegates to `PlayerAttacks.try_melee()`, and `ranged`
-  toggles `ranged_aiming` without spending AP so tapping/clicking a highlighted cone tile fires
-  via `PlayerAttacks.try_ranged_at(cell)` and pressing `ranged` again cancels). `pause` isn't a
-  turn; it emits `pause_requested`.
+  toggles `ranged_aiming` without spending AP — unless `turns.attacked_this_turn` is already true —
+  so tapping/clicking a highlighted cone tile fires via `PlayerAttacks.try_ranged_at(cell)` and
+  pressing `ranged` again or submitting another action cancels). `pause` isn't a turn; it emits
+  `pause_requested`.
 - `ActionButtons.set_ranged_aiming(active)` tints the ranged button's `self_modulate` with
   `InputConfig.RANGED_AIM_TINT`, and `MovementRangeView.show_aim_cone(cells)` replaces move/dash
   highlights with a third non-red, non-blue aiming color while aim mode is active.
@@ -136,7 +142,8 @@ ActionButtons --------------------------+
 - `ActionButtons.set_interact_available(available)` tints the wait/interact button's `self_modulate`
   with `InputConfig.INTERACT_ACTIVE_TINT` (composing cleanly with the pressed `modulate` tint).
   `Main.can_interact()` shares the same predicates as `_try_plant_cross`, `_try_open_upgrade_table`,
-  `_try_light_beacon` and `_try_toggle_door`, and refreshes the button on floor entry, after turns and interactions,
+  `_try_light_beacon`, `_try_open_chest` and `_try_toggle_door` (returning false while
+  `turns.attacked_this_turn` is true), and refreshes the button on floor entry, after turns and interactions,
   when the upgrade screen closes, when the Warden or boss dies, and on restart/resume without
   polling in `_process`.
 
@@ -198,8 +205,9 @@ Pure logic in `scripts/combat/`, all plain `RefCounted` classes.
   and cannot immediately replace it. Other awake enemies respond normally.
 - `PlayerAttacks` resolves the player's melee and ranged combat slots against registered
   `DamageableEntity` targets and submits turn-consuming `TurnAction`s to `TurnManager`:
-  - `try_melee()` strikes front-left, front and front-right (plus both side cells with Wide Sweep), is silent,
-    and consumes one turn.
+  - `try_melee()` strikes front-left, front and front-right (plus both side cells with Wide Sweep),
+    is silent, rejects calls when `turns.attacked_this_turn` is true, and spends AP (ending the
+    turn, or leaving 1 move/turn-only AP with Run and Gun at full AP).
   - `get_ranged_cone_cells()` computes all in-bounds, unblocked cells within
     `CombatConfig.RANGED_CONE_RANGE` (5 tiles) and `CombatConfig.RANGED_CONE_HALF_ANGLE_DEG` (45°)
     of `player.facing` using integer Bresenham line-of-fire checks blocked by walls, closed doors,
@@ -492,11 +500,12 @@ Main
   purchasing. `UpgradeScreen` confirms purchases (updating `HeartsHud`, `CurrencyCounter` and
   `SkillTreeView`, and marking the table `USED`), or cancels on Close and re-enables input.
 - **Elevator travel:** On floors 1–9 a move onto the elevator unregisters the old demons during
-  `player_acted`. At `turn_ended`, Main advances the floor number and calls `_enter_floor()`.
-  This rebuilds the grid, player position and facing, movement and combat bindings, and enemies,
-  clears active attack effects, moves the elevator sprite and updates the HUD number. The seed,
-  health, turn manager and `RunCurrency` last the whole run (surviving enemies on the previous floor
-  are unwatched before clearing).
+  `player_acted`. If unspent AP remain, Main descends immediately so those points carry to the next
+  floor; on the last AP, it sets `_descending` and calls `_descend()` at `turn_ended`. Descending
+  advances the floor number and calls `_enter_floor()`, rebuilding the grid, player position and
+  facing, movement and combat bindings, and enemies, clearing active attack effects, moving the
+  elevator sprite and updating the HUD number. The seed, health, turn manager and `RunCurrency`
+  last the whole run (surviving enemies on the previous floor are unwatched before clearing).
 - **Victory:** Floor 10 replaces the elevator sprite with a beacon that lights on boss defeat.
   After altar and table checks, interacting on or facing the lit beacon is free. Main disables
   gameplay input and emits `run_won(kind, sanctified_count)` once. `EndingRules` selects Shepherd
@@ -553,8 +562,9 @@ Main
   records a fresh one. Restarting a challenge retains its seed.
 - **Action points** appear as a row of lightning icons under `Hud/ActionPoints`. Main refreshes
   them on each action, turn end and floor entry. Unspent points carry through the elevator.
-  Snapshots store remaining points, whether the utility was just used and which enemies were
-  interrupted by Shove. Older snapshots resume with full points and no pending interruptions.
+  Snapshots store remaining points, `attacked_this_turn`, passive Dash cooldown/usage, whether the
+  utility was just used and which enemies were interrupted by Shove. Older snapshots resume with
+  full points and no pending interruptions.
 - **Autosave** lives in Main and is active only when `active_slot > 0` (Main loaded on its own, as in
   scene tests, never touches disk; its restart buttons still call `restart()`). `Main.autosave()`
   writes a mid-floor `RunSnapshot` after spending a point mid-turn and after every finished turn (`TurnManager.turn_ended`, reconnected
@@ -612,5 +622,4 @@ For tuning by feel. Both only read the numbers, which stay in their config class
 
 ## Not built yet
 
-Quicksave,
-challenge-mode isolation and monetization extension points remain future work.
+Quicksave and monetization extension points remain future work.

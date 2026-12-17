@@ -2,36 +2,49 @@
 
 ## Current milestone
 
-At `main` commit `eb11ac5`, a seeded run spans ten floors and can end in death or either
-of two victories. Floors include closable doors, electric strips, fire vents and
-noise-aware enemies (including elites), and each save slot tracks win streaks, Shepherd
-shields, streak difficulty, persistent upgrade discovery and isolated challenge runs. See
-the [roadmap](ROADMAP.md) for upcoming work and [architecture](ARCHITECTURE.md) for system
+At `main` commit `dab7bd2`, a seeded run spans ten larger floors with two action points per
+turn, tile movement and free dashing, cone-aimed ranged shots, room cover, four floor
+hazard types, pickups (chests and healing potions), an optional kill-currency miniboss room,
+and a full enemy roster including grenadiers, diagonal shooters and a slow damage-resistant
+two-row swiper. Each save slot tracks win streaks, Shepherd shields, streak difficulty with
+matching station corruption visuals and streak-break explosions, persistent upgrade
+discovery, isolated challenge runs and shareable mission-debrief PNG cards. See the
+[roadmap](ROADMAP.md) for upcoming work and [architecture](ARCHITECTURE.md) for system
 details.
 
 ## Works
 
 - **Start, saves and slots.** Godot 4.8 opens `scenes/start.tscn` in portrait. Three local
-  slots support new runs and mid-floor saves. Autosaves cover completed turns, upgrade
-  screen closure, free door toggles, descent, pauses from the operating system and focus
-  loss. Loading a slot keeps the save until the next autosave replaces it. A saved slot
-  card shows a trash icon; deleting asks for confirmation in a check-and-X popup. Death
-  and victory clear the active run save.
-- **Streaks, discovery and challenge runs.** Each slot persists its win streak, Shepherd
-  streak shield and discovered upgrade IDs in a separate progress file that survives death
-  and run deletion. Call of Aid adds 1 to the streak; Shepherd adds 1 and stores one
-  angel-wings shield (or adds 2 total when a shield is already stored). Death consumes a
-  stored shield to keep the streak, or resets the streak to 0. Streak difficulty (capped
-  at 7) introduces tougher enemy compositions earlier without changing enemy health or
-  damage, while capping floors 1–2 at one dangerous archetype. Each slot also has a replay
-  button for isolated challenge runs that use the slot's seed and streak difficulty, save
-  separately, replay the same seed on restart, and leave streak, shield and discovery
-  unchanged.
-- **Exploration.** Independent seeded streams reproduce rooms, corridors, landmarks,
-  doors, hazards and enemy placements. Each sector has a palette and HUD icon. Keys,
-  swipes, taps and buttons control movement and facing. Blocked steps are free and enemies
-  stay still while idle. Wordless hints introduce controls on floor 1. Wait/interact lights
-  up near usable targets.
+  slots support new runs and mid-floor saves. Autosaves cover partial-turn AP spending,
+  completed turns, upgrade screen closure, free door toggles, chest opens, potion drinks,
+  descent, pauses from the operating system and focus loss. Loading a slot keeps the save
+  until the next autosave replaces it. A saved slot card shows a trash icon; deleting asks
+  for confirmation in a check-and-X popup. Death and victory clear the active run save.
+- **Streaks, corruption, discovery and challenge runs.** Each slot persists its win streak,
+  Shepherd streak shield and discovered upgrade IDs in a separate progress file that
+  survives death and run deletion. Call of Aid adds 1 to the streak; Shepherd adds 1 and
+  stores one angel-wings shield (or adds 2 total when a shield is already stored). Death
+  consumes a stored shield to keep the streak, or resets the streak to 0 and plays a
+  placeholder station explosion animation on the game-over screen when the reset is saved.
+  Streak difficulty (capped at 7) drives station-wide biomechanical wall-corruption visuals
+  across all ten floors and introduces tougher enemy compositions earlier without changing
+  enemy health or damage, while capping floors 1–2 at one dangerous archetype. Each slot
+  also has a replay button for isolated challenge runs that use the slot's seed and streak
+  difficulty, save separately, replay the same seed on restart, and leave streak, shield
+  and discovery unchanged.
+- **Action points, tile movement and exploration.** Independent seeded streams reproduce
+  larger floors (pitch 12, 5–9 tile rooms, 6 rooms on floors 1–3 growing by two rooms at
+  floors 4, 7 and 10), corridors, landmarks, solid room cover (pillars and crates from
+  floor 3), doors, hazards, pickups and enemy placements. Each turn grants two action
+  points (shown as lightning icons on the HUD): 1-tile moves, 1–2 tile short moves, turns
+  and Shove spend 1 AP, while 3-tile free dashes, attacks and waiting spend all remaining
+  AP (unless discounted by Spirit upgrades). Unspent AP carries across elevators. Reachable
+  short-move and dash tiles highlight on the grid in two distinct non-red, non-blue colors;
+  keys, swipes, taps/clicks on tiles, taps on the knight's own tile to turn, and on-screen
+  buttons all route through InputMap actions. Multi-tile moves resolve pickups, elevator
+  entry and active hazards step by step. Blocked steps are free and enemies stay still
+  while idle. Each sector has a palette and HUD icon. Wordless hints introduce basic swipe,
+  turn and melee controls on floor 1. Wait/interact lights up near usable targets.
 - **Doors and noise.** About a third of eligible doorways start closed; doors into the
   start, altar, upgrade-table and beacon rooms always start open. Facing an empty door and
   pressing wait/interact opens or closes it for free and makes a small noise. Closed doors
@@ -39,31 +52,56 @@ details.
   2 (favoring equal-length Manhattan paths with fewer closed doors). Awake chasing enemies
   spend an extra turn to break a closed door, which leaves a passable frame that can't be
   closed and makes a loud noise.
-- **Hazards.** Floors 2–10 place straight electric strips (one on floors 2–4, two on 5–7,
-  three on 8–10) and floors 3–10 place single-cell fire vents (one on floors 3–6, two on
-  7–10) inside ordinary rooms. Both cycle through safe, warning and live phases, damage
-  the knight and enemies neutrally, and preserve their phases in mid-floor saves.
-- **Combat.** Melee sweeps three cells. Shots hit the first target and show a noise
-  bubble. Shove pushes an enemy one cell and can interrupt a warning. Basic demons pursue,
-  swarms wake from nearby noise, ranged enemies mark firing lanes and hear/investigate
-  noise from farther away, rush crawlers telegraph jumps, carriers burst and leave acid,
-  and elites (from floor 4 onward, or earlier at higher streak difficulty) telegraph
-  close-range strikes and investigate noise. The Warden and final boss have health pips
-  and turn toward heard noise without leaving their rooms or canceling active telegraphs.
+- **Hazards.** Four floor hazards spawn from dedicated seeded streams: straight electric
+  strips (floors 2–10), single-cell fire vents (floors 3–10), cycling vacuum breaches that
+  pull an adjacent actor and cancel telegraphs (floors 5–10), and always-visible spike
+  traps that damage once per entry (floors 2–10). Cycling hazards step through safe,
+  warning and live phases, damage the knight and enemies neutrally, resolve immediately
+  when crossed mid-move, and preserve their phases and occupancy in mid-floor saves.
+- **Pickups and optional encounters.** Some floors place a deterministic treasure chest
+  (wait/interact awards 2 kill currency once) and/or a healing potion (stepping onto it
+  fills a single carried slot that persists across floors; pressing the potion button or
+  `H` heals 1 whole heart as a free interact action). Eligible floors can also roll an
+  optional single-entrance side room marked with a currency icon on its door and guarded
+  by a Warden-style currency miniboss paying bonus kill currency.
+- **Combat and enemies.** Melee sweeps three front cells (plus both flanks with Wide
+  Sweep). Pressing the ranged action toggles aim mode for free and highlights unblocked
+  cells in a 5-tile, 45° forward cone (blocked by walls, closed doors and cover); tapping
+  or clicking a cone tile fires along that ray, hits the first target (second with Piercing
+  Shot) and emits a noise bubble. Shove pushes an enemy one cell for 1 AP and can cancel a
+  warning. Spotters spread aggro one step to allies in line of sight. Basic demons pursue
+  and herd the knight toward an awake visible ranged ally's firing lane; swarms wake in
+  groups from nearby noise; ranged enemies (floors 3+) mark cardinal firing lanes and
+  patrol near investigated noises; diagonal shooters (floors 6+) mark violet diagonal lanes
+  and recheck blockers at impact; rush crawlers (floors 4+) telegraph jumps; elites
+  (floors 4+, or earlier at higher streak difficulty) telegraph close strikes and patrol
+  near investigated noises; carriers (floors 5+) burst and leave acid pools; grenadiers
+  (floors 5+) lob telegraphed electric, fire, vacuum or acid grenades over cover and
+  enemies; and a slow, damage-resistant melee enemy (floors 6+) moves every other turn,
+  reduces hits by 1 (minimum 1) and swipes two three-tile rows immediately, including as a
+  follow-up after being shoved. The Warden and final boss have health pips and turn toward
+  heard noise without leaving their rooms or canceling active telegraphs.
 - **Upgrades.** Defeating the Warden unlocks that floor's upgrade table. Switch between
   the list and tree, then confirm the basket to spend kill currency once per floor.
   Blade, Gun and Spirit use prerequisites. Wide Sweep adds both flanks, Piercing Shot
-  reaches a second target and Dash replaces Shove for the rest of the run. Previously
-  purchased upgrades stay marked as discovered per slot; undiscovered picks show a darker
-  inset.
+  reaches a second target, Dash keeps Shove equipped while passively discounting a 3-tile
+  dash to 1 AP on a 4-turn cooldown, and Run and Gun reduces full-AP attacks to 1 AP while
+  limiting the remaining point to moving or turning. Previously purchased upgrades stay
+  marked as discovered per slot; undiscovered picks show a darker inset.
 - **Progression.** Planting the cross at an altar heals the knight and clears normal
-  enemies and elites without rewards. The Warden and boss survive. Elevators on floors 1–9
-  carry health, currency, upgrades and sanctification progress forward.
-- **Victory.** Defeat the floor 10 boss to light the beacon, then interact on or facing
-  it. Sanctifying all ten floors gives **Shepherd**. All other victories give **Call of Aid**.
-- **Pause and feedback.** Pause to resume, inspect the skill tree or restart. Restart
-  opens a popup with a check to confirm and an X to cancel. Sound effects have visual
-  cues. Sound, vibration and screen shake preferences persist separately from saves.
+  enemies and elites without rewards; the caged demonstration demon turns fearful over a
+  dark red blood pile once ordinary enemies and elites are cleared, and dusts on
+  sanctification. The Warden and boss survive. Elevators on floors 1–9 carry health,
+  currency, upgrades, held potions, unspent AP and sanctification progress forward.
+- **Victory and share cards.** Defeat the floor 10 boss to light the beacon, then interact
+  on or facing it. Sanctifying all ten floors gives **Shepherd**. All other victories give
+  **Call of Aid**. Both victory and game-over screens offer a wordless share button that
+  renders a 720x960 mission-debrief PNG (seed, streak difficulty, kills, sanctified floors,
+  damage taken and outcome) for web download or local export.
+- **Pause and feedback.** Pause to resume, inspect the skill tree, check the active run
+  seed, toggle sound/vibration/screen shake or restart. Restart opens a popup with a check
+  to confirm and an X to cancel. Sound effects have visual cues, and settings persist
+  separately from saves.
 - **Development.** F3 shows debug information. F4 opens the tunables table in debug builds.
   `scripts/tools/balance_sim.gd` simulates seeded runs and writes a per-floor report to
   `build/balance_report.txt`. See the [test commands](../README.md#run-and-test).
@@ -72,37 +110,31 @@ details.
 
 ## Partially implemented
 
-- Ranged enemies and elites go back to sleep after investigating a noise instead of
-  patrolling near the investigated area (#149, #150). Enemies do not yet spread aggro to
-  allies in line of sight (#151).
-- Enemies do not avoid electric strips or fire vents, and a hazard may sit on a room's
-  path to the elevator. Vacuum breaches (#152) and always-visible spike traps (#157) are
-  not implemented yet. Hazard counts and door noise radii are placeholders awaiting
-  balancing.
-- Streak difficulty changes enemy composition but does not yet drive station corruption
-  visuals (#153), and deaths that break a streak do not yet show the station exploding
-  (#154).
-- The run seed is shown only in the F3 debug overlay, not in the pause menu (#148).
-  Mission-debrief share cards are in review (#134, PR #146) and not yet merged to `main`.
-- Optional kill-currency miniboss rooms (#155), treasure chests (#156) and healing
-  potions (#158) are not implemented yet.
-- The balance simulation (`scripts/tools/simulated_floor.gd`) spawns elites and opens
-  doors for its bot, but places no electric strips or fire vents, does not apply noise or
-  door damping, and runs only at difficulty 0.
-- [Art](ART_DIRECTION.md) and [sound](SOUND_DIRECTION.md) still use placeholders. Recent
-  placeholder tiles and UI (doors, fire vents, elites, streak/shield badges, discovery
-  insets, restart/delete popups and challenge replay buttons) have not been checked by eye
-  on a phone.
+- Enemies do not yet avoid active floor hazards when pathfinding (#203), and a hazard may
+  still sit on a room's path to the elevator.
+- Basic-demon herding has no detour cap (#207), and elites or shooters left farther than
+  two tiles from an unreachable noise wait awake indefinitely (#208).
+- Enemy wake and ally-alert events do not yet show a `!` visual indicator (#204), and
+  first-floor control hints do not yet introduce tile movement, action points or ranged
+  aim mode (#205).
+- The optional currency miniboss room uses a flat 50% roll rather than an adaptive
+  director weighted by whether the knight can afford an upgrade (#199).
+- The balance simulation (`scripts/tools/simulated_floor.gd`) does not yet model streak
+  difficulty, noise or door damping, cycling floor hazards, or full action-point movement
+  tactics (#196).
+- [Art](ART_DIRECTION.md) and [sound](SOUND_DIRECTION.md) still use placeholders: dynamic
+  music layers (#200), dedicated placeholder sounds for potions, doors, grenades, chests
+  and hazards (#201), and equipment-tier visuals (#202) are not built yet. Placeholder art
+  (including cover, hazards, pickups, new enemies, corruption, explosion and AP/aim
+  highlights) has not been checked by eye on a phone (#206).
+- Touch controls have not been checked on a physical Android phone.
 
 ## Known issues
 
-- The [Chrome reload retest](changelog/66-slot-screen.md) passed at `e1aa800`, but the
-  review finding for it (#107) is still open for the owner to close.
-  Touch controls still need verification in Chrome on a physical Android phone.
+- Touch controls still need verification in Chrome on a physical Android phone.
 
 ## Next recommended task
 
-Showing the run seed in the pause menu (#148) is the oldest unclaimed `agent-ready` task
-and pairs directly with challenge runs. After that, elite patrol after noise investigation
-(#149) sets up patrol behavior that ranged enemies (#150) can reuse, followed by
-line-of-sight aggro spread (#151) and vacuum breaches (#152).
+Updating the balance simulation to cover action points, streak difficulty and noise (#196)
+is the oldest unclaimed `agent-ready` task, followed by the ten-floor seed regression test
+(#197), per-run skill tree shuffle (#198) and the adaptive currency miniboss (#199).

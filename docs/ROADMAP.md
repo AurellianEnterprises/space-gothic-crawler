@@ -1,30 +1,31 @@
 # Roadmap
 
-Snapshot of `main` at `eb11ac5` and the open queue on 16 December 2026.
+Snapshot of `main` at `dab7bd2` and the open queue on 17 December 2026.
 See [project state](PROJECT_STATE.md) for playable features, [architecture](ARCHITECTURE.md)
 for implementation details and the [design priorities](design/GAME_DESIGN.md#development-priority) for direction.
 
 ## Now
 
-- #134 Share card: mission debrief image after a run (claimed by Gemini; PR #146 open).
-- #147 Docs refresh: roadmap and project state after the overnight batch (claimed by Gemini).
+- #195 Docs refresh: roadmap and project state after the action-points batch (claimed by Gemini).
 
 ## Next
 
-The unclaimed open `agent-ready` queue, oldest first. #150 can reuse the patrol logic
-from #149 if #149 merges first.
+The unclaimed open `agent-ready` queue, oldest first.
 
-- #148 Show the run seed in the pause menu.
-- #149 Elites patrol near a noise after investigating it.
-- #150 Ranged enemies patrol near a noise after investigating it.
-- #151 Aggro spreads to allies in line of sight.
-- #152 Vacuum breaches: a third cycling floor hazard.
-- #153 Station corruption visuals follow streak difficulty.
-- #154 Show the station exploding when death breaks a streak.
-- #155 Optional kill-currency miniboss room.
-- #156 Treasure chest: small kill-currency pickup.
-- #157 Spike traps: always-visible floor spikes.
-- #158 Healing potion pickup.
+- #196 Balance sim: action points, streak difficulty and noise.
+- #197 Seed regression test: all ten floors stay the same for a seed.
+- #198 Skill tree shuffle each run.
+- #199 Adaptive currency miniboss: more likely when the knight can't afford anything.
+- #200 Dynamic music v1: exploration, combat and boss layers.
+- #201 Placeholder sounds for potion, doors, grenades, chests and hazards.
+- #202 Equipment looks change with sword and pistol upgrades.
+- #203 Enemies step around active hazards.
+- #204 Show a ! when an enemy wakes or is alerted by an ally.
+- #205 First-floor hints for tile movement, action points and aim mode.
+- #206 Placeholder gallery screen for quick phone checks.
+- #207 Tunable cap on the herding detour.
+- #208 Elites and shooters stop waiting forever after an unreachable noise.
+- #209 Tuning screen on the play link.
 
 ## Later
 
