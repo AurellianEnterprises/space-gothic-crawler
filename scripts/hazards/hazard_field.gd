@@ -49,7 +49,7 @@ func resolve_player_step(
 		if is_alive.is_valid() and not bool(is_alive.call()):
 			break
 		if hazard is SpikeTrap:
-			if hazard.update_occupant(player, enemies) and hazard.cells.has(player.cell):
+			if hazard.update_player_step(player):
 				hit_player.call(CombatConfig.HAZARD_DAMAGE_HALF_HEARTS, player.cell)
 			continue
 		if hazard.phase() != Hazard.Phase.ON:

@@ -317,5 +317,51 @@ func _replay_tile_moves() -> Array:
 	return trace
 
 
+func test_shove_onto_spikes_then_step_elsewhere_and_knight_reentry() -> void:
+	var ctx := _scene()
+	var main: Node2D = ctx["main"]
+	var start: Vector2i = main.player.cell
+	var front := start + Vector2i(1, 0)
+	var spike_cell := start + Vector2i(2, 0)
+	var step_cell := start + Vector2i(0, 1)
+	_clear_corridor(main, start, [front, spike_cell, step_cell])
+	main.add_hazard(SpikeTrap.new(spike_cell))
+
+	var enemy := DamageableEntity.new(front, 10)
+	main.enemies.append(enemy)
+	main.attacks.add_target(enemy)
+	main.player.facing = Facing.Dir.EAST
+	assert_true(main.utility.ability is ShoveAbility)
+
+	# AP 1: shove enemy onto the spike trap; AP 2: walk elsewhere.
+	assert_true(main.utility.try_use())
+	assert_eq(enemy.cell, spike_cell)
+	assert_eq(main.turns.action_points, 1)
+	assert_true(main.movement.try_move_to(step_cell))
+	assert_eq(main.turns.get_turn(), 1)
+	assert_eq(
+		enemy.hp,
+		10 - CombatConfig.HAZARD_ENEMY_DAMAGE,
+		"shoved enemy takes spike damage at turn end even after knight steps elsewhere"
+	)
+
+	# Clear the enemy and verify knight stepping onto, off, and back onto spikes hurts each entry.
+	main.enemies.erase(enemy)
+	main.attacks.remove_target(enemy)
+	main.player.cell = front
+	main.turns.set_turn(main.turns.get_turn(), CombatConfig.PLAYER_ACTION_POINTS)
+	var hp: int = main.health.half_hearts
+	# Turn 1: step onto spike (AP 1 -> immediate hit), turn in place (AP 2 -> no double hit).
+	assert_true(main.movement.try_move_to(spike_cell))
+	assert_eq(main.health.half_hearts, hp - CombatConfig.HAZARD_DAMAGE_HALF_HEARTS)
+	assert_true(main.movement.try_turn(Facing.Dir.NORTH))
+	assert_eq(main.health.half_hearts, hp - CombatConfig.HAZARD_DAMAGE_HALF_HEARTS)
+	# Turn 2: start on spike, step off (AP 1 -> re-arms), step back on same turn (AP 2 -> immediate hit, no double hit at turn end).
+	assert_true(main.movement.try_move_to(front))
+	assert_eq(main.health.half_hearts, hp - CombatConfig.HAZARD_DAMAGE_HALF_HEARTS)
+	assert_true(main.movement.try_move_to(spike_cell))
+	assert_eq(main.health.half_hearts, hp - 2 * CombatConfig.HAZARD_DAMAGE_HALF_HEARTS)
+
+
 func test_same_seed_and_tile_moves_replay_identically() -> void:
 	assert_eq(_replay_tile_moves(), _replay_tile_moves())
