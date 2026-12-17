@@ -64,6 +64,12 @@ var save_slots: SaveSlots
 ## Where player preferences are saved. Tests override this to a temp file before _ready.
 var settings_path: String = Settings.DEFAULT_PATH
 var settings: Settings
+## True when playtest tuning (`?tune=1`) is enabled for this session.
+var tune_enabled := false:
+	set(value):
+		tune_enabled = value
+		if _pause_menu != null:
+			_pause_menu.tune_enabled = value
 var _descending := false
 var _restoring := false
 var _player_cell_before_enemies := Vector2i(-1, -1)
@@ -101,8 +107,10 @@ var music := MusicPlayer.new()
 @onready var _points: HBoxContainer = $Hud/ActionPoints/Row
 @onready var _hearts: HeartsHud = $Hud/Hearts
 @onready var _currency_counter: CurrencyCounter = $Hud/CurrencyCounter
+@onready var _tuned_badge: TunedBadge = $Hud/TunedBadge
 @onready var _debug_overlay: DebugOverlay = $Hud/DebugOverlay
 @onready var _pause_menu: PauseMenu = $Hud/PauseMenu
+@onready var _tunables_panel: TunablesPanel = $Hud/TunablesPanel
 @onready var _upgrade_screen: UpgradeScreen = $Hud/UpgradeScreen
 @onready var _game_over: GameOverScreen = $Hud/GameOver
 @onready var _ending: EndingScreen = $Hud/Ending
@@ -138,7 +146,13 @@ func _ready() -> void:
 	_player_input.ranged_aiming_toggled.connect(_on_ranged_aiming_toggled)
 	_pause_menu.resume_requested.connect(_resume_play)
 	_pause_menu.restart_requested.connect(restart)
+	_pause_menu.tune_requested.connect(_tunables_panel.open)
 	_pause_menu.setting_toggled.connect(_on_setting_toggled)
+	if Tunables.is_url_requested():
+		tune_enabled = true
+	_pause_menu.tune_enabled = tune_enabled
+	_tunables_panel.tuned_changed.connect(_on_tuned_changed)
+	_refresh_tuned_badge()
 	add_child(music)
 	sound.playback_unlocked.connect(_apply_settings)
 	settings = Settings.new(settings_path)
@@ -365,13 +379,27 @@ func _on_setting_toggled(key: StringName, enabled: bool) -> void:
 
 
 func _resume_play() -> void:
+	_tunables_panel.close()
 	_pause_menu.hide()
 	turns.paused = false
 	_player_input.set_process_unhandled_input(true)
+	_refresh_tuned_badge()
+
+
+func _on_tuned_changed(is_tuned: bool) -> void:
+	if _tuned_badge != null:
+		_tuned_badge.set_tuned(is_tuned)
+
+
+func _refresh_tuned_badge() -> void:
+	if _tuned_badge != null:
+		_tuned_badge.set_tuned(Tunables.is_tuned())
 
 
 func _connect_run_systems() -> void:
+	_tunables_panel.close()
 	_pause_menu.hide()
+	_refresh_tuned_badge()
 	_player_input.set_process_unhandled_input(true)
 	_upgrade_screen.hide()
 	_game_over.hide()
@@ -1237,8 +1265,17 @@ func _refresh_music() -> void:
 
 func _refresh() -> void:
 	_refresh_music()
+	_refresh_tuned_badge()
+	var pip_count := maxi(CombatConfig.PLAYER_ACTION_POINTS, turns.action_points)
+	while _points.get_child_count() < pip_count:
+		var pip := TextureRect.new()
+		pip.texture = load("res://assets/placeholder/action_point_placeholder.svg")
+		pip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_points.add_child(pip)
 	for i in _points.get_child_count():
-		_points.get_child(i).modulate.a = 1.0 if i < turns.action_points else 0.3
+		var pip := _points.get_child(i) as Control
+		pip.visible = i < pip_count
+		pip.modulate.a = 1.0 if i < turns.action_points else 0.3
 	_knight.show_player(player)
 	for enemy: DamageableEntity in _enemy_views:
 		var view := _enemy_views[enemy]

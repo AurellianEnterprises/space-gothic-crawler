@@ -3,17 +3,27 @@ extends ColorRect
 
 signal resume_requested
 signal restart_requested
+signal tune_requested
 signal setting_toggled(setting: StringName, enabled: bool)
 
 const PAUSE_ICON := "res://assets/placeholder/button_pause_placeholder.svg"
 const RESUME_ICON := "res://assets/placeholder/button_wait_interact_placeholder.svg"
 const _SEED_FONT_SIZE := 40
 const _SEED_COLOR := Color(0.85, 0.78, 0.64, 0.9)
+const _TUNE_BUTTON_SIZE := Vector2(360, 140)
+const _TUNE_FONT_SIZE := 48
+
+var tune_enabled := false:
+	set(value):
+		tune_enabled = value
+		if _tune_button != null:
+			_tune_button.visible = value
 
 var _buttons := VBoxContainer.new()
 var _details := VBoxContainer.new()
 var _tree := SkillTreeView.new()
 var _seed_label := Label.new()
+var _tune_button: Button
 var _sound_button: TextureButton
 var _music_button: TextureButton
 var _vibration_button: TextureButton
@@ -67,6 +77,19 @@ func _ready() -> void:
 	)
 
 	_restart = ConfirmPopup.add_icon(_buttons, "Restart", WorldConfig.RESTART_TEXTURE, _request_restart)
+
+	_tune_button = Button.new()
+	_tune_button.name = "Tune"
+	_tune_button.text = "Tune"
+	_tune_button.custom_minimum_size = _TUNE_BUTTON_SIZE
+	_tune_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_tune_button.focus_mode = Control.FOCUS_NONE
+	_tune_button.add_theme_font_size_override(&"font_size", _TUNE_FONT_SIZE)
+	_tune_button.pressed.connect(_request_tune)
+	_tune_button.button_down.connect(_tune_button.set_modulate.bind(InputConfig.BUTTON_PRESSED_TINT))
+	_tune_button.button_up.connect(_tune_button.set_modulate.bind(Color.WHITE))
+	_tune_button.visible = tune_enabled
+	_buttons.add_child(_tune_button)
 
 	_seed_label.name = "SeedLabel"
 	_seed_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -162,6 +185,11 @@ func _show_tree(enabled: bool) -> void:
 ## The Restart button keeps its icon; the first tap only opens the popup.
 func _request_restart() -> void:
 	_restart_popup.show()
+
+
+func _request_tune() -> void:
+	_close_restart_popup()
+	tune_requested.emit()
 
 
 func _close_restart_popup() -> void:

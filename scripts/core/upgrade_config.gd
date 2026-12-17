@@ -2,7 +2,7 @@ class_name UpgradeConfig
 extends RefCounted
 ## The one place for skill tree data: picks, prices, levels and prerequisites (v0, tune later).
 
-const COST_STEP_PER_PURCHASE := 3
+static var COST_STEP_PER_PURCHASE: int = 3
 
 const EXTRA_HEART_ICON := "res://assets/placeholder/heart_full_placeholder.svg"
 const KEEN_EDGE_ICON := "res://assets/placeholder/upgrade_keen_edge_placeholder.svg"

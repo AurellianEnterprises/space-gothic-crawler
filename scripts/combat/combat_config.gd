@@ -7,11 +7,11 @@ extends RefCounted
 # --- Streak difficulty ---
 
 const MAX_STREAK_DIFFICULTY := 7
-const EARLY_SAFE_MAX_FLOOR := 2
-const STREAK_EARLY_CHANCE_STEP := 0.12
-const STREAK_EARLY_CHANCE_MAX := 0.72
-const STREAK_EXTRA_RANGED_CHANCE_STEP := 0.10
-const STREAK_EXTRA_RUSH_CHANCE_STEP := 0.08
+static var EARLY_SAFE_MAX_FLOOR: int = 2
+static var STREAK_EARLY_CHANCE_STEP: float = 0.12
+static var STREAK_EARLY_CHANCE_MAX: float = 0.72
+static var STREAK_EXTRA_RANGED_CHANCE_STEP: float = 0.10
+static var STREAK_EXTRA_RUSH_CHANCE_STEP: float = 0.08
 
 
 static func difficulty_for_streak(streak: int) -> int:
@@ -42,58 +42,58 @@ static func can_spawn_elite(floor_index: int, difficulty: int = 0) -> bool:
 
 # --- Elite ---
 
-const ELITE_FIRST_FLOOR := 4
-const ELITE_HP := 8
+static var ELITE_FIRST_FLOOR: int = 4
+static var ELITE_HP: int = 8
 
-const SLOW_SWIPE_FIRST_FLOOR := 6
-const SLOW_SWIPE_HP := 8
-const SLOW_SWIPE_RESISTANCE := 1
-const SLOW_SWIPE_DAMAGE_HALF_HEARTS := 1
-const SLOW_SWIPE_MOVE_EVERY_N_TURNS := 2
+static var SLOW_SWIPE_FIRST_FLOOR: int = 6
+static var SLOW_SWIPE_HP: int = 8
+static var SLOW_SWIPE_RESISTANCE: int = 1
+static var SLOW_SWIPE_DAMAGE_HALF_HEARTS: int = 1
+static var SLOW_SWIPE_MOVE_EVERY_N_TURNS: int = 2
 
 # --- Carrier ---
 
-const CARRIER_FIRST_FLOOR := 5
-const CARRIER_HP := 4
-const CARRIER_BURST_HALF_HEARTS := 2
-const ACID_TURNS := 3
+static var CARRIER_FIRST_FLOOR: int = 5
+static var CARRIER_HP: int = 4
+static var CARRIER_BURST_HALF_HEARTS: int = 2
+static var ACID_TURNS: int = 3
 
 # --- Electric floor ---
 
-const HAZARD_OFF_TURNS := 2
-const HAZARD_WARN_TURNS := 1
-const HAZARD_ON_TURNS := 1
-const HAZARD_DAMAGE_HALF_HEARTS := 1
-const HAZARD_ENEMY_DAMAGE := 1
+static var HAZARD_OFF_TURNS: int = 2
+static var HAZARD_WARN_TURNS: int = 1
+static var HAZARD_ON_TURNS: int = 1
+static var HAZARD_DAMAGE_HALF_HEARTS: int = 1
+static var HAZARD_ENEMY_DAMAGE: int = 1
 
 # --- Player attacks ---
 
-const DASH_COOLDOWN_TURNS := 4
+static var DASH_COOLDOWN_TURNS: int = 4
 
-const SHOVE_DISTANCE := 1
-const SHOVE_COOLDOWN_TURNS := 3
-const SHOVE_CANCELS_WARNING := true
+static var SHOVE_DISTANCE: int = 1
+static var SHOVE_COOLDOWN_TURNS: int = 3
+static var SHOVE_CANCELS_WARNING: bool = true
 
 ## Base melee arc damage.
-const MELEE_DAMAGE: int = 4
+static var MELEE_DAMAGE: int = 4
 
 ## Base ranged shot deals 25% of melee damage (MELEE_DAMAGE / 4 = 1).
-const RANGED_DAMAGE_DIVISOR: int = 4
+static var RANGED_DAMAGE_DIVISOR: int = 4
 @warning_ignore("integer_division")
-const RANGED_DAMAGE: int = MELEE_DAMAGE / RANGED_DAMAGE_DIVISOR
+static var RANGED_DAMAGE: int = MELEE_DAMAGE / RANGED_DAMAGE_DIVISOR
 
 ## Maximum range (in grid cells) and half-angle (degrees) of the ranged aiming cone.
-const RANGED_CONE_RANGE := 5
-const RANGED_CONE_HALF_ANGLE_DEG := 45
+static var RANGED_CONE_RANGE: int = 5
+static var RANGED_CONE_HALF_ANGLE_DEG: int = 45
 
 ## Loudness (in grid cells) of the noise event emitted when firing a ranged shot.
 ## Melee attacks are silent and emit no noise event.
-const DOOR_BREAK_NOISE := 8
-const CLOSED_DOOR_NOISE_REDUCTION := 2
+static var DOOR_BREAK_NOISE: int = 8
+static var CLOSED_DOOR_NOISE_REDUCTION: int = 2
 ## Extra cells of noise hearing range for ranged units, applied before door reduction.
-const RANGED_UNIT_NOISE_HEARING_BONUS := 2
-const DOOR_TOGGLE_NOISE := ceili(DOOR_BREAK_NOISE * 0.25)
-const RANGED_NOISE_LOUDNESS: int = 8
+static var RANGED_UNIT_NOISE_HEARING_BONUS: int = 2
+static var DOOR_TOGGLE_NOISE: int = ceili(DOOR_BREAK_NOISE * 0.25)
+static var RANGED_NOISE_LOUDNESS: int = 8
 
 # --- Training dummy ---
 
@@ -101,35 +101,35 @@ const RANGED_NOISE_LOUDNESS: int = 8
 const DUMMY_HP: int = 8
 
 ## Player turns available to dodge a telegraphed attack.
-const DEFAULT_WARNING_TURNS := 1
+static var DEFAULT_WARNING_TURNS: int = 1
 
 # --- Basic demon ---
 
 ## Basic demon HP target (1 melee hit or 4 ranged shots).
-const BASIC_DEMON_HP: int = 4
+static var BASIC_DEMON_HP: int = 4
 
 ## Basic demon spawn count ramp: 2 + (floor_index - 1) / 2 -> 2..6 across floors 1..10.
-const BASIC_DEMON_BASE_COUNT: int = 2
-const BASIC_DEMON_FLOORS_PER_EXTRA: int = 2
+static var BASIC_DEMON_BASE_COUNT: int = 2
+static var BASIC_DEMON_FLOORS_PER_EXTRA: int = 2
 
 ## Maximum extra steps a herding basic demon may take over its direct route to the knight.
 ## -1 means no cap (always herd when a route exists).
-const HERD_MAX_EXTRA_STEPS: int = -1
+static var HERD_MAX_EXTRA_STEPS: int = -1
 
 # --- Ranged unit ---
-const RANGED_UNIT_HP := 2
-const RANGED_UNIT_DAMAGE_HALF_HEARTS := 1
-const RANGED_UNIT_RANGE := 5
-const RANGED_UNIT_MIN_DISTANCE := 3
-const RANGED_FIRST_FLOOR := 3
-const RANGED_FLOORS_PER_EXTRA := 3
+static var RANGED_UNIT_HP: int = 2
+static var RANGED_UNIT_DAMAGE_HALF_HEARTS: int = 1
+static var RANGED_UNIT_RANGE: int = 5
+static var RANGED_UNIT_MIN_DISTANCE: int = 3
+static var RANGED_FIRST_FLOOR: int = 3
+static var RANGED_FLOORS_PER_EXTRA: int = 3
 
 # --- Diagonal shooter ---
-const DIAGONAL_SHOOTER_HP := 2
-const DIAGONAL_SHOOTER_DAMAGE_HALF_HEARTS := 1
+static var DIAGONAL_SHOOTER_HP: int = 2
+static var DIAGONAL_SHOOTER_DAMAGE_HALF_HEARTS: int = 1
 ## Maximum diagonal steps a shot travels.
-const DIAGONAL_SHOOTER_RANGE := 5
-const DIAGONAL_SHOOTER_FIRST_FLOOR := 6
+static var DIAGONAL_SHOOTER_RANGE: int = 5
+static var DIAGONAL_SHOOTER_FIRST_FLOOR: int = 6
 
 
 @warning_ignore("integer_division")
@@ -140,16 +140,16 @@ static func ranged_count_for_floor(floor_index: int) -> int:
 
 
 # --- Grenadier ---
-const GRENADIER_HP := 2
-const GRENADIER_DAMAGE_HALF_HEARTS := 1
-const GRENADIER_RANGE := 5
-const GRENADIER_MIN_DISTANCE := 3
-const GRENADIER_COOLDOWN_TURNS := 5
-const GRENADIER_FIRST_FLOOR := 5
-const GRENADIER_FLOORS_PER_EXTRA := 3
-const GRENADIER_VACUUM_PULL_RANGE := 2
-const GRENADIER_ACID_RADIUS := 2
-const GRENADIER_ACID_TILES := 5
+static var GRENADIER_HP: int = 2
+static var GRENADIER_DAMAGE_HALF_HEARTS: int = 1
+static var GRENADIER_RANGE: int = 5
+static var GRENADIER_MIN_DISTANCE: int = 3
+static var GRENADIER_COOLDOWN_TURNS: int = 5
+static var GRENADIER_FIRST_FLOOR: int = 5
+static var GRENADIER_FLOORS_PER_EXTRA: int = 3
+static var GRENADIER_VACUUM_PULL_RANGE: int = 2
+static var GRENADIER_ACID_RADIUS: int = 2
+static var GRENADIER_ACID_TILES: int = 5
 
 
 @warning_ignore("integer_division")
@@ -162,84 +162,84 @@ static func grenadier_count_for_floor(floor_index: int) -> int:
 # --- Swarm unit ---
 
 ## Swarm unit HP target (1 melee hit or 1 ranged shot).
-const SWARM_UNIT_HP: int = 1
+static var SWARM_UNIT_HP: int = 1
 
 ## Swarm unit attack damage, in half-heart units.
-const SWARM_UNIT_DAMAGE_HALF_HEARTS: int = 1
+static var SWARM_UNIT_DAMAGE_HALF_HEARTS: int = 1
 
 ## Number of swarm units spawned together in one group.
-const SWARM_GROUP_SIZE: int = 3
+static var SWARM_GROUP_SIZE: int = 3
 
 ## First floor that spawns swarm groups (floor 1 introduces the basic demon alone).
-const SWARM_FIRST_FLOOR: int = 2
+static var SWARM_FIRST_FLOOR: int = 2
 
 ## Swarm group count ramp from floor 2: 1 + (floor_index - 2) / 3 -> 1..3 across floors 2..10.
-const SWARM_BASE_GROUP_COUNT: int = 1
-const SWARM_FLOORS_PER_EXTRA_GROUP: int = 3
+static var SWARM_BASE_GROUP_COUNT: int = 1
+static var SWARM_FLOORS_PER_EXTRA_GROUP: int = 3
 
 # --- Rush crawler ---
 
 ## Rush crawler HP target (1 hit of any kind kills it).
-const RUSH_CRAWLER_HP: int = 1
+static var RUSH_CRAWLER_HP: int = 1
 
 ## Rush crawler attack damage (adjacent or jump hit), in half-heart units.
-const RUSH_CRAWLER_DAMAGE_HALF_HEARTS: int = 1
+static var RUSH_CRAWLER_DAMAGE_HALF_HEARTS: int = 1
 
 ## Empty walkable tiles between crawler and knight required to pause and jump.
-const RUSH_JUMP_GAP: int = 2
+static var RUSH_JUMP_GAP: int = 2
 
 ## Number of rush crawlers spawned together in one pack.
-const RUSH_PACK_SIZE: int = 4
+static var RUSH_PACK_SIZE: int = 4
 
 ## First floor that spawns a rush crawler pack.
-const RUSH_FIRST_FLOOR: int = 4
+static var RUSH_FIRST_FLOOR: int = 4
 
 # --- Miniboss (the Warden) ---
 
 ## 3 melee hits or 12 ranged shots.
-const MINIBOSS_HP := 12
-const MINIBOSS_MOVE_EVERY_N_TURNS := 2
-const MINIBOSS_FIRST_FLOOR := 1
+static var MINIBOSS_HP: int = 12
+static var MINIBOSS_MOVE_EVERY_N_TURNS: int = 2
+static var MINIBOSS_FIRST_FLOOR: int = 1
 
 ## Damage the player takes from elites and minibosses, in half-heart units.
-const ELITE_OR_MINIBOSS_DAMAGE_HALF_HEARTS: int = 2
+static var ELITE_OR_MINIBOSS_DAMAGE_HALF_HEARTS: int = 2
 
 # --- Final boss ---
 
 ## 6 melee hits or 24 ranged shots.
-const BOSS_HP := 24
+static var BOSS_HP: int = 24
 const BOSS_FLOOR := 10
 ## Its lane reaches from BOSS_LANE_MIN_RANGE to BOSS_LANE_RANGE cells. A knight one cell
 ## away is never lane-targeted, so flanking it earns a turn while it turns to face you.
-const BOSS_LANE_RANGE := 5
-const BOSS_LANE_MIN_RANGE := 2
-const BOSS_ARC_DAMAGE_HALF_HEARTS := 2
-const BOSS_LANE_DAMAGE_HALF_HEARTS := 1
+static var BOSS_LANE_RANGE: int = 5
+static var BOSS_LANE_MIN_RANGE: int = 2
+static var BOSS_ARC_DAMAGE_HALF_HEARTS: int = 2
+static var BOSS_LANE_DAMAGE_HALF_HEARTS: int = 1
 
 # --- Player health ---
 
 ## Player health is stored in half-heart units (1 heart = 2 half-hearts).
 const HALF_HEARTS_PER_HEART: int = 2
 
-const PLAYER_ACTION_POINTS := 2
-const PLAYER_SHORT_MOVE_RANGE := 2
-const PLAYER_DASH_RANGE := 3
+static var PLAYER_ACTION_POINTS: int = 2
+static var PLAYER_SHORT_MOVE_RANGE: int = 2
+static var PLAYER_DASH_RANGE: int = 3
 
 ## The knight starts with 3 max hearts (= 6 half-hearts).
-const PLAYER_STARTING_MAX_HEARTS: int = 3
-const PLAYER_STARTING_MAX_HALF_HEARTS: int = PLAYER_STARTING_MAX_HEARTS * HALF_HEARTS_PER_HEART
+static var PLAYER_STARTING_MAX_HEARTS: int = 3
+static var PLAYER_STARTING_MAX_HALF_HEARTS: int = PLAYER_STARTING_MAX_HEARTS * HALF_HEARTS_PER_HEART
 
 ## Damage the player takes, in half-heart units.
-const NORMAL_DEMON_DAMAGE_HALF_HEARTS: int = 1
+static var NORMAL_DEMON_DAMAGE_HALF_HEARTS: int = 1
 
 ## Directional defense upgrade reduces frontal hits to 1 half-heart.
-const DIRECTIONAL_DEFENSE_FRONTAL_DAMAGE_HALF_HEARTS: int = 1
+static var DIRECTIONAL_DEFENSE_FRONTAL_DAMAGE_HALF_HEARTS: int = 1
 
 ## Sanctify heals 50% of max hearts, rounded up to whole hearts (3 max -> 2).
-const SANCTIFY_HEAL_RATIO: float = 0.5
+static var SANCTIFY_HEAL_RATIO: float = 0.5
 
 ## Drinking a held healing potion restores 1 whole heart (2 half-hearts).
-const POTION_HEAL_HALF_HEARTS: int = HALF_HEARTS_PER_HEART
+static var POTION_HEAL_HALF_HEARTS: int = HALF_HEARTS_PER_HEART
 
 
 ## Number of basic demons to spawn on a floor (floors 1..10 -> 2, 2, 3, 3, 4, 4, 5, 5, 6, 6).

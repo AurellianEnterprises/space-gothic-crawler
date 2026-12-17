@@ -13,22 +13,22 @@ enum Tier {
 }
 
 ## Owner-approved kill currency for normal enemies.
-const NORMAL_KILL_CURRENCY: int = 1
+static var NORMAL_KILL_CURRENCY: int = 1
 ## Owner-approved kill currency for opening a treasure chest.
-const CHEST_KILL_CURRENCY: int = 2
+static var CHEST_KILL_CURRENCY: int = 2
 
 ## Placeholder values for higher tiers (not yet spawned).
-const ELITE_KILL_CURRENCY: int = 3
-const CURRENCY_MINIBOSS_BONUS := 5
-const MINIBOSS_KILL_CURRENCY: int = 5
-const BOSS_KILL_CURRENCY: int = 10
+static var ELITE_KILL_CURRENCY: int = 3
+static var CURRENCY_MINIBOSS_BONUS: int = 5
+static var MINIBOSS_KILL_CURRENCY: int = 5
+static var BOSS_KILL_CURRENCY: int = 10
 
 ## Adaptive currency miniboss director chances and severe-deficit threshold.
-const CURRENCY_MINIBOSS_BASE_CHANCE: float = 0.5
-const CURRENCY_MINIBOSS_MILD_CHANCE: float = 0.75
-const CURRENCY_MINIBOSS_SEVERE_CHANCE: float = 1.0
+static var CURRENCY_MINIBOSS_BASE_CHANCE: float = 0.5
+static var CURRENCY_MINIBOSS_MILD_CHANCE: float = 0.75
+static var CURRENCY_MINIBOSS_SEVERE_CHANCE: float = 1.0
 ## Deficit strictly above this share of the cheapest upgrade's price guarantees the room.
-const CURRENCY_MINIBOSS_SEVERE_DEFICIT_RATIO: float = 0.5
+static var CURRENCY_MINIBOSS_SEVERE_DEFICIT_RATIO: float = 0.5
 
 
 ## Returns the kill-currency value awarded when an enemy of `tier` dies.

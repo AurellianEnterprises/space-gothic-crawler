@@ -124,6 +124,7 @@ static func record_from_main(main: Node) -> Dictionary:
 		"damage_taken": int(main.damage_taken),
 		"won": won,
 		"ending": ending,
+		"tuned": Tunables.is_tuned(),
 	})
 
 
@@ -157,6 +158,7 @@ static func normalize_record(raw: Dictionary) -> Dictionary:
 		"damage_taken": maxi(0, int(raw.get("damage_taken", 0))),
 		"won": won,
 		"ending": ending,
+		"tuned": bool(raw.get("tuned", false)),
 	}
 
 
@@ -189,6 +191,7 @@ static func describe_fields(raw: Dictionary) -> Dictionary:
 		"enemies_killed": str(record["enemies_killed"]),
 		"floors_sanctified": "%d/%d" % [record["floors_sanctified"], record["total_floors"]],
 		"damage_taken": format_damage(record["damage_taken"]),
+		"tuned": "TUNED" if record["tuned"] else "",
 	}
 
 
@@ -435,6 +438,12 @@ static func _draw_header(
 	img.fill_rect(plate, palette["plate"])
 	_stroke_rect(img, plate, 3, palette["plate_border"])
 	_draw_emblem(img, emblem_pattern, emblem_x, emblem_y, emblem_scale, palette)
+
+	if record["tuned"]:
+		var badge := Rect2i(440, 170, 148, 42)
+		img.fill_rect(badge, palette["plate"])
+		_stroke_rect(img, badge, 3, palette["accent"])
+		_draw_text_centered(img, "TUNED", badge.position.x + (badge.size.x >> 1), badge.position.y + 11, 3, palette["accent"])
 
 	var banner := "%s: %s" % [fields["outcome_key"], fields["outcome"]]
 	var banner_rect := Rect2i(76, 286, CARD_WIDTH - 180, 62)

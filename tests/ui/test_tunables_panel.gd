@@ -1,28 +1,64 @@
 extends GutTest
-## F4 shows the balance table in debug builds only, and never takes a turn.
+## F4 debug table and `?tune=1` phone tuning controls, HUD/share badge, and session-only lifecycle.
 
 const SCREEN := Vector2i(1080, 1920)
+const MIN_TOUCH_SIZE := 120.0
 
 var viewport: SubViewport
 var main: Node2D
 var panel: TunablesPanel
+var _temp_dir: String
 
 
 func before_each() -> void:
+	Tunables.url_search_override = null
+	Tunables.reset_all()
+	_temp_dir = "user://test_phone_tuning_%d_%d" % [Time.get_ticks_usec(), get_instance_id()]
+	DirAccess.make_dir_recursive_absolute(_temp_dir)
 	viewport = SubViewport.new()
 	viewport.size = SCREEN
 	add_child_autofree(viewport)
-	main = load("res://scenes/main.tscn").instantiate()
-	viewport.add_child(main)
+	main = _spawn_main()
 	panel = main.get_node("Hud/TunablesPanel")
 
 
-func _press_f4() -> void:
+func after_each() -> void:
+	Tunables.url_search_override = null
+	Tunables.reset_all()
+	var dir := DirAccess.open(_temp_dir)
+	if dir != null:
+		for file_name: String in dir.get_files():
+			DirAccess.remove_absolute(_temp_dir.path_join(file_name))
+	if DirAccess.dir_exists_absolute(_temp_dir):
+		DirAccess.remove_absolute(_temp_dir)
+
+
+func _spawn_main() -> Node2D:
+	var scene: Node2D = load("res://scenes/main.tscn").instantiate()
+	scene.settings_path = _temp_dir.path_join("settings.cfg")
+	viewport.add_child(scene)
+	return scene
+
+
+func _press_key(code: Key) -> void:
 	for pressed: bool in [true, false]:
 		var event := InputEventKey.new()
-		event.physical_keycode = KEY_F4
+		event.physical_keycode = code
 		event.pressed = pressed
 		viewport.push_input(event)
+
+
+func _press_f4() -> void:
+	_press_key(KEY_F4)
+
+
+func _press_pause() -> void:
+	_press_key(KEY_ESCAPE)
+
+
+func _press(button: BaseButton) -> void:
+	button.pressed.emit()
+	Input.flush_buffered_events()
 
 
 func test_f4_toggles_the_grouped_table_without_a_turn() -> void:
@@ -53,3 +89,219 @@ func test_f4_does_nothing_in_release() -> void:
 	panel.enabled = false
 	_press_f4()
 	assert_false(panel.visible)
+
+
+func test_without_tune_flag_no_tune_button_appears() -> void:
+	main.free()
+	for query: Variant in [null, "", "?gallery=1", "?tune=0"]:
+		Tunables.url_search_override = query
+		var scene := _spawn_main()
+		await wait_process_frames(2)
+		var menu: PauseMenu = scene.get_node("Hud/PauseMenu")
+		var badge: TunedBadge = scene.get_node("Hud/TunedBadge")
+		_press_pause()
+		await wait_process_frames(1)
+		assert_true(menu.visible)
+		var tune_btn: Button = menu.find_child("Tune", true, false)
+		assert_false(tune_btn.is_visible_in_tree(), "no Tune button for query %s" % str(query))
+		assert_false(badge.is_visible_in_tree(), "no tuned badge without edits")
+		scene.free()
+
+
+func test_tune_flag_opens_touch_panel_from_pause_on_portrait_phone() -> void:
+	main.free()
+	Tunables.url_search_override = "?tune=1"
+	main = _spawn_main()
+	panel = main.get_node("Hud/TunablesPanel")
+	# Act like a web release export: F4 is disabled, only the pause menu Tune button opens it.
+	panel.enabled = false
+	await wait_process_frames(2)
+
+	var menu: PauseMenu = main.get_node("Hud/PauseMenu")
+	_press_pause()
+	await wait_process_frames(2)
+
+	var tune_btn: Button = menu.find_child("Tune", true, false)
+	assert_true(tune_btn.is_visible_in_tree(), "Tune button appears with ?tune=1")
+	assert_gte(tune_btn.size.x, MIN_TOUCH_SIZE)
+	assert_gte(tune_btn.size.y, MIN_TOUCH_SIZE)
+	assert_true(Rect2(Vector2.ZERO, Vector2(SCREEN)).encloses(tune_btn.get_global_rect()))
+
+	_press(tune_btn)
+	await wait_process_frames(2)
+	assert_true(panel.visible, "Tune button opens the tunables table")
+	assert_true(main.turns.paused)
+
+	# Every button inside the table is touch-sized and fits within the portrait phone width.
+	var checked_buttons := 0
+	for btn: Button in panel.find_children("*", "Button", true, false):
+		var rect := btn.get_global_rect()
+		assert_gte(btn.size.x, MIN_TOUCH_SIZE, "%s width is touch-sized" % btn.name)
+		assert_gte(btn.size.y, MIN_TOUCH_SIZE, "%s height is touch-sized" % btn.name)
+		assert_true(rect.position.x >= 0 and rect.end.x <= SCREEN.x, "%s fits portrait width" % btn.name)
+		checked_buttons += 1
+	assert_gt(checked_buttons, 10)
+
+	# Edit melee damage, bool toggle, and basic demon base count using the touch buttons.
+	var melee_row := panel.find_row("combat_config.gd: MELEE_DAMAGE")
+	var melee_plus: Button = melee_row.find_child("Plus", true, false)
+	var default_melee := CombatConfig.MELEE_DAMAGE
+	_press(melee_plus)
+	assert_eq(CombatConfig.MELEE_DAMAGE, default_melee + 1)
+	assert_eq((melee_row.find_child("Value", true, false) as Label).text, str(default_melee + 1))
+
+	var shove_row := panel.find_row("combat_config.gd: SHOVE_CANCELS_WARNING")
+	_press(shove_row.find_child("Toggle", true, false))
+	assert_false(CombatConfig.SHOVE_CANCELS_WARNING)
+	assert_eq((shove_row.find_child("Value", true, false) as Label).text, "false")
+
+	var demon_count_row := panel.find_row("combat_config.gd: BASIC_DEMON_BASE_COUNT")
+	_press(demon_count_row.find_child("Plus", true, false))
+	var derived_row := panel.find_row("combat_config.gd: basic_demon_count_for_floor()")
+	assert_eq(
+		(derived_row.find_child("Value", true, false) as Label).text,
+		"3, 3, 4, 4, 5, 5, 6, 6, 7, 7",
+		"derived floor count row updates live"
+	)
+
+	# Close returns to the pause menu; Resume returns to live play using the tuned damage.
+	_press(panel.find_child("Close", true, false))
+	assert_false(panel.visible)
+	assert_true(menu.visible)
+	assert_true(main.turns.paused)
+
+	_press(menu.find_child("Resume", true, false))
+	assert_false(menu.visible)
+	assert_false(main.turns.paused)
+	assert_eq(main.turns.get_turn(), 0)
+
+	# Verify tuned MELEE_DAMAGE applies to live gameplay immediately.
+	var target: DamageableEntity = main.enemies[0]
+	target.hp = 20
+	main.player.facing = Facing.Dir.NORTH
+	target.cell = main.player.cell + Vector2i.UP
+	main.floor_data.grid.set_cell(target.cell, GridMapData.Cell.FLOOR)
+	assert_true(main.attacks.try_melee())
+	assert_eq(target.hp, 20 - (default_melee + 1), "live melee hit uses tuned damage")
+
+
+func test_tuned_values_never_save_and_reset_on_reload() -> void:
+	main.free()
+	Tunables.url_search_override = "?tune=1"
+	var screen := SlotScreen.new()
+	screen.save_dir = _temp_dir
+	viewport.add_child(screen)
+	await wait_process_frames(1)
+
+	screen.open_slot(1)
+	await wait_process_frames(2)
+	var slot_main: Node2D = screen.main
+	slot_main.settings_path = _temp_dir.path_join("settings.cfg")
+	var default_melee := CombatConfig.MELEE_DAMAGE
+	var default_reward := RewardConfig.NORMAL_KILL_CURRENCY
+
+	assert_true(Tunables.set_value("combat_config.gd: MELEE_DAMAGE", default_melee + 3))
+	assert_true(Tunables.set_value("reward_config.gd: NORMAL_KILL_CURRENCY", default_reward + 4))
+	assert_true(slot_main.autosave())
+
+	# Save snapshot and raw slot JSON contain no tuned values or tuned flags.
+	var snap := RunSnapshot.capture(slot_main)
+	assert_false(snap.has("tuned"))
+	assert_false(snap.has("tunables"))
+	var saved_text := FileAccess.get_file_as_string(screen.slots.slot_path(1))
+	assert_false(saved_text.contains("tunables"))
+	assert_false(saved_text.contains("tuned"))
+	assert_false(saved_text.contains("MELEE_DAMAGE"))
+	assert_false(saved_text.contains("NORMAL_KILL_CURRENCY"))
+
+	# Simulate a browser reload (session memory cleared, no ?tune=1 flag).
+	screen.free()
+	Tunables.reset_all()
+	Tunables.url_search_override = ""
+
+	var reloaded := SlotScreen.new()
+	reloaded.save_dir = _temp_dir
+	viewport.add_child(reloaded)
+	await wait_process_frames(1)
+	reloaded.open_slot(1)
+	await wait_process_frames(2)
+
+	assert_eq(CombatConfig.MELEE_DAMAGE, default_melee, "reload resets combat tunables")
+	assert_eq(RewardConfig.NORMAL_KILL_CURRENCY, default_reward, "reload resets reward tunables")
+	assert_false(Tunables.is_tuned())
+	assert_false(reloaded.main.get_node("Hud/TunedBadge").is_visible_in_tree())
+	_press_pause()
+	await wait_process_frames(1)
+	assert_true(reloaded.main.get_node("Hud/PauseMenu").visible)
+	var tune_btn: Button = reloaded.main.get_node("Hud/PauseMenu").find_child("Tune", true, false)
+	assert_false(tune_btn.is_visible_in_tree())
+	reloaded.free()
+
+
+func test_tuned_badge_shows_in_hud_and_share_card_only_while_tuned() -> void:
+	main.free()
+	Tunables.url_search_override = "?tune=1"
+	main = _spawn_main()
+	panel = main.get_node("Hud/TunablesPanel")
+	var badge: TunedBadge = main.get_node("Hud/TunedBadge")
+	await wait_process_frames(2)
+
+	# Untuned: HUD badge hidden and ShareCard omits tuned flag.
+	assert_false(badge.is_visible_in_tree())
+	var untuned_record := ShareCard.record_from_main(main)
+	assert_false(untuned_record["tuned"])
+	assert_eq(ShareCard.describe_fields(untuned_record)["tuned"], "")
+	var untuned_png := ShareCard.render_png(untuned_record)
+
+	# Edit a value through the panel: HUD badge and ShareCard badge appear.
+	_press_pause()
+	_press(main.get_node("Hud/PauseMenu").find_child("Tune", true, false))
+	await wait_process_frames(1)
+	var melee_row := panel.find_row("combat_config.gd: MELEE_DAMAGE")
+	_press(melee_row.find_child("Plus", true, false))
+	_press(panel.find_child("Close", true, false))
+	_press(main.get_node("Hud/PauseMenu").find_child("Resume", true, false))
+	await wait_process_frames(2)
+
+	assert_true(badge.is_visible_in_tree(), "HUD badge shows while tuned")
+	var badge_rect: Rect2 = (badge.find_child("Badge", true, false) as Control).get_global_rect()
+	assert_true(Rect2(Vector2.ZERO, Vector2(SCREEN)).encloses(badge_rect))
+	for other_path: String in [
+		"Hud/PauseCorner/Pause",
+		"Hud/ActionPoints/Row",
+		"Hud/Hearts/Row",
+		"Hud/FloorCounter/Number",
+		"Hud/CurrencyCounter/Row",
+		"Hud/DebugOverlay/Label",
+	]:
+		var other: Control = main.get_node(other_path)
+		assert_false(
+			badge_rect.intersects(other.get_global_rect()),
+			"HUD badge clear of %s" % other_path
+		)
+
+	var tuned_record := ShareCard.record_from_main(main)
+	assert_true(tuned_record["tuned"])
+	assert_eq(ShareCard.describe_fields(tuned_record)["tuned"], "TUNED")
+	var tuned_png := ShareCard.render_png(tuned_record)
+	assert_ne(tuned_png, untuned_png, "ShareCard PNG visibly renders the tuned badge")
+	assert_eq(ShareCard.render_png(tuned_record), tuned_png, "tuned ShareCard is deterministic")
+
+	# Returning the value to default clears both badges immediately.
+	_press_pause()
+	_press(main.get_node("Hud/PauseMenu").find_child("Tune", true, false))
+	_press(melee_row.find_child("Minus", true, false))
+	assert_false(Tunables.is_tuned())
+	assert_false(badge.is_visible_in_tree(), "HUD badge hides when back at defaults")
+	assert_eq(
+		ShareCard.render_png(ShareCard.record_from_main(main)),
+		untuned_png,
+		"ShareCard returns to untuned PNG when values return to default"
+	)
+
+	# Reset button clears multiple tuned values and hides the badge.
+	_press(melee_row.find_child("Plus", true, false))
+	assert_true(badge.is_visible_in_tree())
+	_press(panel.find_child("Reset", true, false))
+	assert_false(Tunables.is_tuned())
+	assert_false(badge.is_visible_in_tree(), "Reset clears tuned state and hides HUD badge")
