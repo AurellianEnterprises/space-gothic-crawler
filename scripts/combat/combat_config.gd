@@ -126,6 +126,26 @@ static func ranged_count_for_floor(floor_index: int) -> int:
 	return 1 + (floor_index - RANGED_FIRST_FLOOR) / RANGED_FLOORS_PER_EXTRA
 
 
+# --- Grenadier ---
+const GRENADIER_HP := 2
+const GRENADIER_DAMAGE_HALF_HEARTS := 1
+const GRENADIER_RANGE := 5
+const GRENADIER_MIN_DISTANCE := 3
+const GRENADIER_COOLDOWN_TURNS := 5
+const GRENADIER_FIRST_FLOOR := 5
+const GRENADIER_FLOORS_PER_EXTRA := 3
+const GRENADIER_VACUUM_PULL_RANGE := 2
+const GRENADIER_ACID_RADIUS := 2
+const GRENADIER_ACID_TILES := 5
+
+
+@warning_ignore("integer_division")
+static func grenadier_count_for_floor(floor_index: int) -> int:
+	if floor_index < GRENADIER_FIRST_FLOOR:
+		return 0
+	return 1 + (floor_index - GRENADIER_FIRST_FLOOR) / GRENADIER_FLOORS_PER_EXTRA
+
+
 # --- Swarm unit ---
 
 ## Swarm unit HP target (1 melee hit or 1 ranged shot).

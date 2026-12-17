@@ -21,6 +21,18 @@ func show_shove(origin: Vector2i, destination: Vector2i) -> void:
 	_flash_cells([origin, destination], Color(0.2, 0.55, 1.0, 0.8))
 
 
+func show_grenade(grenade_type: Grenadier.Type, cells: Array[Vector2i]) -> void:
+	var color := Color(0.3, 0.9, 1.0, 0.75)
+	match grenade_type:
+		Grenadier.Type.FIRE:
+			color = Color(1.0, 0.45, 0.18, 0.75)
+		Grenadier.Type.VACUUM:
+			color = Color(0.7, 0.35, 1.0, 0.75)
+		Grenadier.Type.ACID:
+			color = Color(0.45, 0.9, 0.25, 0.7)
+	_flash_cells(cells, color)
+
+
 func _flash_cells(cells: Array[Vector2i], color: Color) -> void:
 	if cells.is_empty():
 		return

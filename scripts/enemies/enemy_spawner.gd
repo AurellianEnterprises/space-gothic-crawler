@@ -91,6 +91,7 @@ static func composition_plan(run_seed: int, floor_index: int, difficulty: int = 
 		"rush_packs": CombatConfig.rush_pack_count_for_floor(floor_index),
 		"carrier": floor_index >= CombatConfig.CARRIER_FIRST_FLOOR,
 		"elite": floor_index >= CombatConfig.ELITE_FIRST_FLOOR,
+		"grenadier_count": CombatConfig.grenadier_count_for_floor(floor_index),
 	}
 	if capped <= 0:
 		return plan
@@ -187,7 +188,7 @@ static func initial_roster(
 	):
 		occupied.append(crawler.cell)
 		result.append(crawler)
-	if plan.carrier or plan.elite:
+	if plan.carrier or plan.elite or plan.grenadier_count > 0:
 		var candidates := _special_enemy_candidates(floor_data, floor_index, occupied)
 		var service := RngServiceScript.new()
 		service.start_run(("%d:%d" % [run_seed, floor_index]).sha256_buffer().decode_s64(0))
@@ -202,11 +203,33 @@ static func initial_roster(
 		for strip in strips:
 			for tile in strip.cells:
 				candidates.erase(tile)
-		for vent in HazardPlacer.place_fire_vents(floor_data, run_seed, floor_index, occupied, strips):
+		var vents := HazardPlacer.place_fire_vents(floor_data, run_seed, floor_index, occupied, strips)
+		for vent in vents:
 			candidates.erase(vent.cells[0])
 		if plan.elite and not candidates.is_empty():
 			var index := service.stream(&"elite").randi_range(0, candidates.size() - 1)
-			result.append(Elite.new(candidates[index], floor_data.grid, player, telegraph_board))
+			var elite_cell: Vector2i = candidates.pop_at(index)
+			result.append(Elite.new(elite_cell, floor_data.grid, player, telegraph_board))
+		if plan.grenadier_count > 0 and not candidates.is_empty():
+			var breaches := HazardPlacer.place_breaches(
+				floor_data, run_seed, floor_index, occupied, strips, vents
+			)
+			for breach in breaches:
+				candidates.erase(breach.cells[0])
+			for spike in HazardPlacer.place_spikes(
+				floor_data, run_seed, floor_index, occupied, strips, vents, breaches
+			):
+				candidates.erase(spike.cells[0])
+			var grenadier_rng := service.stream(&"grenadiers")
+			var acid_seed := Grenadier.floor_acid_seed(run_seed, floor_index)
+			var types := Grenadier.Type.values()
+			for _i in mini(plan.grenadier_count, candidates.size()):
+				var pick := grenadier_rng.randi_range(0, candidates.size() - 1)
+				var spawn_cell: Vector2i = candidates.pop_at(pick)
+				var g_type: Grenadier.Type = types[grenadier_rng.randi_range(0, types.size() - 1)]
+				result.append(Grenadier.new(
+					spawn_cell, floor_data.grid, player, telegraph_board, g_type, acid_seed
+				))
 		if carrier != null:
 			result.append(carrier)
 		service.free()
@@ -238,7 +261,13 @@ static func _special_enemy_candidates(
 
 
 static func from_dict(
-	row: Dictionary, floor_data: FloorData, player: PlayerState, board: TelegraphBoard, turn: int
+	row: Dictionary,
+	floor_data: FloorData,
+	player: PlayerState,
+	board: TelegraphBoard,
+	turn: int,
+	run_seed: int = 0,
+	floor_index: int = 0
 ) -> DamageableEntity:
 	var cell := Vector2i(row.cell[0], row.cell[1])
 	var grid := floor_data.grid
@@ -258,6 +287,10 @@ static func from_dict(
 			enemy = RangedUnit.new(cell, grid, player, board)
 		"diagonal":
 			enemy = DiagonalShooter.new(cell, grid, player, board)
+		"grenadier":
+			var g_type := Grenadier.type_from_name(String(row.grenade_type))
+			var acid_seed := Grenadier.floor_acid_seed(run_seed, floor_index)
+			enemy = Grenadier.new(cell, grid, player, board, g_type as Grenadier.Type, acid_seed)
 		"currency_miniboss":
 			enemy = Miniboss.new(cell, grid, player, board, floor_data.currency_room)
 			enemy.guards_currency = true

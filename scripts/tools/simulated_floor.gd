@@ -103,7 +103,20 @@ func _advance_hazards(_turn: int) -> void:
 
 func _leave_acid(source: WeakRef) -> void:
 	var carrier := source.get_ref() as Carrier
-	_hazards.add(AcidPool.new(carrier.cell))
+	_add_acid_pool(carrier.cell)
+
+
+func _add_acid_pools(cells: Array[Vector2i]) -> void:
+	for tile in cells:
+		_add_acid_pool(tile)
+
+
+func _add_acid_pool(tile: Vector2i) -> void:
+	for hazard: Hazard in _hazards.hazards:
+		if hazard is AcidPool and hazard.cells[0] == tile:
+			hazard.remaining = maxi(hazard.remaining, CombatConfig.ACID_TURNS)
+			return
+	_hazards.add(AcidPool.new(tile))
 
 
 func _register(
@@ -115,7 +128,16 @@ func _register(
 	_currency.watch(enemy, tier)
 	if enemy is Carrier:
 		enemy.died.connect(_leave_acid.bind(weakref(enemy)))
-	if enemy is Elite or enemy is Carrier or enemy is RangedUnit or enemy is Miniboss or enemy is FinalBoss:
+	elif enemy is Grenadier:
+		enemy.acid_spawned.connect(_add_acid_pools)
+	if (
+		enemy is Elite
+		or enemy is Carrier
+		or enemy is RangedUnit
+		or enemy is Grenadier
+		or enemy is Miniboss
+		or enemy is FinalBoss
+	):
 		enemy.attack.hit_player.connect(_on_hit)
 	else:
 		enemy.connect(&"attacked_player", _on_enemy_attacked)

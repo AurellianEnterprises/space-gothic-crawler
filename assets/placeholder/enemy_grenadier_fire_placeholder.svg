@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <!-- North-facing fire grenadier: dark slate hood/pack holding an orange-gold incendiary orb. -->
+  <path fill="#14151c" d="M8 2h8v4h2v2h3v9h-3v4H6v-4H3V8h3V6h2z"/>
+  <path fill="#3c3f58" d="M5 9h14v7h-3v4H8v-4H5z"/>
+  <path fill="#5d6386" d="M8 7h8v5H8zm-1 9h10v3H7z"/>
+  <path fill="#ff6a2b" d="M9 3h6v4H9zm-3 8h2v4H6zm10 0h2v4h-2zm-6 6h4v2h-4z"/>
+  <path fill="#ffd257" d="M11 4h2v2h-2zm0 5h2v1h-2z"/>
+</svg>

@@ -430,11 +430,12 @@ func test_midfloor_replay_with_pending_lane_and_all_enemy_kinds() -> void:
 		if enemy is Miniboss or enemy is FinalBoss or enemy is BasicDemon:
 			enemy.awake = true
 			enemy.take_damage(1)
-	assert_eq(kinds.size(), 10)
+	assert_eq(kinds.size(), 11)
 	assert_has(kinds, "diagonal")
 	assert_has(kinds, "currency_miniboss")
 	assert_has(kinds, "elite")
 	assert_has(kinds, "carrier")
+	assert_has(kinds, "grenadier")
 	# Put a shooter beside the knight and let its regular AI aim.
 	shooter.cell = source.floor_data.start_cell
 	assert_true(source.turns.submit_action(TurnAction.wait()))
