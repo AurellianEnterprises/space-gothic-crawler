@@ -23,6 +23,13 @@ const CURRENCY_MINIBOSS_BONUS := 5
 const MINIBOSS_KILL_CURRENCY: int = 5
 const BOSS_KILL_CURRENCY: int = 10
 
+## Adaptive currency miniboss director chances and severe-deficit threshold.
+const CURRENCY_MINIBOSS_BASE_CHANCE: float = 0.5
+const CURRENCY_MINIBOSS_MILD_CHANCE: float = 0.75
+const CURRENCY_MINIBOSS_SEVERE_CHANCE: float = 1.0
+## Deficit strictly above this share of the cheapest upgrade's price guarantees the room.
+const CURRENCY_MINIBOSS_SEVERE_DEFICIT_RATIO: float = 0.5
+
 
 ## Returns the kill-currency value awarded when an enemy of `tier` dies.
 static func value_for(tier: Tier) -> int:

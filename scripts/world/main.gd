@@ -45,6 +45,7 @@ var has_potion := false
 ## True once this floor's Warden is dead, or if the floor has none.
 var is_miniboss_defeated := false
 var currency_reward_granted := false
+var floor_currency_chance: float = RewardConfig.CURRENCY_MINIBOSS_BASE_CHANCE
 var _currency_marker := Sprite2D.new()
 ## True once the final boss is dead. False on every floor before the boss floor.
 var is_boss_defeated := false
@@ -378,11 +379,24 @@ func add_hazard(hazard: Hazard) -> void:
 	hazard_field.add(hazard)
 
 
+func _currency_room_chance() -> float:
+	var cheapest := MinibossSpawner.cheapest_upgrade_cost(upgrades)
+	var estimated := MinibossSpawner.estimated_floor_currency(floor_index, run_seed, streak_difficulty)
+	return MinibossSpawner.currency_room_chance(cheapest, currency.total, estimated)
+
+
 func _enter_floor(state: Dictionary = {}) -> void:
 	hazard_field.clear()
 	telegraph_board.clear()
 	noise_bus.clear()
-	floor_data = FloorGenerator.generate(run_seed, floor_index) if state.is_empty() else state.floor
+	if state.is_empty():
+		floor_currency_chance = _currency_room_chance()
+		floor_data = FloorGenerator.generate(run_seed, floor_index, true, floor_currency_chance)
+	else:
+		floor_currency_chance = float(
+			state.get("currency_chance", RewardConfig.CURRENCY_MINIBOSS_BASE_CHANCE)
+		)
+		floor_data = state.floor
 	noise_bus.grid = floor_data.grid
 	player = PlayerState.new(floor_data.start_cell)
 	if not state.is_empty():

@@ -86,6 +86,7 @@ static func capture(main: Node) -> Dictionary:
 		"table_state": main.upgrade_table.state,
 		"miniboss_defeated": main.is_miniboss_defeated,
 		"currency_reward_granted": main.currency_reward_granted,
+		"currency_chance": main.floor_currency_chance,
 		"enemies": enemies,
 		"doors": doors,
 		"chests": chests,
@@ -182,6 +183,18 @@ static func _parse(data: Variant) -> Dictionary:
 			return _fail()
 		difficulty = int(dict["difficulty"])
 		if difficulty < 0 or difficulty > CombatConfig.MAX_STREAK_DIFFICULTY:
+			return _fail()
+
+	var currency_chance := RewardConfig.CURRENCY_MINIBOSS_BASE_CHANCE
+	if dict.has("currency_chance"):
+		var raw_chance: Variant = dict["currency_chance"]
+		if (
+			(typeof(raw_chance) != TYPE_FLOAT and typeof(raw_chance) != TYPE_INT)
+			or not is_finite(float(raw_chance))
+		):
+			return _fail()
+		currency_chance = float(raw_chance)
+		if currency_chance < 0.0 or currency_chance > 1.0:
 			return _fail()
 
 	if not _is_int(dict["turn"]):
@@ -329,6 +342,7 @@ static func _parse(data: Variant) -> Dictionary:
 		"run_seed": int(dict["run_seed"]),
 		"floor_index": floor_index,
 		"difficulty": difficulty,
+		"currency_chance": currency_chance,
 		"turn": turn,
 		"action_points": int(points),
 		"attacked_this_turn": attacked,
@@ -376,7 +390,7 @@ static func _parse(data: Variant) -> Dictionary:
 	var with_cover: Variant = dict.get("with_cover", false)
 	if not with_cover is bool:
 		return _fail()
-	var terrain := FloorGenerator.generate(seed_value, floor_index, with_cover)
+	var terrain := FloorGenerator.generate(seed_value, floor_index, with_cover, currency_chance)
 	var paid: Variant = dict.get("currency_reward_granted", false)
 	if not paid is bool or (paid and not terrain.currency_room.has_area()):
 		return _fail()
