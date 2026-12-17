@@ -5,6 +5,10 @@ extends GutTest
 const NOT_LISTED: Array[String] = ["DUMMY_HP"]
 
 
+func after_each() -> void:
+	Tunables.reset_all()
+
+
 func _by_source() -> Dictionary[String, Variant]:
 	var result: Dictionary[String, Variant] = {}
 	for entry in Tunables.entries():
@@ -16,12 +20,13 @@ func _by_source() -> Dictionary[String, Variant]:
 func test_every_config_number_is_listed_with_its_value() -> void:
 	var listed := _by_source()
 	for config: Script in [CombatConfig, RewardConfig, UpgradeConfig]:
-		var constants := config.get_script_constant_map()
-		for constant: String in constants:
-			var value: Variant = constants[constant]
-			if constant in NOT_LISTED or not typeof(value) in [TYPE_INT, TYPE_FLOAT, TYPE_BOOL]:
+		var values := Tunables.config_values(config)
+		assert_gt(values.size(), 0, "%s exposes balance values" % config.resource_path.get_file())
+		for key: String in values:
+			var value: Variant = values[key]
+			if key in NOT_LISTED:
 				continue
-			var source := "%s: %s" % [config.resource_path.get_file(), constant]
+			var source := "%s: %s" % [config.resource_path.get_file(), key]
 			assert_true(listed.has(source), "add %s to Tunables" % source)
 			assert_eq(listed.get(source), value, source)
 
@@ -64,3 +69,101 @@ func test_groups_are_complete_and_contiguous() -> void:
 		Tunables.PLAYER, Tunables.ENEMIES, Tunables.MINIBOSS,
 		Tunables.REWARDS, Tunables.UPGRADES, Tunables.UTILITY, Tunables.HAZARDS,
 	] as Array[String])
+
+
+func test_query_string_flag_detection() -> void:
+	assert_true(Tunables.requested("?tune=1"))
+	assert_true(Tunables.requested("tune=1"))
+	assert_true(Tunables.requested("?gallery=1&tune=1"))
+	assert_true(Tunables.requested("?tune=1&foo=bar"))
+	assert_false(Tunables.requested(""))
+	assert_false(Tunables.requested("?"))
+	assert_false(Tunables.requested("?tune=0"))
+	assert_false(Tunables.requested("?tune=true"))
+	assert_false(Tunables.requested("?gallery=1"))
+
+
+func test_live_edits_track_tuned_state_bounds_and_reset() -> void:
+	assert_false(Tunables.is_tuned())
+	var melee_src := "combat_config.gd: MELEE_DAMAGE"
+	var default_melee := CombatConfig.MELEE_DAMAGE
+	assert_true(Tunables.step_value(melee_src, 1))
+	assert_eq(CombatConfig.MELEE_DAMAGE, default_melee + 1)
+	assert_true(Tunables.is_tuned())
+	assert_true(Tunables.is_entry_tuned(melee_src))
+
+	# Returning to default clears tuned state immediately.
+	assert_true(Tunables.step_value(melee_src, -1))
+	assert_eq(CombatConfig.MELEE_DAMAGE, default_melee)
+	assert_false(Tunables.is_tuned())
+
+	# Bounds keep positive divisors/HP safe.
+	assert_true(Tunables.set_value(melee_src, 0))
+	assert_eq(CombatConfig.MELEE_DAMAGE, 1)
+
+	# Float stepping returns cleanly to default without float drift.
+	var ratio_src := "combat_config.gd: SANCTIFY_HEAL_RATIO"
+	var default_ratio := CombatConfig.SANCTIFY_HEAL_RATIO
+	assert_true(Tunables.step_value(ratio_src, 1))
+	assert_true(Tunables.is_entry_tuned(ratio_src))
+	assert_true(Tunables.step_value(ratio_src, -1))
+	assert_almost_eq(CombatConfig.SANCTIFY_HEAL_RATIO, default_ratio, 0.0001)
+	assert_false(Tunables.is_entry_tuned(ratio_src))
+
+	# Bool toggle and upgrade definition edits work and reset cleanly.
+	var bool_src := "combat_config.gd: SHOVE_CANCELS_WARNING"
+	assert_true(Tunables.step_value(bool_src, 1))
+	assert_false(CombatConfig.SHOVE_CANCELS_WARNING)
+	var cost_src := "upgrade_config.gd: definitions[keen_edge].base_cost"
+	var default_cost := UpgradeConfig.definitions[&"keen_edge"].base_cost
+	assert_true(Tunables.step_value(cost_src, 1))
+	assert_eq(UpgradeConfig.definitions[&"keen_edge"].base_cost, default_cost + 1)
+
+	# Read-only constants ignore edits.
+	assert_false(Tunables.step_value("combat_config.gd: BOSS_FLOOR", 1))
+	assert_eq(CombatConfig.BOSS_FLOOR, 10)
+
+	# Reset restores everything and clears tuned state.
+	Tunables.reset_all()
+	assert_eq(CombatConfig.MELEE_DAMAGE, default_melee)
+	assert_true(CombatConfig.SHOVE_CANCELS_WARNING)
+	assert_eq(UpgradeConfig.definitions[&"keen_edge"].base_cost, default_cost)
+	assert_false(Tunables.is_tuned())
+
+
+func test_with_defaults_temporarily_restores_compiled_values() -> void:
+	var default_ap := CombatConfig.PLAYER_ACTION_POINTS
+	var default_hearts := CombatConfig.PLAYER_STARTING_MAX_HEARTS
+	var default_half_hearts := CombatConfig.PLAYER_STARTING_MAX_HALF_HEARTS
+	var default_max_level := UpgradeConfig.definitions[&"keen_edge"].max_level
+
+	assert_true(Tunables.set_value("combat_config.gd: PLAYER_ACTION_POINTS", default_ap + 2))
+	assert_true(Tunables.set_value("combat_config.gd: PLAYER_STARTING_MAX_HEARTS", default_hearts + 1))
+	assert_true(Tunables.set_value("combat_config.gd: PLAYER_STARTING_MAX_HALF_HEARTS", default_half_hearts + 3))
+	assert_true(Tunables.set_value("upgrade_config.gd: definitions[keen_edge].max_level", default_max_level + 2))
+
+	var observed: Dictionary = Tunables.with_defaults(func() -> Dictionary:
+		# Nested with_defaults runs safely when already at defaults.
+		var nested_ap: int = Tunables.with_defaults(func() -> int: return CombatConfig.PLAYER_ACTION_POINTS)
+		return {
+			"ap": CombatConfig.PLAYER_ACTION_POINTS,
+			"nested_ap": nested_ap,
+			"hearts": CombatConfig.PLAYER_STARTING_MAX_HEARTS,
+			"half_hearts": CombatConfig.PLAYER_STARTING_MAX_HALF_HEARTS,
+			"max_level": UpgradeConfig.definitions[&"keen_edge"].max_level,
+			"tuned": Tunables.is_tuned(),
+		}
+	)
+	assert_eq(observed["ap"], default_ap)
+	assert_eq(observed["nested_ap"], default_ap)
+	assert_eq(observed["hearts"], default_hearts)
+	assert_eq(observed["half_hearts"], default_half_hearts)
+	assert_eq(observed["max_level"], default_max_level)
+	assert_false(observed["tuned"])
+
+	# Active session values are restored intact afterward.
+	assert_true(Tunables.is_tuned())
+	assert_eq(CombatConfig.PLAYER_ACTION_POINTS, default_ap + 2)
+	assert_eq(CombatConfig.PLAYER_STARTING_MAX_HEARTS, default_hearts + 1)
+	assert_eq(CombatConfig.PLAYER_STARTING_MAX_HALF_HEARTS, default_half_hearts + 3)
+	assert_eq(UpgradeConfig.definitions[&"keen_edge"].max_level, default_max_level + 2)

@@ -179,6 +179,10 @@ static func restore(main: Node, data: Variant) -> Error:
 
 
 static func _parse(data: Variant) -> Dictionary:
+	return Tunables.with_defaults(_parse_with_defaults.bind(data))
+
+
+static func _parse_with_defaults(data: Variant) -> Dictionary:
 	if typeof(data) != TYPE_DICTIONARY:
 		return _fail()
 	var dict: Dictionary = data

@@ -28,6 +28,7 @@
 [ext_resource type="Script" path="res://scripts/ui/potion_button.gd" id="25_potion_button"]
 [ext_resource type="Script" path="res://scripts/ui/upgrade_screen.gd" id="16_upgrade_screen"]
 [ext_resource type="Script" path="res://scripts/ui/tunables_panel.gd" id="17_tunables"]
+[ext_resource type="Script" path="res://scripts/ui/tuned_badge.gd" id="27_tuned_badge"]
 [ext_resource type="Script" path="res://scripts/audio/sound_service.gd" id="20_sound"]
 
 [node name="Main" type="Node2D"]
@@ -152,6 +153,9 @@ script = ExtResource("20_hints")
 
 [node name="CurrencyCounter" type="MarginContainer" parent="Hud"]
 script = ExtResource("12_currency")
+
+[node name="TunedBadge" type="MarginContainer" parent="Hud"]
+script = ExtResource("27_tuned_badge")
 
 [node name="DebugOverlay" type="MarginContainer" parent="Hud"]
 script = ExtResource("7_debug")

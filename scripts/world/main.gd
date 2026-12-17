@@ -64,8 +64,15 @@ var save_slots: SaveSlots
 ## Where player preferences are saved. Tests override this to a temp file before _ready.
 var settings_path: String = Settings.DEFAULT_PATH
 var settings: Settings
+## True when playtest tuning (`?tune=1`) is enabled for this session.
+var tune_enabled := false:
+	set(value):
+		tune_enabled = value
+		if _pause_menu != null:
+			_pause_menu.tune_enabled = value
 var _descending := false
 var _restoring := false
+var _run_tuned := false
 var _player_cell_before_enemies := Vector2i(-1, -1)
 var _pending_resume: Dictionary = {}
 var _enemy_tiers: Dictionary[DamageableEntity, RewardConfig.Tier] = {}
@@ -101,8 +108,10 @@ var music := MusicPlayer.new()
 @onready var _points: HBoxContainer = $Hud/ActionPoints/Row
 @onready var _hearts: HeartsHud = $Hud/Hearts
 @onready var _currency_counter: CurrencyCounter = $Hud/CurrencyCounter
+@onready var _tuned_badge: TunedBadge = $Hud/TunedBadge
 @onready var _debug_overlay: DebugOverlay = $Hud/DebugOverlay
 @onready var _pause_menu: PauseMenu = $Hud/PauseMenu
+@onready var _tunables_panel: TunablesPanel = $Hud/TunablesPanel
 @onready var _upgrade_screen: UpgradeScreen = $Hud/UpgradeScreen
 @onready var _game_over: GameOverScreen = $Hud/GameOver
 @onready var _ending: EndingScreen = $Hud/Ending
@@ -138,7 +147,13 @@ func _ready() -> void:
 	_player_input.ranged_aiming_toggled.connect(_on_ranged_aiming_toggled)
 	_pause_menu.resume_requested.connect(_resume_play)
 	_pause_menu.restart_requested.connect(restart)
+	_pause_menu.tune_requested.connect(_tunables_panel.open)
 	_pause_menu.setting_toggled.connect(_on_setting_toggled)
+	if Tunables.is_url_requested():
+		tune_enabled = true
+	_pause_menu.tune_enabled = tune_enabled
+	_tunables_panel.tuned_changed.connect(_on_tuned_changed)
+	_refresh_tuned_badge()
 	add_child(music)
 	sound.playback_unlocked.connect(_apply_settings)
 	settings = Settings.new(settings_path)
@@ -172,9 +187,10 @@ func _notification(what: int) -> void:
 
 ## Writes a suspend save of the current turn to the active slot. Called after every finished
 ## turn, on each new floor and run, and on app pause / focus loss. Does nothing (returns false)
-## without a slot, before the run is set up, or once the knight is dead or the run is won.
+## without a slot, while or after playtest tuning has touched this run, before the run is set up,
+## or once the knight is dead or the run is won.
 func autosave() -> bool:
-	if not _is_saving() or not is_node_ready() or health == null:
+	if not _is_saving() or _is_run_tuned() or not is_node_ready() or health == null:
 		return false
 	if not health.is_alive() or is_run_won:
 		return false
@@ -185,9 +201,19 @@ func _is_saving() -> bool:
 	return active_slot > 0 and save_slots != null
 
 
+func _is_run_tuned() -> bool:
+	return _run_tuned or Tunables.is_tuned()
+
+
+func _mark_tuned_if_active() -> void:
+	if Tunables.is_tuned():
+		_run_tuned = true
+
+
 ## A finished run can't be resumed, so dying or winning empties the active slot.
+## Tuned playtest runs leave any pre-tuning save slot intact.
 func _clear_active_slot() -> void:
-	if _is_saving():
+	if _is_saving() and not _is_run_tuned():
 		if not save_slots.is_challenge:
 			save_slots.remember_seed(active_slot, run_seed)
 		save_slots.delete(active_slot)
@@ -232,6 +258,14 @@ func apply_run_snapshot(state: Dictionary) -> void:
 	if not is_node_ready():
 		_pending_resume = state
 		return
+	Tunables.with_defaults(_apply_run_snapshot_with_defaults.bind(state))
+	_run_tuned = Tunables.is_tuned()
+	_refresh()
+	if not health.is_alive():
+		_on_player_died()
+
+
+func _apply_run_snapshot_with_defaults(state: Dictionary) -> void:
 	run_seed = state["run_seed"]
 	floor_index = state["floor_index"]
 	streak_difficulty = state["difficulty"]
@@ -275,12 +309,11 @@ func apply_run_snapshot(state: Dictionary) -> void:
 		_potion_button.set_available(_can_drink_potion())
 
 	utility.set_cooldown(state["utility_cooldown"], state.utility_used)
-	if not health.is_alive():
-		_on_player_died()
 
 
 ## The one entry point for enemies hurting the knight. from_cell is the attacker's cell.
 func apply_hit_to_player(amount_half_hearts: int, from_cell: Vector2i) -> void:
+	_mark_tuned_if_active()
 	var lost := health.take_hit(amount_half_hearts, from_cell, player)
 	if lost > 0:
 		_knight.flash_hit()
@@ -306,6 +339,7 @@ func _big_kill_shake() -> void:
 
 
 func _start_run() -> void:
+	_run_tuned = Tunables.is_tuned()
 	if _is_saving():
 		streak_difficulty = CombatConfig.difficulty_for_streak(save_slots.win_streak(active_slot))
 	else:
@@ -365,13 +399,30 @@ func _on_setting_toggled(key: StringName, enabled: bool) -> void:
 
 
 func _resume_play() -> void:
+	_tunables_panel.close()
 	_pause_menu.hide()
 	turns.paused = false
 	_player_input.set_process_unhandled_input(true)
+	_mark_tuned_if_active()
+	_refresh()
+
+
+func _on_tuned_changed(is_tuned: bool) -> void:
+	if _tuned_badge != null:
+		_tuned_badge.set_tuned(is_tuned)
+	if turns != null:
+		_refresh_action_points()
+
+
+func _refresh_tuned_badge() -> void:
+	if _tuned_badge != null:
+		_tuned_badge.set_tuned(Tunables.is_tuned())
 
 
 func _connect_run_systems() -> void:
+	_tunables_panel.close()
 	_pause_menu.hide()
+	_refresh_tuned_badge()
 	_player_input.set_process_unhandled_input(true)
 	_upgrade_screen.hide()
 	_game_over.hide()
@@ -404,6 +455,8 @@ func _currency_room_chance() -> float:
 
 
 func _enter_floor(state: Dictionary = {}) -> void:
+	if not _restoring:
+		_mark_tuned_if_active()
 	music.reset_swell()
 	hazard_field.clear()
 	telegraph_board.clear()
@@ -894,7 +947,7 @@ func _try_light_beacon() -> bool:
 	_clear_active_slot()
 	var count := sanctification.sanctified_count()
 	var kind := EndingRules.kind_for(count)
-	if _is_saving():
+	if _is_saving() and not _is_run_tuned():
 		save_slots.record_win(active_slot, kind)
 	_ending.open(kind, sanctification)
 	sound.play(&"victory")
@@ -927,6 +980,7 @@ func _equip_shove() -> void:
 
 
 func _on_upgrade_screen_closed() -> void:
+	_mark_tuned_if_active()
 	_refresh()
 	_upgrade_table_view.show_table(_upgrade_table_cell(), upgrade_table.state)
 	if health.is_alive():
@@ -941,8 +995,9 @@ func _discovered_upgrades() -> Array:
 
 
 func _on_upgrades_purchased(basket: Array[StringName]) -> void:
+	_mark_tuned_if_active()
 	_knight.show_equipment(upgrades)
-	if _is_saving() and not save_slots.record_purchase(active_slot, basket):
+	if _is_saving() and not _is_run_tuned() and not save_slots.record_purchase(active_slot, basket):
 		push_warning("Could not persist upgrade discovery for slot %d" % active_slot)
 	var melee_damage := upgrades.melee_damage()
 	for pips: HealthPips in _enemy_pips.values():
@@ -988,6 +1043,7 @@ func _dust_normal_enemies() -> void:
 
 
 func _on_turn_started(_turn: int) -> void:
+	_mark_tuned_if_active()
 	_movement_range_view.clear()
 
 
@@ -1005,6 +1061,7 @@ func _on_move_step(entered_cell: Vector2i) -> bool:
 
 
 func _on_player_acted(action: TurnAction) -> void:
+	_mark_tuned_if_active()
 	if (action.type == TurnAction.Type.MOVE and floor_index < LAST_FLOOR
 			and player.cell == floor_data.elevator_cell):
 		# Carry unspent AP downstairs. On the last point, finish the old floor first.
@@ -1027,6 +1084,7 @@ func _on_player_acted(action: TurnAction) -> void:
 
 
 func _descend() -> void:
+	_mark_tuned_if_active()
 	_descending = false
 	floor_index += 1
 	_enter_floor()
@@ -1035,6 +1093,7 @@ func _descend() -> void:
 
 
 func _on_turn_ended(_turn: int) -> void:
+	_mark_tuned_if_active()
 	var before_hazards := player.cell
 	hazard_field.advance(player, enemies, apply_hit_to_player)
 	if health.is_alive() and (player.cell != before_hazards or player.cell != _player_cell_before_enemies):
@@ -1084,7 +1143,7 @@ func _on_player_died() -> void:
 	_camera.stop()
 	_clear_active_slot()
 	var streak_broken := _death_breaks_streak()
-	if _is_saving():
+	if _is_saving() and not _is_run_tuned():
 		# Only show the explosion when the reset actually reached disk; a failed write
 		# leaves the saved streak intact, so the station hasn't been lost.
 		var loss_saved := save_slots.record_loss(active_slot)
@@ -1095,7 +1154,7 @@ func _on_player_died() -> void:
 ## True when this death resets a win streak above 0: a saving, non-challenge run
 ## with no Shepherd shield to absorb the loss. Read before record_loss changes it.
 func _death_breaks_streak() -> bool:
-	if not _is_saving() or save_slots.is_challenge:
+	if not _is_saving() or save_slots.is_challenge or _is_run_tuned():
 		return false
 	return save_slots.win_streak(active_slot) > 0 and not save_slots.has_shield(active_slot)
 
@@ -1141,10 +1200,12 @@ func _on_player_died_sound() -> void:
 
 
 func _on_enemy_damaged(_amount: int, _remaining_hp: int) -> void:
+	_mark_tuned_if_active()
 	sound.play(&"enemy_hit")
 
 
 func _on_enemy_died() -> void:
+	_mark_tuned_if_active()
 	enemies_killed += 1
 	sound.play(&"enemy_death")
 
@@ -1235,10 +1296,23 @@ func _refresh_music() -> void:
 	music.update_layers(combat, choir)
 
 
+func _refresh_action_points() -> void:
+	var pip_count := maxi(CombatConfig.PLAYER_ACTION_POINTS, turns.action_points)
+	while _points.get_child_count() < pip_count:
+		var pip := TextureRect.new()
+		pip.texture = load("res://assets/placeholder/action_point_placeholder.svg")
+		pip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_points.add_child(pip)
+	for i in _points.get_child_count():
+		var pip := _points.get_child(i) as Control
+		pip.visible = i < pip_count
+		pip.modulate.a = 1.0 if i < turns.action_points else 0.3
+
+
 func _refresh() -> void:
 	_refresh_music()
-	for i in _points.get_child_count():
-		_points.get_child(i).modulate.a = 1.0 if i < turns.action_points else 0.3
+	_refresh_tuned_badge()
+	_refresh_action_points()
 	_knight.show_player(player)
 	for enemy: DamageableEntity in _enemy_views:
 		var view := _enemy_views[enemy]
