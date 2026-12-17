@@ -27,6 +27,7 @@ var health: PlayerHealth
 var upgrades: RunUpgrades
 var upgrade_table: UpgradeTable
 var turns: TurnManager
+var movement: PlayerMovement
 var attacks: PlayerAttacks
 var utility: PlayerUtility
 var currency := RunCurrency.new()
@@ -79,6 +80,7 @@ var _enemy_pips: Dictionary[DamageableEntity, HealthPips] = {}
 @onready var _chest_view: ChestView = $World/Chests
 @onready var _potion_view: PotionView = $World/Potions
 @onready var _demo_view: DemonstrationDemonView = $World/DemonstrationDemon
+@onready var _movement_range_view: MovementRangeView = $World/MovementRangeView
 @onready var _floor_number: Label = $Hud/FloorCounter/Number
 @onready var _sector_icon: TextureRect = $Hud/FloorCounter/Number/SectorIcon
 @onready var _enemies_node: Node2D = $World/Enemies
@@ -119,6 +121,8 @@ func _ready() -> void:
 	noise_bus.noise.connect(_on_noise_emitted)
 	_world.scale = Vector2.ONE * WorldConfig.PIXEL_SCALE
 	_gestures.player_node = _knight
+	_gestures.world_node = _world
+	_gestures.tile_tapped.connect(_player_input.try_tap_cell)
 	currency.total_changed.connect(_currency_counter.show_total)
 	_control_hints.set_melee_button(_action_buttons.get_button(GameActions.MELEE))
 	_player_input.set_interaction_handler(_try_interact)
@@ -246,6 +250,7 @@ func apply_run_snapshot(state: Dictionary) -> void:
 	if state.run_won:
 		is_run_won = true
 		_player_input.set_process_unhandled_input(false)
+		_movement_range_view.clear()
 		_ending.open(EndingRules.kind_for(sanctification.sanctified_count()), sanctification)
 		_action_buttons.set_interact_available(can_interact())
 		_potion_button.set_available(_can_drink_potion())
@@ -355,6 +360,7 @@ func _connect_run_systems() -> void:
 	_ending.hide()
 	_camera.stop()
 
+	turns.turn_started.connect(_on_turn_started)
 	turns.player_acted.connect(_on_player_acted)
 	turns.turn_ended.connect(_on_turn_ended)
 	health.health_changed.connect(_hearts.show_health)
@@ -450,9 +456,8 @@ func _enter_floor(state: Dictionary = {}) -> void:
 		_equip_shove()
 	_player_input.set_utility(utility)
 	_action_buttons.set_utility(utility)
-	_player_input.setup(
-		player, PlayerMovement.new(floor_data.grid, player, turns), turns, attacks
-	)
+	movement = PlayerMovement.new(floor_data.grid, player, turns, _on_move_step)
+	_player_input.setup(player, movement, turns, attacks)
 	_refresh()
 
 
@@ -829,6 +834,7 @@ func _try_light_beacon() -> bool:
 		return false
 	is_run_won = true
 	_player_input.set_process_unhandled_input(false)
+	_movement_range_view.clear()
 	_clear_active_slot()
 	var count := sanctification.sanctified_count()
 	var kind := EndingRules.kind_for(count)
@@ -930,6 +936,23 @@ func _dust_normal_enemies() -> void:
 		_remove_enemy(enemy)
 
 
+func _on_turn_started(_turn: int) -> void:
+	_movement_range_view.clear()
+
+
+func _on_move_step(entered_cell: Vector2i) -> bool:
+	_try_pickup_potion()
+	if floor_index < LAST_FLOOR and player.cell == floor_data.elevator_cell:
+		return false
+	hazard_field.resolve_player_step(player, enemies, apply_hit_to_player, health.is_alive)
+	if not health.is_alive():
+		return false
+	if player.cell != entered_cell:
+		_try_pickup_potion()
+		return false
+	return true
+
+
 func _on_player_acted(action: TurnAction) -> void:
 	if (action.type == TurnAction.Type.MOVE and floor_index < LAST_FLOOR
 			and player.cell == floor_data.elevator_cell):
@@ -1002,6 +1025,7 @@ func _on_player_died() -> void:
 	# that haven't acted yet this turn.
 	_unregister_enemies()
 	_player_input.set_process_unhandled_input(false)
+	_movement_range_view.clear()
 	_potion_button.set_available(false)
 	# A shake from an earlier hit this turn must not keep moving the camera behind game over.
 	_camera.stop()
@@ -1165,6 +1189,22 @@ func _refresh() -> void:
 	_potion_button.set_available(_can_drink_potion())
 	_control_hints.set_enemy_adjacent(_awake_enemy_adjacent())
 	_debug_overlay.show_state(run_seed, turns.get_turn(), player.facing, electric_floor_count())
+	_refresh_movement_ranges()
+
+
+func _refresh_movement_ranges() -> void:
+	if (
+		movement != null
+		and health != null
+		and health.is_alive()
+		and not is_run_won
+		and not _descending
+		and turns.action_points > 0
+	):
+		var ranges := movement.reachable_cells()
+		_movement_range_view.show_ranges(ranges["short_move"], ranges["dash"])
+	else:
+		_movement_range_view.clear()
 
 
 func _is_enemy_seen(enemy: DamageableEntity) -> bool:

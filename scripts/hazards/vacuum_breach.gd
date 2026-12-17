@@ -8,6 +8,20 @@ func _init(cell: Vector2i, offset: int = 0) -> void:
 			CombatConfig.HAZARD_ON_TURNS, offset)
 
 
+## Pulls only the knight if orthogonally adjacent and the breach cell is empty.
+func pull_player(player: PlayerState, enemies: Array[DamageableEntity]) -> bool:
+	var target := cells[0]
+	if player.cell == target:
+		return false
+	for enemy in enemies:
+		if enemy.is_alive() and enemy.cell == target:
+			return false
+	if player.cell.distance_squared_to(target) == 1:
+		player.cell = target
+		return true
+	return false
+
+
 ## One occupant per tile, including during a simultaneous pull. Resolve ties
 ## in turn order (knight first, then roster) so the result can be saved.
 func pull(player: PlayerState, enemies: Array[DamageableEntity]) -> void:
@@ -17,8 +31,7 @@ func pull(player: PlayerState, enemies: Array[DamageableEntity]) -> void:
 	for enemy in enemies:
 		if enemy.is_alive() and enemy.cell == target:
 			return
-	if player.cell.distance_squared_to(target) == 1:
-		player.cell = target
+	if pull_player(player, enemies):
 		return
 	for enemy in enemies:
 		if enemy.is_alive() and enemy.cell.distance_squared_to(target) == 1:

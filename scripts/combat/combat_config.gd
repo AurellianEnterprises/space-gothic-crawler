@@ -209,6 +209,8 @@ const BOSS_LANE_DAMAGE_HALF_HEARTS := 1
 const HALF_HEARTS_PER_HEART: int = 2
 
 const PLAYER_ACTION_POINTS := 2
+const PLAYER_SHORT_MOVE_RANGE := 2
+const PLAYER_DASH_RANGE := 3
 
 ## The knight starts with 3 max hearts (= 6 half-hearts).
 const PLAYER_STARTING_MAX_HEARTS: int = 3

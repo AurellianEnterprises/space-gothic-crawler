@@ -17,6 +17,7 @@
 [ext_resource type="Script" path="res://scripts/ui/ending_screen.gd" id="18_ending"]
 [ext_resource type="Script" path="res://scripts/world/attack_effects.gd" id="10_effects"]
 [ext_resource type="Script" path="res://scripts/world/hazard_view.gd" id="hazard_view"]
+[ext_resource type="Script" path="res://scripts/world/movement_range_view.gd" id="26_move_range"]
 [ext_resource type="Script" path="res://scripts/world/telegraph_view.gd" id="11_warning"]
 [ext_resource type="Script" path="res://scripts/ui/currency_counter.gd" id="12_currency"]
 [ext_resource type="Script" path="res://scripts/world/demonstration_demon_view.gd" id="14_demo"]
@@ -60,6 +61,9 @@ script = ExtResource("14_demo")
 
 [node name="HazardView" type="Node2D" parent="World"]
 script = ExtResource("hazard_view")
+
+[node name="MovementRangeView" type="Node2D" parent="World"]
+script = ExtResource("26_move_range")
 
 [node name="TelegraphView" type="Node2D" parent="World"]
 script = ExtResource("11_warning")

@@ -13,7 +13,11 @@ const SWIPE_MIN_DISTANCE := 80.0
 const TAP_MAX_DISTANCE := 40.0
 
 ## Taps this close to the player's center have no clear side and are ignored.
-const TAP_DEAD_ZONE := 48.0
+const TAP_DEAD_ZONE := 12.0
+
+## Fraction of a tile's width around the knight's center treated as a tap-to-turn zone.
+## 0.5 matches the knight's own grid cell; taps outside this zone target grid tiles.
+const TAP_TURN_HALF_TILE := 0.5
 
 ## On-screen buttons, left to right: InputMap action and icon.
 const BUTTONS: Array[Dictionary] = [

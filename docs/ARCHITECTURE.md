@@ -54,8 +54,9 @@ form the deterministic, event-driven turn loop core.
 - `TurnAction` represents player actions as structured data (`Type`: `MOVE`, `TURN`, `WAIT`,
   `MELEE`, `RANGED`, `UTILITY`, `INTERACT`) with a `consumes_turn` flag and optional `payload`
   dictionary. `INTERACT` defaults to free (`consumes_turn = false`, e.g. opening/closing a door);
-  `points_spent(remaining)` charges one point for movement, turning or Shove and all remaining
-  points for attacks, waiting and other paid actions.
+  `points_spent(remaining)` charges one point for 1-tile/short movement, turning or Shove and all
+  remaining points for attacks, waiting, turn-ending actions (`ends_turn = true`, such as a 2-AP
+  free dash), and other paid actions.
 - `TurnManager.submit_action(action)` accepts one action at a time (rejecting `null` or re-entrant
   calls). It deducts the cost from `action_points` (initially `CombatConfig.PLAYER_ACTION_POINTS`).
   At zero it increments the turn counter, emits `turn_started(turn)`,
@@ -74,9 +75,18 @@ Pure logic in `scripts/core/`, all plain `RefCounted` classes.
   front-right, left, right, behind). Coordinates match Godot 2D: y grows to the south.
 - `PlayerState` is the player's cell and facing.
 - `PlayerMovement` applies the rules and is the way to move or turn the player; `TurnManager` itself
-  doesn't check whether a move is legal. Moving also faces the player in the direction moved. Moves
-  and turns cost one point each. A blocked move (wall, closed door, out-of-bounds, or an actor whose
-  `blocks_cell(cell)` returns true), or a turn to the current facing, changes nothing and is free.
+  doesn't check whether a move is legal. It supports 1-tile directional moves (`try_move`), BFS
+  multi-tile moves (`try_move_to` / `reachable_cells` / `find_path` in deterministic N, E, S, W
+  order), and turning in place (`try_turn`). Short moves up to `PLAYER_SHORT_MOVE_RANGE` (2 steps)
+  and turns cost 1 AP; free dashes up to `PLAYER_DASH_RANGE` (3 steps) cost 2 AP and end the turn.
+  Paths cannot cross walls, closed doors, cover, or blocking actors, and face the player along the
+  last step taken. An optional step handler resolves pickups, elevator entry, and active hazards on
+  every tile crossed, stopping movement early on death, elevator entry, or a hazard pull. Blocked
+  or unreachable moves, or a turn to the current facing, change nothing and are free.
+- `MovementRangeView` (`World/MovementRangeView`, above hazards and below enemy warnings) draws
+  reachable short-move and dash tiles in two distinct colors (avoiding red and blue). `Main`
+  refreshes it after actions, turn end, and floor entry, and clears it during enemy turns, death,
+  or victory.
 - `PlayerState` changes before the action is submitted, so every turn signal and actor sees the
   player's new cell and facing.
 - `PlayerHealth` is the player's health in half-hearts; the numbers are in `CombatConfig`.
@@ -102,9 +112,11 @@ ActionButtons --------------------------+
 - `GameActions` names the InputMap actions, which are defined in `project.godot`. `fire()` triggers
   one from code.
 - `InputConfig` is the one place for swipe and tap thresholds and the button layout, sizes and icons.
-- A swipe fires `move_*`. A tap fires `face_*`, an absolute turn toward the tapped side of
-  `TouchGestures.player_node` (the screen center if unset). `turn_left` and `turn_right` are relative
-  to the current facing.
+- A swipe fires `move_*` (1 tile, 1 AP). A tap inside `TouchGestures.player_node`'s own tile
+  (`InputConfig.TAP_TURN_HALF_TILE`, outside `InputConfig.TAP_DEAD_ZONE`) fires `face_*` to turn
+  in place (1 AP). A tap on any other grid tile emits `TouchGestures.tile_tapped(cell)`, which
+  `PlayerInput.try_tap_cell(cell)` routes to `PlayerMovement.try_move_to(cell)`. `turn_left` and
+  `turn_right` are relative to the current facing.
 - `TouchGestures` and `PlayerInput` use `_unhandled_input`, so touches on UI never become gestures.
   Buttons can't take keyboard focus, so keys never operate them.
 - `PlayerInput.setup(player, movement, turns, attacks)` connects it to the current floor (`attacks`

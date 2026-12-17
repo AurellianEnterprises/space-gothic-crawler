@@ -5,6 +5,9 @@ extends RefCounted
 ## Gameplay and input layers pass TurnAction instances instead of raw strings or
 ## input events. A free override always costs zero points.
 
+## Optional payload key: when true, spending this action consumes all remaining AP.
+const ENDS_TURN := &"ends_turn"
+
 enum Type {
 	MOVE,
 	TURN,
@@ -41,6 +44,8 @@ func _init(
 func points_spent(remaining: int) -> int:
 	if not consumes_turn:
 		return 0
+	if payload.get(ENDS_TURN, false):
+		return remaining
 	if type in [Type.MOVE, Type.TURN] or (type == Type.UTILITY and payload.get(&"ability") == &"shove"):
 		return 1
 	return remaining
