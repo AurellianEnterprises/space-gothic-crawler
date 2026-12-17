@@ -29,6 +29,18 @@ func _buy(main: Node2D, picks: Array[StringName]) -> void:
 	main.upgrades.apply_purchase(picks)
 
 
+func test_slow_swipe_mid_floor_reload() -> void:
+	var main := _spawn_main(42, 6)
+	var enemy: SlowSwipe = main.enemies.filter(func(e): return e is SlowSwipe).front()
+	enemy.alert_from_ally()
+	enemy.take_damage(4)
+	enemy._next_move_turn = 2
+	var copy := _spawn_main()
+	assert_eq(copy.resume_from(RunSnapshot.capture(main)), OK)
+	var restored: SlowSwipe = copy.enemies.filter(func(e): return e is SlowSwipe).front()
+	assert_eq(restored.to_dict(), enemy.to_dict())
+
+
 func test_partial_turn_hud_cooldown_and_save() -> void:
 	var main := _spawn_main()
 	var row := main.get_node("Hud/ActionPoints/Row")
@@ -487,7 +499,8 @@ func test_midfloor_replay_with_pending_lane_and_all_enemy_kinds() -> void:
 		if enemy is Miniboss or enemy is FinalBoss or enemy is BasicDemon:
 			enemy.awake = true
 			enemy.take_damage(1)
-	assert_eq(kinds.size(), 11)
+	assert_eq(kinds.size(), 12)
+	assert_has(kinds, "slow_swipe")
 	assert_has(kinds, "diagonal")
 	assert_has(kinds, "currency_miniboss")
 	assert_has(kinds, "elite")
