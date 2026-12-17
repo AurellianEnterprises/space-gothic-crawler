@@ -18,6 +18,7 @@ const HAZARDS := "Hazards"
 ## Group -> constant names in CombatConfig.
 const _COMBAT: Dictionary[String, Array] = {
 	PLAYER: [
+		&"PLAYER_ACTION_POINTS",
 		&"PLAYER_STARTING_MAX_HEARTS",
 		&"PLAYER_STARTING_MAX_HALF_HEARTS",
 		&"HALF_HEARTS_PER_HEART",

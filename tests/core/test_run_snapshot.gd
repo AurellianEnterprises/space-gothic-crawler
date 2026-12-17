@@ -29,6 +29,60 @@ func _buy(main: Node2D, picks: Array[StringName]) -> void:
 	main.upgrades.apply_purchase(picks)
 
 
+func test_partial_turn_hud_cooldown_and_save() -> void:
+	var main := _spawn_main()
+	var row := main.get_node("Hud/ActionPoints/Row")
+	assert_eq(row.get_child_count(), 2)
+	assert_eq(row.get_child(1).modulate.a, 1.0)
+	main.utility.set_cooldown(2)
+	main.turns.submit_action(TurnAction.turn())
+	assert_eq(main.utility.cooldown_remaining, 2)
+	assert_eq(row.get_child(0).modulate.a, 1.0)
+	assert_lt(row.get_child(1).modulate.a, 0.5)
+	main.has_potion = true
+	assert_true(main._try_drink_potion())
+	assert_eq(main.turns.action_points, 1)
+	assert_eq(main.turns.get_turn(), 0)
+	var snap := RunSnapshot.capture(main)
+	var copy := _spawn_main()
+	assert_eq(copy.resume_from(snap), OK)
+	assert_eq(copy.turns.action_points, 1)
+	var restored := copy.get_node("Hud/ActionPoints/Row")
+	assert_lt(restored.get_child(1).modulate.a, 0.5)
+	copy.turns.submit_action(TurnAction.move())
+	assert_eq(copy.turns.get_turn(), 1)
+	assert_eq(copy.utility.cooldown_remaining, 1)
+	assert_eq(restored.get_child(1).modulate.a, 1.0)
+
+
+func test_partial_shove_cooldown_survives_reload() -> void:
+	var main := _spawn_main()
+	main.utility.set_cooldown(3, true)
+	main.turns.submit_action(TurnAction.utility({&"ability": &"shove"}))
+	var copy := _spawn_main()
+	assert_eq(copy.resume_from(RunSnapshot.capture(main)), OK)
+	assert_eq(copy.turns.action_points, 1)
+	copy.turns.submit_action(TurnAction.wait())
+	assert_eq(copy.utility.cooldown_remaining, 3)
+	copy.turns.submit_action(TurnAction.wait())
+	assert_eq(copy.utility.cooldown_remaining, 2)
+
+
+func test_invalid_and_legacy_action_points() -> void:
+	var main := _spawn_main()
+	var snap := RunSnapshot.capture(main)
+	for invalid in [-1, 0, 3, 1.5, "1", true, null]:
+		snap.action_points = invalid
+		assert_eq(main.resume_from(snap), ERR_INVALID_DATA)
+	snap.erase("action_points")
+	snap.utility.erase("used_this_turn")
+	for row in snap.enemies:
+		row.erase("interrupted")
+	main.turns.submit_action(TurnAction.move())
+	assert_eq(main.resume_from(snap), OK)
+	assert_eq(main.turns.action_points, 2)
+
+
 func test_capture_and_restore_preserves_run_state_and_derived_stats() -> void:
 	var source := _spawn_main(777, 5)
 	source.turns.submit_action(TurnAction.wait())
@@ -294,11 +348,11 @@ func test_bad_data_is_rejected_without_side_effects() -> void:
 		invalid_payloads.append(d)
 
 	# Missing every required top-level key ("doors", "chests", "potions", "has_potion", "electric_phases", "fire_vent_phases", "breach_phases", "spike_cells",
-	# "currency_reward_granted", "difficulty", "damage_taken" and "enemies_killed" are optional for older v2 saves).
+	# "currency_reward_granted", "difficulty", "action_points", "damage_taken" and "enemies_killed" are optional for older v2 saves).
 	for key: String in baseline.keys():
 		if key in [
 			"doors", "chests", "potions", "has_potion", "electric_phases", "fire_vent_phases", "breach_phases", "spike_cells",
-			"currency_reward_granted", "difficulty", "damage_taken", "enemies_killed",
+			"currency_reward_granted", "difficulty", "action_points", "damage_taken", "enemies_killed",
 		]:
 			continue
 		var d := baseline.duplicate(true)
@@ -385,6 +439,7 @@ func test_bad_data_is_rejected_without_side_effects() -> void:
 		["id", 123],
 		["cooldown", -1],
 		["cooldown", 1.5],
+		["used_this_turn", 1],
 	]
 	for pair in utility_mutations:
 		var d := baseline.duplicate(true)
@@ -500,12 +555,14 @@ func test_invalid_actor_or_warning_does_not_replace_live_scene() -> void:
 	var source := _spawn_main(42, 5)
 	var snap := RunSnapshot.capture(source)
 	var original_turns: TurnManager = source.turns
-	for field in snap.enemies[0]:
+	var required_fields: Array = snap.enemies[0].keys()
+	required_fields.erase("interrupted") # Optional on pre-AP saves, covered above.
+	for field in required_fields:
 		var bad := snap.duplicate(true)
 		bad.enemies[0].erase(field)
 		assert_eq(source.resume_from(bad), ERR_INVALID_DATA)
 	for pair in [["hp", 0], ["kind", "unknown"], ["cell", snap.cell], ["cell", [0.5, 1]],
-			["facing", 99], ["tier", 3], ["awake", 1], ["group", 0]]:
+			["facing", 99], ["tier", 3], ["awake", 1], ["interrupted", 1], ["group", 0]]:
 		var bad := snap.duplicate(true)
 		bad.enemies[0][pair[0]] = pair[1]
 		assert_eq(source.resume_from(bad), ERR_INVALID_DATA)

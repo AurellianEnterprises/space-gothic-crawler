@@ -216,7 +216,8 @@ func test_never_enters_blocked_cells_and_blocks_knight_until_dead() -> void:
 	assert_true(movement.can_move(E))
 	assert_true(movement.try_move(E))
 	assert_eq(player.cell, Vector2i(3, 2))
-	assert_eq(turns.get_turn(), 1)
+	assert_eq(turns.get_turn(), 0)
+	assert_eq(turns.action_points, 1)
 
 
 func test_main_scene_spawns_draws_and_kills_swarm_units_through_enemy_path() -> void:

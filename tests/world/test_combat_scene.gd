@@ -61,15 +61,25 @@ func test_ranged_enemy_warns_hits_and_dies_through_keys() -> void:
 	assert_eq(view.rotation_degrees, 180.0)
 	assert_eq(main.health.half_hearts, hp)
 	_key(KEY_DOWN)
+	assert_eq(main.health.half_hearts, hp)
+	assert_true(unit.attack.is_active())
+	main.turns.submit_action(TurnAction.wait())
 	assert_eq(main.player.cell, origin + Vector2i.DOWN)
 	assert_eq(main.health.half_hearts, hp - 1)
 	assert_true(main.telegraph_board.active_cells().is_empty())
-	_key(KEY_UP) # Face north again. A new warning begins.
+	_key(KEY_UP) # Face north again.
+	main.turns.submit_action(TurnAction.wait())
+	assert_true(unit.attack.is_active())
 	_key(KEY_RIGHT)
+	main.turns.submit_action(TurnAction.wait())
 	assert_true(main.telegraph_board.active_cells().is_empty())
 	assert_eq(main.health.half_hearts, hp - 1)
 	_key(KEY_LEFT)
-	_key(KEY_E) # Turn from west to north as the next warning resolves.
+	main.turns.submit_action(TurnAction.wait())
+	assert_true(unit.attack.is_active())
+	_key(KEY_E) # Turn from west to north before the next warning resolves.
+	assert_true(unit.attack.is_active())
+	main.turns.submit_action(TurnAction.wait())
 	assert_eq(main.player.facing, Facing.Dir.NORTH)
 	assert_eq(main.health.half_hearts, hp - 2)
 	_key(KEY_K)
@@ -155,7 +165,8 @@ func test_melee_key_kills_front_arc_demons_without_letting_them_act() -> void:
 
 func test_ranged_key_hits_first_demon_flashes_and_kills_in_four_shots() -> void:
 	# Start room connects directly east to room 1 along start_cell.y, so east is always open.
-	_key(KEY_E) # Face east (turn 1).
+	_key(KEY_E) # Face east for one point.
+	assert_eq(main.turns.action_points, 1)
 	assert_eq(main.player.facing, Facing.Dir.EAST)
 
 	var front_demon: BasicDemon = main.enemies[0]
@@ -171,7 +182,7 @@ func test_ranged_key_hits_first_demon_flashes_and_kills_in_four_shots() -> void:
 
 	# Shot 1 via K: hits front demon for 1, back demon untouched, front demon flashes.
 	_key(KEY_K)
-	assert_eq(main.turns.get_turn(), 2)
+	assert_eq(main.turns.get_turn(), 1)
 	assert_eq(front_demon.hp, CombatConfig.BASIC_DEMON_HP - 1)
 	assert_eq(back_demon.hp, CombatConfig.BASIC_DEMON_HP)
 	assert_ne(front_view.modulate, Color.WHITE, "surviving hit demon should flash")
@@ -197,7 +208,7 @@ func test_ranged_key_hits_first_demon_flashes_and_kills_in_four_shots() -> void:
 	var health_before: int = main.health.half_hearts
 	_key(KEY_K)
 
-	assert_eq(main.turns.get_turn(), 5)
+	assert_eq(main.turns.get_turn(), 4)
 	assert_false(front_demon.is_alive())
 	assert_eq(main.health.half_hearts, health_before, "killed demon does not attack")
 	assert_eq(main.enemies, expected_remaining)
@@ -234,7 +245,8 @@ func test_on_screen_melee_and_ranged_buttons_damage_and_kill_demons() -> void:
 
 
 func test_ranged_stops_at_wall_and_closed_door() -> void:
-	_key(KEY_E) # Face east (turn 1).
+	_key(KEY_E) # Face east for one point.
+	assert_eq(main.turns.action_points, 1)
 	var target: BasicDemon = main.enemies[0]
 	var blocker_cell: Vector2i = main.player.cell + Vector2i(2, 0)
 	target.cell = main.player.cell + Vector2i(4, 0)
@@ -244,7 +256,7 @@ func test_ranged_stops_at_wall_and_closed_door() -> void:
 	# Closed door blocks the shot and stops the visual line at the door edge.
 	main.floor_data.grid.set_cell(blocker_cell, GridMapData.Cell.DOOR_CLOSED)
 	_key(KEY_K)
-	assert_eq(main.turns.get_turn(), 2)
+	assert_eq(main.turns.get_turn(), 1)
 	assert_eq(target.hp, CombatConfig.BASIC_DEMON_HP)
 	assert_eq(effects.get_child_count(), 1)
 	var door_line: Line2D = effects.get_child(0) as Line2D
@@ -257,7 +269,7 @@ func test_ranged_stops_at_wall_and_closed_door() -> void:
 	effects.clear()
 	main.floor_data.grid.set_cell(blocker_cell, GridMapData.Cell.WALL)
 	_key(KEY_K)
-	assert_eq(main.turns.get_turn(), 3)
+	assert_eq(main.turns.get_turn(), 2)
 	assert_eq(target.hp, CombatConfig.BASIC_DEMON_HP)
 	assert_eq(effects.get_child_count(), 1)
 	var wall_line: Line2D = effects.get_child(0) as Line2D
@@ -313,6 +325,7 @@ func test_descent_rebuilds_attacks_and_clears_effects() -> void:
 	main.player.cell = main.floor_data.elevator_cell + Vector2i.LEFT
 	_key(KEY_RIGHT)
 	assert_eq(main.floor_index, 2)
+	assert_eq(main.turns.action_points, 1)
 	assert_eq(effects.get_child_count(), 0, "floor transition clears previous attack flashes")
 	assert_eq(main.attacks.get_targets(), main.enemies)
 
@@ -400,6 +413,9 @@ func test_shove_button_dims_until_ready() -> void:
 	assert_eq(demon.cell, origin + Vector2i.UP)
 	assert_lt(button.self_modulate.a, 1.0)
 	_click_root_button(scene, GameActions.UTILITY)
+	assert_eq(scene.turns.get_turn(), 0)
+	assert_eq(scene.turns.action_points, 1)
+	scene.turns.submit_action(TurnAction.wait())
 	assert_eq(scene.turns.get_turn(), 1)
 	for i in CombatConfig.SHOVE_COOLDOWN_TURNS:
 		scene.turns.submit_action(TurnAction.wait())

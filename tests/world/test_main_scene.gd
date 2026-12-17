@@ -86,26 +86,29 @@ func test_knight_starts_on_the_start_cell() -> void:
 	_assert_knight_matches_player()
 
 
-func test_moving_in_every_direction_takes_one_turn_and_moves_the_knight() -> void:
+func test_moving_in_every_direction_takes_one_point_and_moves_the_knight() -> void:
 	# Rooms are at least 3x3, so the start cell always has room on every side.
 	var turn := 0
 	for dir: Facing.Dir in MOVE_KEYS:
 		var before: Vector2i = main.player.cell
 		_key(MOVE_KEYS[dir])
-		turn += 1
+		assert_eq(main.turns.action_points, 1)
 		assert_eq(main.player.cell, Facing.cell_front(before, dir))
 		assert_eq(main.turns.get_turn(), turn)
 		_assert_knight_matches_player()
 		_key(MOVE_KEYS[Facing.opposite(dir)])
 		turn += 1
+		assert_eq(main.turns.action_points, 2)
+		assert_eq(main.turns.get_turn(), turn)
 		assert_eq(main.player.cell, before)
 
 
 func test_turning_rotates_the_knight_in_place() -> void:
-	for turn in range(1, 5):
+	for step in range(1, 5):
 		_key(KEY_E)
 		assert_eq(main.player.cell, main.floor_data.start_cell)
-		assert_eq(main.turns.get_turn(), turn)
+		assert_eq(main.turns.action_points, 2 - step % 2)
+		assert_eq(main.turns.get_turn(), floori(step / 2.0))
 		_assert_knight_matches_player()
 
 
@@ -143,7 +146,7 @@ func test_taps_are_measured_from_the_knight() -> void:
 func test_overlay_shows_seed_turn_and_facing() -> void:
 	assert_eq(_overlay_text(), "seed %d\nturn 0\nfacing NORTH\nhazards 0" % main.run_seed)
 	_key(KEY_E)
-	assert_eq(_overlay_text(), "seed %d\nturn 1\nfacing EAST\nhazards 0" % main.run_seed)
+	assert_eq(_overlay_text(), "seed %d\nturn 0\nfacing EAST\nhazards 0" % main.run_seed)
 
 
 func test_toggling_the_overlay_is_not_a_turn() -> void:
@@ -188,7 +191,8 @@ func test_live_demon_blocks_knight_and_dead_demon_disappears_and_unblocks() -> v
 
 	_key(KEY_RIGHT)
 	assert_eq(main.player.cell, east_cell)
-	assert_eq(main.turns.get_turn(), turn_before + 1)
+	assert_eq(main.turns.get_turn(), turn_before)
+	assert_eq(main.turns.action_points, 1)
 
 
 func test_same_seed_and_keys_give_the_same_result() -> void:

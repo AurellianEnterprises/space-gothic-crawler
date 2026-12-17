@@ -3,8 +3,7 @@ extends RefCounted
 ## Structured data describing a single player action for TurnManager.
 ##
 ## Gameplay and input layers pass TurnAction instances instead of raw strings or
-## input events. Action turn cost defaults follow docs/design/GAME_DESIGN.md and
-## can be overridden explicitly (for example, marking a free interaction).
+## input events. A free override always costs zero points.
 
 enum Type {
 	MOVE,
@@ -19,7 +18,7 @@ enum Type {
 ## Category of player action.
 var type: Type = Type.WAIT
 
-## Whether resolving this action advances the turn counter and runs actor turns.
+## Whether this action spends any AP. Only spending the last point runs actors.
 var consumes_turn: bool = true
 
 ## Optional action-specific data (e.g. direction, target), copied on construction.
@@ -39,9 +38,14 @@ func _init(
 		consumes_turn = bool(costs_turn)
 
 
-## Default turn cost per action type from docs/design/GAME_DESIGN.md:
-## MOVE, TURN, WAIT, MELEE, RANGED and UTILITY consume a turn;
-## INTERACT (such as opening or closing a door) is free by default.
+func points_spent(remaining: int) -> int:
+	if not consumes_turn:
+		return 0
+	if type in [Type.MOVE, Type.TURN] or (type == Type.UTILITY and payload.get(&"ability") == &"shove"):
+		return 1
+	return remaining
+
+
 static func default_consumes_turn(action_type: Type) -> bool:
 	return action_type != Type.INTERACT
 

@@ -283,7 +283,8 @@ func test_knight_cannot_walk_onto_live_demon_but_can_after_it_dies() -> void:
 	assert_true(movement.can_move(E))
 	assert_true(movement.try_move(E))
 	assert_eq(player.cell, Vector2i(5, 4))
-	assert_eq(turns.get_turn(), 1)
+	assert_eq(turns.get_turn(), 0)
+	assert_eq(turns.action_points, 1)
 
 
 func _simulate_floor(run_seed: int, floor_index: int, moves: Array[Facing.Dir]) -> Dictionary:

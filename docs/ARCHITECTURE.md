@@ -54,11 +54,13 @@ form the deterministic, event-driven turn loop core.
 - `TurnAction` represents player actions as structured data (`Type`: `MOVE`, `TURN`, `WAIT`,
   `MELEE`, `RANGED`, `UTILITY`, `INTERACT`) with a `consumes_turn` flag and optional `payload`
   dictionary. `INTERACT` defaults to free (`consumes_turn = false`, e.g. opening/closing a door);
-  all other action types default to consuming a turn, and any action can override `consumes_turn`.
+  `points_spent(remaining)` charges one point for movement, turning or Shove and all remaining
+  points for attacks, waiting and other paid actions.
 - `TurnManager.submit_action(action)` accepts one action at a time (rejecting `null` or re-entrant
-  calls). For turn-consuming actions it increments the turn counter, emits `turn_started(turn)`,
+  calls). It deducts the cost from `action_points` (initially `CombatConfig.PLAYER_ACTION_POINTS`).
+  At zero it increments the turn counter, emits `turn_started(turn)`,
   emits `player_acted(action)`, calls `take_turn(turn)` on every registered actor in deterministic
-  registration order (FIFO), and emits `turn_ended(turn)`. For free actions it emits only
+  registration order (FIFO), refills points and emits `turn_ended(turn)`. With points left it emits only
   `player_acted(action)` without advancing the turn or running actors.
 
 ## Grid and Movement
@@ -73,7 +75,7 @@ Pure logic in `scripts/core/`, all plain `RefCounted` classes.
 - `PlayerState` is the player's cell and facing.
 - `PlayerMovement` applies the rules and is the way to move or turn the player; `TurnManager` itself
   doesn't check whether a move is legal. Moving also faces the player in the direction moved. Moves
-  and turns cost one turn. A blocked move (wall, closed door, out-of-bounds, or an actor whose
+  and turns cost one point each. A blocked move (wall, closed door, out-of-bounds, or an actor whose
   `blocks_cell(cell)` returns true), or a turn to the current facing, changes nothing and is free.
 - `PlayerState` changes before the action is submitted, so every turn signal and actor sees the
   player's new cell and facing.
@@ -522,9 +524,13 @@ Main
   starts on floor 1 at the current streak difficulty with the normal save's seed, falling back to
   `slot_N.seed`. Normal wins and deaths record this seed. If neither seed exists, the first challenge
   records a fresh one. Restarting a challenge retains its seed.
+- **Action points** appear as a row of lightning icons under `Hud/ActionPoints`. Main refreshes
+  them on each action, turn end and floor entry. Unspent points carry through the elevator.
+  Snapshots store remaining points, whether the utility was just used and which enemies were
+  interrupted by Shove. Older snapshots resume with full points and no pending interruptions.
 - **Autosave** lives in Main and is active only when `active_slot > 0` (Main loaded on its own, as in
   scene tests, never touches disk; its restart buttons still call `restart()`). `Main.autosave()`
-  writes a mid-floor `RunSnapshot` after every finished turn (`TurnManager.turn_ended`, reconnected
+  writes a mid-floor `RunSnapshot` after spending a point mid-turn and after every finished turn (`TurnManager.turn_ended`, reconnected
   after each floor's `PlayerUtility` so the saved cooldown is already ticked), after the upgrade
   screen closes (purchases land after the interact turn's save), on
   `NOTIFICATION_APPLICATION_PAUSED`, `NOTIFICATION_APPLICATION_FOCUS_OUT`,

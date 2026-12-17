@@ -67,12 +67,14 @@ func test_each_action_type_default_turn_cost() -> void:
 	for action in turn_consuming_actions:
 		assert_true(action.consumes_turn)
 		assert_true(manager.submit_action(action))
-		expected_turn += 1
+		if action.type != TurnAction.Type.MOVE:
+			expected_turn += 1
+		assert_eq(manager.action_points, 1 if action.type == TurnAction.Type.MOVE else 2)
 		assert_eq(manager.get_turn(), expected_turn)
 		assert_eq(actor.turns_taken.size(), expected_turn)
 
 	assert_signal_emit_count(manager, "turn_started", expected_turn)
-	assert_signal_emit_count(manager, "player_acted", expected_turn)
+	assert_signal_emit_count(manager, "player_acted", turn_consuming_actions.size())
 	assert_signal_emit_count(manager, "turn_ended", expected_turn)
 
 	# INTERACT (e.g. door open/close) defaults to free: does not consume a turn.
@@ -82,7 +84,7 @@ func test_each_action_type_default_turn_cost() -> void:
 	assert_eq(manager.get_turn(), expected_turn)
 	assert_eq(actor.turns_taken.size(), expected_turn)
 	assert_signal_emit_count(manager, "turn_started", expected_turn)
-	assert_signal_emit_count(manager, "player_acted", expected_turn + 1)
+	assert_signal_emit_count(manager, "player_acted", turn_consuming_actions.size() + 1)
 	assert_signal_emit_count(manager, "turn_ended", expected_turn)
 
 
@@ -158,6 +160,7 @@ func test_signal_and_actor_execution_order_within_turn() -> void:
 
 	assert_true(manager.is_waiting_for_player())
 	assert_true(manager.submit_action(TurnAction.move()))
+	assert_true(manager.submit_action(TurnAction.move()))
 	assert_true(manager.is_waiting_for_player())
 
 	manager.turn_started.disconnect(on_start)
@@ -166,6 +169,7 @@ func test_signal_and_actor_execution_order_within_turn() -> void:
 	manager.reset()
 
 	assert_eq(log, [
+		"player_acted:%d" % TurnAction.Type.MOVE,
 		"turn_started:1",
 		"player_acted:%d" % TurnAction.Type.MOVE,
 		"actor:A:1",
@@ -173,7 +177,7 @@ func test_signal_and_actor_execution_order_within_turn() -> void:
 		"actor:C:1",
 		"turn_ended:1",
 	] as Array[String])
-	assert_eq(waiting_during_callbacks, [false, false, false, false] as Array[bool])
+	assert_eq(waiting_during_callbacks, [false, false, false, false, false] as Array[bool])
 
 
 func test_reentrant_submit_and_null_action_are_rejected() -> void:
@@ -191,7 +195,8 @@ func test_reentrant_submit_and_null_action_are_rejected() -> void:
 	manager.register_actor(actor)
 
 	assert_true(manager.submit_action(TurnAction.move()))
-	assert_eq(nested_results, [false, false] as Array[bool])
+	assert_true(manager.submit_action(TurnAction.move()))
+	assert_eq(nested_results, [false, false, false] as Array[bool])
 	assert_eq(manager.get_turn(), 1)
 	assert_eq(actor.turns_taken, [1] as Array[int])
 	assert_true(manager.is_waiting_for_player())
@@ -343,10 +348,27 @@ func test_same_action_sequence_is_deterministic() -> void:
 	var first := _run_sequence(sequence)
 	var second := _run_sequence(sequence)
 
-	assert_eq(first["turn"], 6)
+	assert_eq(first["turn"], 5)
 	assert_eq(first["turn"], second["turn"])
 	assert_eq(first["trace"], second["trace"])
 	assert_eq(first["actor_turns"], second["actor_turns"])
+
+
+func test_free_door_preserves_last_point_and_attacks_or_wait_end_turn() -> void:
+	for finish in [TurnAction.wait(), TurnAction.melee(), TurnAction.ranged()]:
+		var manager := TurnManager.new()
+		var enemy := RecordingActor.new("enemy")
+		manager.register_actor(enemy)
+		assert_eq(manager.action_points, 2)
+		manager.submit_action(TurnAction.move())
+		manager.submit_action(TurnAction.interact({"door": true}))
+		assert_eq(manager.action_points, 1)
+		assert_eq(manager.get_turn(), 0)
+		assert_true(enemy.turns_taken.is_empty())
+		manager.submit_action(finish)
+		assert_eq(manager.action_points, 2)
+		assert_eq(manager.get_turn(), 1)
+		assert_eq(enemy.turns_taken, [1] as Array[int])
 
 
 func test_reset_clears_state_and_rejects_during_resolution() -> void:

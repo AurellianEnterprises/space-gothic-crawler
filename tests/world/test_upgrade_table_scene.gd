@@ -242,7 +242,8 @@ func test_open_screen_blocks_keys_and_buttons_and_close_cancels_basket() -> void
 
 	# Input works again after closing.
 	_key(KEY_E)
-	assert_eq(main.turns.get_turn(), turn_before + 1)
+	assert_eq(main.turns.get_turn(), turn_before)
+	assert_eq(main.turns.action_points, 1)
 
 
 func test_confirm_spends_applies_stats_uses_table_and_persists_until_restart() -> void:

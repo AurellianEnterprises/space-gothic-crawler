@@ -189,13 +189,16 @@ func _on_died() -> void:
 
 
 func to_dict() -> Dictionary:
+	var turns := _turns_ref.get_ref() as TurnManager if _turns_ref != null else null
 	return {
+		"interrupted": turns != null and _sleep_through_turn == turns.get_turn() + 1,
 		"kind": "swarm", "cell": [cell.x, cell.y], "hp": hp, "facing": facing,
 		"awake": awake, "warning": {},
 	}
 
 
-func restore_state(data: Dictionary, _turn: int) -> void:
+func restore_state(data: Dictionary, turn: int) -> void:
+	_sleep_through_turn = turn + 1 if data.get("interrupted", false) else -1
 	hp = int(data.hp)
 	facing = int(data.facing) as Facing.Dir
 	awake = data.awake

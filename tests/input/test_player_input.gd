@@ -78,30 +78,41 @@ func _assert_state(cell: Vector2i, facing: Facing.Dir, turn: int) -> void:
 
 func test_arrows_and_wasd_move() -> void:
 	_key(KEY_RIGHT)
-	_assert_state(Vector2i(3, 2), E, 1)
+	_assert_state(Vector2i(3, 2), E, 0)
+	assert_eq(turns.action_points, 1)
 	_key(KEY_DOWN)
-	_assert_state(Vector2i(3, 3), S, 2)
+	_assert_state(Vector2i(3, 3), S, 1)
+	assert_eq(turns.action_points, 2)
 	_key(KEY_LEFT)
-	_assert_state(Vector2i(2, 3), W, 3)
+	_assert_state(Vector2i(2, 3), W, 1)
+	assert_eq(turns.action_points, 1)
 	_key(KEY_UP)
-	_assert_state(Vector2i(2, 2), N, 4)
+	_assert_state(Vector2i(2, 2), N, 2)
+	assert_eq(turns.action_points, 2)
 	_key(KEY_D)
-	_assert_state(Vector2i(3, 2), E, 5)
+	_assert_state(Vector2i(3, 2), E, 2)
+	assert_eq(turns.action_points, 1)
 	_key(KEY_S)
-	_assert_state(Vector2i(3, 3), S, 6)
+	_assert_state(Vector2i(3, 3), S, 3)
+	assert_eq(turns.action_points, 2)
 	_key(KEY_A)
-	_assert_state(Vector2i(2, 3), W, 7)
+	_assert_state(Vector2i(2, 3), W, 3)
+	assert_eq(turns.action_points, 1)
 	_key(KEY_W)
-	_assert_state(Vector2i(2, 2), N, 8)
+	_assert_state(Vector2i(2, 2), N, 4)
+	assert_eq(turns.action_points, 2)
 
 
 func test_q_and_e_turn_relative_to_facing() -> void:
 	_key(KEY_E)
-	_assert_state(Vector2i(2, 2), E, 1)
+	_assert_state(Vector2i(2, 2), E, 0)
+	assert_eq(turns.action_points, 1)
 	_key(KEY_E)
-	_assert_state(Vector2i(2, 2), S, 2)
+	_assert_state(Vector2i(2, 2), S, 1)
+	assert_eq(turns.action_points, 2)
 	_key(KEY_Q)
-	_assert_state(Vector2i(2, 2), E, 3)
+	_assert_state(Vector2i(2, 2), E, 1)
+	assert_eq(turns.action_points, 1)
 
 
 func test_attack_and_wait_keys_submit_their_action() -> void:
@@ -161,6 +172,7 @@ func test_attack_keys_use_player_attacks_when_configured() -> void:
 func test_holding_a_key_does_not_repeat() -> void:
 	_key(KEY_RIGHT, true)
 	_assert_state(Vector2i(2, 2), N, 0)
+	assert_eq(turns.action_points, 2)
 
 
 func test_pause_is_a_signal_and_not_a_turn() -> void:
@@ -175,18 +187,22 @@ func test_without_setup_actions_are_ignored() -> void:
 	input.setup(null, null, null)
 	_key(KEY_RIGHT)
 	_assert_state(Vector2i(2, 2), N, 0)
+	assert_eq(turns.action_points, 2)
 
 
 func test_swipe_moves() -> void:
 	_swipe(center, Vector2(200, 0))
-	_assert_state(Vector2i(3, 2), E, 1)
+	_assert_state(Vector2i(3, 2), E, 0)
+	assert_eq(turns.action_points, 1)
 
 
 func test_tap_turns_in_place_toward_any_side() -> void:
 	_swipe(center + Vector2(0, 300), Vector2.ZERO)
-	_assert_state(Vector2i(2, 2), S, 1)
+	_assert_state(Vector2i(2, 2), S, 0)
+	assert_eq(turns.action_points, 1)
 	_swipe(center + Vector2(-300, 0), Vector2.ZERO)
-	_assert_state(Vector2i(2, 2), W, 2)
+	_assert_state(Vector2i(2, 2), W, 1)
+	assert_eq(turns.action_points, 2)
 
 
 func test_tap_is_measured_from_the_player_node() -> void:
@@ -195,7 +211,8 @@ func test_tap_is_measured_from_the_player_node() -> void:
 	gestures.add_sibling(knight)
 	gestures.player_node = knight
 	_swipe(Vector2(400, 300), Vector2.ZERO)
-	_assert_state(Vector2i(2, 2), E, 1)
+	_assert_state(Vector2i(2, 2), E, 0)
+	assert_eq(turns.action_points, 1)
 
 
 func test_second_finger_is_ignored() -> void:
@@ -204,7 +221,8 @@ func test_second_finger_is_ignored() -> void:
 	_touch(center + Vector2(0, 200), false, 1)
 	assert_eq(actions.size(), 0)
 	_touch(center + Vector2(200, 0), false, 0)
-	_assert_state(Vector2i(3, 2), E, 1)
+	_assert_state(Vector2i(3, 2), E, 0)
+	assert_eq(turns.action_points, 1)
 
 
 func test_canceled_touch_does_nothing_and_the_next_one_works() -> void:
@@ -212,14 +230,16 @@ func test_canceled_touch_does_nothing_and_the_next_one_works() -> void:
 	_touch(center + Vector2(200, 0), false, 0, true)
 	assert_eq(actions.size(), 0)
 	_swipe(center, Vector2(200, 0))
-	_assert_state(Vector2i(3, 2), E, 1)
+	_assert_state(Vector2i(3, 2), E, 0)
+	assert_eq(turns.action_points, 1)
 
 
 func test_losing_app_focus_forgets_the_finger() -> void:
 	_touch(center, true, 1)
 	gestures.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
 	_swipe(center, Vector2(200, 0))
-	_assert_state(Vector2i(3, 2), E, 1)
+	_assert_state(Vector2i(3, 2), E, 0)
+	assert_eq(turns.action_points, 1)
 
 
 func _get_button(action: StringName) -> TextureButton:
@@ -251,6 +271,7 @@ func test_clicking_each_button_submits_its_action() -> void:
 func test_sliding_off_a_button_cancels_it_and_is_not_a_gesture() -> void:
 	_swipe(_get_button(GameActions.MELEE).get_global_rect().get_center(), Vector2(0, -600))
 	_assert_state(Vector2i(2, 2), N, 0)
+	assert_eq(turns.action_points, 2)
 
 
 ## Godot also sends a mouse click for every touch and a touch for every click.

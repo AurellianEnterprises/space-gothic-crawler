@@ -294,6 +294,7 @@ func to_dict() -> Dictionary:
 		"cell": [cell.x, cell.y],
 		"hp": hp,
 		"facing": facing,
+		"interrupted": _interrupted,
 		"awake": awake,
 		"paused": paused,
 		"jump": jump,
@@ -305,6 +306,7 @@ func restore_state(data: Dictionary, _turn: int) -> void:
 	hp = int(data.hp)
 	facing = int(data.facing) as Facing.Dir
 	awake = data.awake
+	_interrupted = data.get("interrupted", false)
 	cancel_pause()
 	if data.paused:
 		_begin_pause(int(data.jump.dir) as Facing.Dir)
