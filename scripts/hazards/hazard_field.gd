@@ -26,6 +26,15 @@ func is_dangerous(cell: Vector2i) -> bool:
 	return false
 
 
+func was_step_hit(hazard: Hazard, cell: Vector2i) -> bool:
+	return _step_hit_cells.has(hazard) and _step_hit_cells[hazard] == cell
+
+
+func mark_step_hit(hazard: Hazard, cell: Vector2i) -> void:
+	if hazard != null and hazards.has(hazard):
+		_step_hit_cells[hazard] = cell
+
+
 ## Resolves active hazards as the knight enters a tile during a move or dash,
 ## without advancing any hazard phase timers.
 func resolve_player_step(

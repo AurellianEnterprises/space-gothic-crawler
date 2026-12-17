@@ -846,3 +846,96 @@ func test_ranged_patrol_resumes_same_route_and_accepts_legacy_save() -> void:
 			if row.kind == "ranged" and row.get("patrolling", false):
 				mutation.call(row)
 		assert_eq(RunSnapshot.validate(bad), ERR_INVALID_DATA)
+
+
+func _safe_short_move_target(main: Node2D) -> Vector2i:
+	var hazard_cells: Dictionary[Vector2i, bool] = {}
+	for hazard: Hazard in main.hazard_field.hazards:
+		for tile in hazard.cells:
+			hazard_cells[tile] = true
+	var fallback := Vector2i(-1, -1)
+	for candidate: Vector2i in main.movement.reachable_cells()["short_move"]:
+		var path: Array[Vector2i] = main.movement.find_path(candidate)
+		var clean := not path.is_empty()
+		for step_cell in path:
+			if hazard_cells.has(step_cell) or step_cell == main.floor_data.elevator_cell:
+				clean = false
+				break
+		if not clean:
+			continue
+		if path.size() == CombatConfig.PLAYER_SHORT_MOVE_RANGE:
+			return candidate
+		if fallback == Vector2i(-1, -1):
+			fallback = candidate
+	return fallback
+
+
+func test_midturn_acid_short_move_resume_matches_uninterrupted_and_keeps_standing_damage() -> void:
+	var uninterrupted := _spawn_main(42, 5)
+	var target := _safe_short_move_target(uninterrupted)
+	assert_ne(target, Vector2i(-1, -1), "floor 5 must have a clean short-move tile")
+
+	var acid := AcidPool.new(target, CombatConfig.ACID_TURNS)
+	uninterrupted.add_hazard(acid)
+	var start_hp: int = uninterrupted.health.half_hearts
+
+	# Turn 1, AP 1: short-move onto acid -> immediate hit, 1 AP left, timer unchanged.
+	assert_true(uninterrupted.movement.try_move_to(target))
+	assert_eq(uninterrupted.player.cell, target)
+	assert_eq(uninterrupted.turns.get_turn(), 0)
+	assert_eq(uninterrupted.turns.action_points, 1)
+	assert_eq(uninterrupted.health.half_hearts, start_hp - CombatConfig.HAZARD_DAMAGE_HALF_HEARTS)
+	assert_eq(acid.remaining, CombatConfig.ACID_TURNS)
+
+	# Mid-turn autosave snapshot preserves step_hit on the acid pool.
+	var mid_turn_snap := RunSnapshot.capture(uninterrupted)
+	assert_eq(mid_turn_snap.acid_pools.size(), 1)
+	assert_true(mid_turn_snap.acid_pools[0].get("step_hit", false))
+
+	# Reject invalid step_hit payloads without mutating the scene.
+	for bad_flag in [1, "true", null, []]:
+		var bad := mid_turn_snap.duplicate(true)
+		bad.acid_pools[0]["step_hit"] = bad_flag
+		assert_eq(RunSnapshot.validate(bad), ERR_INVALID_DATA)
+
+	var resumed := _round_trip(uninterrupted)
+	assert_eq(resumed.turns.action_points, 1)
+	assert_eq(resumed.health.half_hearts, uninterrupted.health.half_hearts)
+	assert_eq(_acid(resumed)[0].remaining, CombatConfig.ACID_TURNS)
+
+	# Turn 1, AP 2: turning in place ends turn 1 without charging a second acid hit.
+	var turn_dir := Facing.turned_right(uninterrupted.player.facing)
+	assert_true(uninterrupted.movement.try_turn(turn_dir))
+	assert_true(resumed.movement.try_turn(turn_dir))
+	assert_eq(uninterrupted.turns.get_turn(), 1)
+	assert_eq(resumed.turns.get_turn(), 1)
+	assert_eq(uninterrupted.turns.action_points, CombatConfig.PLAYER_ACTION_POINTS)
+	assert_eq(resumed.turns.action_points, CombatConfig.PLAYER_ACTION_POINTS)
+	assert_eq(uninterrupted.health.half_hearts, start_hp - CombatConfig.HAZARD_DAMAGE_HALF_HEARTS)
+	assert_eq(resumed.health.half_hearts, uninterrupted.health.half_hearts)
+	assert_eq(_acid(uninterrupted)[0].remaining, CombatConfig.ACID_TURNS - 1)
+	assert_eq(_acid(resumed)[0].remaining, _acid(uninterrupted)[0].remaining)
+	assert_eq(RunSnapshot.capture(resumed), RunSnapshot.capture(uninterrupted))
+	assert_false(RunSnapshot.capture(resumed).acid_pools[0].has("step_hit"))
+
+	# Turn 2: knight already began the turn on acid and never stepped onto it.
+	# Turning in place (AP 1) -> resume -> turning in place (AP 2) must still deal acid damage.
+	var turn2_dir1 := Facing.turned_right(uninterrupted.player.facing)
+	assert_true(uninterrupted.movement.try_turn(turn2_dir1))
+	assert_eq(uninterrupted.turns.action_points, 1)
+	var standing_snap := RunSnapshot.capture(uninterrupted)
+	assert_false(standing_snap.acid_pools[0].has("step_hit"))
+	var resumed_standing := _round_trip(uninterrupted)
+
+	var turn2_dir2 := Facing.turned_right(uninterrupted.player.facing)
+	assert_true(uninterrupted.movement.try_turn(turn2_dir2))
+	assert_true(resumed_standing.movement.try_turn(turn2_dir2))
+	assert_eq(uninterrupted.turns.get_turn(), 2)
+	assert_eq(resumed_standing.turns.get_turn(), 2)
+	assert_eq(uninterrupted.turns.action_points, CombatConfig.PLAYER_ACTION_POINTS)
+	assert_eq(resumed_standing.turns.action_points, CombatConfig.PLAYER_ACTION_POINTS)
+	assert_eq(uninterrupted.health.half_hearts, start_hp - 2 * CombatConfig.HAZARD_DAMAGE_HALF_HEARTS)
+	assert_eq(resumed_standing.health.half_hearts, uninterrupted.health.half_hearts)
+	assert_eq(_acid(uninterrupted)[0].remaining, CombatConfig.ACID_TURNS - 2)
+	assert_eq(_acid(resumed_standing)[0].remaining, _acid(uninterrupted)[0].remaining)
+	assert_eq(RunSnapshot.capture(resumed_standing), RunSnapshot.capture(uninterrupted))

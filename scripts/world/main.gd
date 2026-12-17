@@ -535,7 +535,11 @@ func _spawn_enemies(state: Dictionary) -> void:
 		return
 
 	for pool: Dictionary in state.acid_pools:
-		add_hazard(AcidPool.new(Vector2i(pool.cell[0], pool.cell[1]), int(pool.remaining)))
+		var tile := Vector2i(pool.cell[0], pool.cell[1])
+		var acid := AcidPool.new(tile, int(pool.remaining))
+		add_hazard(acid)
+		if pool.get("step_hit", false):
+			hazard_field.mark_step_hit(acid, tile)
 	is_miniboss_defeated = state.miniboss_defeated
 	is_boss_defeated = state.boss_defeated
 	var groups := {}
