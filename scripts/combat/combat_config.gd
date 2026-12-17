@@ -112,6 +112,10 @@ const BASIC_DEMON_HP: int = 4
 const BASIC_DEMON_BASE_COUNT: int = 2
 const BASIC_DEMON_FLOORS_PER_EXTRA: int = 2
 
+## Maximum extra steps a herding basic demon may take over its direct route to the knight.
+## -1 means no cap (always herd when a route exists).
+const HERD_MAX_EXTRA_STEPS: int = -1
+
 # --- Ranged unit ---
 const RANGED_UNIT_HP := 2
 const RANGED_UNIT_DAMAGE_HALF_HEARTS := 1

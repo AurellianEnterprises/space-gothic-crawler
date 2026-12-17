@@ -156,3 +156,57 @@ func test_same_setup_repeats_the_same_herding_moves() -> void:
 
 	assert_gt(first.size(), 1)
 	assert_eq(second, first)
+
+
+func test_default_herd_cap_is_unlimited_and_keeps_long_herd_route() -> void:
+	assert_eq(CombatConfig.HERD_MAX_EXTRA_STEPS, -1)
+	_make_ranged()
+	# Demon at (2, 4) between ranged (0, 4) and knight (4, 4):
+	# direct route is 1 step to (3, 4); herd route around knight to (5, 4) is 5 steps (+4 extra).
+	var demon := _make_demon(Vector2i(2, 4))
+	assert_eq(demon.herd_max_extra_steps, -1)
+
+	demon.take_turn(1)
+	assert_eq(demon.cell, Vector2i(2, 3), "default -1 takes the long herd route instead of chasing")
+	assert_ne(demon.cell, Vector2i(3, 4))
+
+
+func test_herd_cap_of_two_chases_directly_on_long_route_and_herds_within_cap() -> void:
+	_make_ranged()
+	# Long herd route: direct = 1 step to (3, 4), herd = 5 steps to (5, 4) (+4 extra > cap 2).
+	var long_detour := _make_demon(Vector2i(2, 4))
+	long_detour.herd_max_extra_steps = 2
+	long_detour.take_turn(1)
+	assert_eq(long_detour.cell, Vector2i(3, 4), "chases directly when herd exceeds cap")
+
+	# Exact cap boundary: direct = 2 steps to (4, 3), herd = 4 steps to (5, 4) (+2 extra == cap 2).
+	before_each()
+	_make_ranged()
+	var within_cap := _make_demon(DEMON)
+	within_cap.herd_max_extra_steps = 2
+	within_cap.take_turn(1)
+	assert_eq(within_cap.cell, Vector2i(5, 1), "still herds when extra steps equal the cap")
+
+	# One step above cap (extra = 2 > cap = 1): falls back to direct chase.
+	before_each()
+	_make_ranged()
+	var over_cap := _make_demon(DEMON)
+	over_cap.herd_max_extra_steps = 1
+	over_cap.take_turn(1)
+	assert_eq(over_cap.cell, Vector2i(4, 2), "chases directly when extra steps exceed cap by one")
+
+
+func test_capped_herding_is_deterministic_across_replays() -> void:
+	_make_ranged()
+	var first_demon := _make_demon(Vector2i(2, 4))
+	first_demon.herd_max_extra_steps = 2
+	var first := _walk(first_demon)
+
+	before_each()
+	_make_ranged()
+	var second_demon := _make_demon(Vector2i(2, 4))
+	second_demon.herd_max_extra_steps = 2
+	var second := _walk(second_demon)
+
+	assert_eq(first, second)
+	assert_eq(first[0], Vector2i(3, 4))
