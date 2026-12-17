@@ -526,8 +526,9 @@ static func _valid_roster(
 			return false
 		if row.kind == "ranged" and not _valid_investigation(row, grid):
 			return false
-		if row.kind == "grenadier" and not _valid_grenadier_state(row, grid):
-			return false
+		if row.kind == "grenadier":
+			if int(data.floor_index) < CombatConfig.GRENADIER_FIRST_FLOOR or not _valid_grenadier_state(row, grid):
+				return false
 		if row.tier != tier or not _valid_warning(row, grid, int(data.turn)):
 			return false
 	var boss_alive: bool = data.floor_index == CombatConfig.BOSS_FLOOR and not data.boss_defeated

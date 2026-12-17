@@ -338,13 +338,30 @@ func test_acid_spread_five_in_5x5_excludes_obstacles_seeded_and_lasts_three_turn
 	var tight_spawned: Array[Vector2i] = []
 	tight_unit.acid_spawned.connect(func(cells: Array[Vector2i]) -> void: tight_spawned.assign(cells))
 	tight_unit.take_turn(1)
+	assert_false(tight_board.active_cells().has(Vector2i(5, 4)), "closed door is not marked")
+	# Opening an unmarked door between throw and landing must not let acid spill onto it.
+	tight.set_cell(Vector2i(5, 4), GridMapData.Cell.DOOR_OPEN)
 	tight_unit.take_turn(2)
-	# (3, 5) is open door at dx=-2 so total valid in 5x5 is 4 (< 5): (3,5), (4,5), (5,5), (6,5).
+	# (3, 5) is open door at dx=-2 so total marked in 5x5 is 4 (< 5): (3,5), (4,5), (5,5), (6,5).
 	assert_eq(tight_spawned.size(), 4)
-	assert_false(tight_spawned.has(Vector2i(5, 4)), "closed door cannot hold acid")
+	assert_false(tight_spawned.has(Vector2i(5, 4)), "unmarked door opened mid-flight cannot receive acid")
 	assert_false(tight_spawned.has(Vector2i(5, 6)), "cover cannot hold acid")
 	for tile in tight_spawned:
 		assert_true(tight.is_walkable(tile))
+
+	# Closing a marked open door between throw and landing filters it out as no longer eligible.
+	tight.set_cell(Vector2i(5, 4), GridMapData.Cell.DOOR_CLOSED)
+	var close_board := TelegraphBoard.new()
+	var close_knight := PlayerState.new(Vector2i(5, 5))
+	var close_unit := Grenadier.new(Vector2i(2, 5), tight, close_knight, close_board, Grenadier.Type.ACID, 99)
+	var close_spawned: Array[Vector2i] = []
+	close_unit.acid_spawned.connect(func(cells: Array[Vector2i]) -> void: close_spawned.assign(cells))
+	close_unit.take_turn(1)
+	assert_true(close_board.active_cells().has(Vector2i(3, 5)), "open door was marked")
+	tight.set_cell(Vector2i(3, 5), GridMapData.Cell.DOOR_CLOSED)
+	close_unit.take_turn(2)
+	assert_eq(close_spawned.size(), 3)
+	assert_false(close_spawned.has(Vector2i(3, 5)), "closed door cannot hold acid even if previously marked")
 
 	# Acid pools last 3 turns and hurt only the knight at end of turn.
 	var field := HazardField.new()
@@ -451,6 +468,39 @@ func test_midfloor_save_and_reload_keeps_pending_grenade_cooldown_and_acid() -> 
 			if row.kind == "grenadier":
 				bad_mutation.call(row)
 		assert_eq(RunSnapshot.validate(bad), ERR_INVALID_DATA)
+
+	# A valid grenadier row on a floor earlier than GRENADIER_FIRST_FLOOR is rejected.
+	var early_scene := _spawn_main(42, 1)
+	var early_snap := RunSnapshot.capture(early_scene)
+	var early_occupied := {Vector2i(early_snap.cell[0], early_snap.cell[1]): true}
+	for row in early_snap.enemies:
+		early_occupied[Vector2i(row.cell[0], row.cell[1])] = true
+	var free_cell := Vector2i(-1, -1)
+	var early_room: Rect2i = early_scene.floor_data.rooms[0]
+	for y in range(early_room.position.y, early_room.end.y):
+		for x in range(early_room.position.x, early_room.end.x):
+			var c := Vector2i(x, y)
+			if early_scene.floor_data.grid.is_walkable(c) and not early_occupied.has(c):
+				free_cell = c
+				break
+		if free_cell != Vector2i(-1, -1):
+			break
+	assert_ne(free_cell, Vector2i(-1, -1))
+	early_snap.enemies.append({
+		"kind": "grenadier",
+		"grenade_type": "fire",
+		"cell": [free_cell.x, free_cell.y],
+		"hp": CombatConfig.GRENADIER_HP,
+		"facing": Facing.Dir.SOUTH,
+		"awake": false,
+		"tier": RewardConfig.Tier.NORMAL,
+		"group": -1,
+		"cooldown": 0,
+		"target": [],
+		"warning": {},
+	})
+	assert_eq(RunSnapshot.validate(early_snap), ERR_INVALID_DATA)
+	assert_eq(early_scene.resume_from(early_snap), ERR_INVALID_DATA)
 
 
 func test_spawns_from_floor_five_deterministically_with_distinct_placeholder_art() -> void:

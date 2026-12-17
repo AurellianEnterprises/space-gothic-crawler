@@ -213,7 +213,7 @@ func _resolve_grenade(turn: int) -> void:
 			attack.advance(turn, _player.cell)
 			grenade_landed.emit(grenade_type, marked)
 		Type.ACID:
-			var acid_cells := _choose_acid_cells(target, origin, due)
+			var acid_cells := _choose_acid_cells(marked, target, origin, due)
 			attack.cancel()
 			if not acid_cells.is_empty():
 				acid_spawned.emit(acid_cells)
@@ -271,8 +271,15 @@ func _can_hold_acid(tile: Vector2i) -> bool:
 	return _grid.is_walkable(tile)
 
 
-func _choose_acid_cells(center: Vector2i, origin: Vector2i, due_turn: int) -> Array[Vector2i]:
-	var candidates := _acid_square(center)
+func _choose_acid_cells(
+	marked: Array[Vector2i], center: Vector2i, origin: Vector2i, due_turn: int
+) -> Array[Vector2i]:
+	var candidates: Array[Vector2i] = []
+	var seen: Dictionary[Vector2i, bool] = {}
+	for tile in marked:
+		if not seen.has(tile) and _can_hold_acid(tile):
+			seen[tile] = true
+			candidates.append(tile)
 	var count := mini(CombatConfig.GRENADIER_ACID_TILES, candidates.size())
 	if count <= 0:
 		return []
