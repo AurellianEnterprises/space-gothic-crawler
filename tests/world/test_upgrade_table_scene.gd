@@ -26,6 +26,9 @@ func _load_main(floor_index: int) -> void:
 	main = load(MAIN_SCENE).instantiate()
 	main.floor_index = floor_index
 	viewport.add_child(main)
+	# These tests buy picks by their default prerequisites. The per-run shuffle is covered
+	# in tests/core/test_skill_layout.gd.
+	SkillLayout.reset()
 	table_view = main.get_node("World/UpgradeTable")
 	screen = main.get_node("Hud/UpgradeScreen")
 	table_cell = main.floor_data.upgrade_table_room.get_center()

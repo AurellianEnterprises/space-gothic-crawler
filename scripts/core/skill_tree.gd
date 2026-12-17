@@ -1,13 +1,14 @@
 class_name SkillTree
 extends RefCounted
-## The prerequisite rules for the picks in UpgradeConfig. Holds no state: callers pass in
-## the owned levels, keyed by pick id, and the basket of picks not yet paid for.
+## The prerequisite rules for the picks in UpgradeConfig, using this run's SkillLayout.
+## Holds no state: callers pass in the owned levels, keyed by pick id, and the basket of
+## picks not yet paid for.
 
 
-## Picks that can be bought right now, in UpgradeConfig order.
+## Picks that can be bought right now, in tree order.
 static func reachable(owned: Dictionary[StringName, int]) -> Array[StringName]:
 	var result: Array[StringName] = []
-	for id in UpgradeConfig.definitions:
+	for id in SkillLayout.ordered_ids():
 		if is_buyable(id, owned):
 			result.append(id)
 	return result
@@ -21,7 +22,7 @@ static func is_buyable(
 	var def: UpgradeDef = UpgradeConfig.definitions.get(id)
 	if def == null or not def.implemented or _level(id, owned, basket) >= def.max_level:
 		return false
-	for required in def.requires:
+	for required in SkillLayout.requires_of(id):
 		if _level(required, owned, basket) < 1:
 			return false
 	return true
@@ -30,9 +31,9 @@ static func is_buyable(
 ## Picks that list id as a direct prerequisite, including unimplemented ones.
 static func children(id: StringName) -> Array[StringName]:
 	var result: Array[StringName] = []
-	for def: UpgradeDef in UpgradeConfig.definitions.values():
-		if def.requires.has(id):
-			result.append(def.id)
+	for other in SkillLayout.ordered_ids():
+		if SkillLayout.requires_of(other).has(id):
+			result.append(other)
 	return result
 
 
