@@ -71,6 +71,7 @@ var _pending_resume: Dictionary = {}
 var _enemy_tiers: Dictionary[DamageableEntity, RewardConfig.Tier] = {}
 var _enemy_views: Dictionary[DamageableEntity, Sprite2D] = {}
 var _enemy_pips: Dictionary[DamageableEntity, HealthPips] = {}
+var _enemy_wake_markers: Dictionary[DamageableEntity, WakeMarker] = {}
 
 @onready var _world: Node2D = $World
 @onready var _floor_view: FloorView = $World/FloorView
@@ -542,6 +543,7 @@ func _spawn_enemies(state: Dictionary) -> void:
 		view.free()
 	_enemy_views.clear()
 	_enemy_pips.clear()
+	_enemy_wake_markers.clear()
 	_enemy_tiers.clear()
 	enemies.clear()
 	if state.is_empty():
@@ -648,13 +650,20 @@ func register_enemy(
 	currency.watch(enemy, tier)
 	_enemies_node.add_child(view)
 	_enemy_views[enemy] = view
-	if tier == RewardConfig.Tier.MINIBOSS or tier == RewardConfig.Tier.BOSS:
+	var has_pips := tier == RewardConfig.Tier.MINIBOSS or tier == RewardConfig.Tier.BOSS
+	if has_pips:
 		var pips := HealthPips.new()
 		pips.name = &"HealthPips"
 		var melee_damage := upgrades.melee_damage() if upgrades != null else CombatConfig.MELEE_DAMAGE
 		pips.bind(enemy, melee_damage)
 		view.add_child(pips)
 		_enemy_pips[enemy] = pips
+	var wake_marker := WakeMarker.new()
+	wake_marker.name = &"WakeMarker"
+	var pip_clearance := HealthPips.OUTLINE_PX * 2 + HealthPips.PIP_HEIGHT + 1 if has_pips else 0
+	wake_marker.bind(enemy, turns, pip_clearance)
+	view.add_child(wake_marker)
+	_enemy_wake_markers[enemy] = wake_marker
 	enemy.damaged.connect(_on_enemy_damaged)
 	enemy.died.connect(_on_enemy_died)
 	enemy.died.connect(_remove_dead_enemies)
@@ -1197,6 +1206,7 @@ func _remove_enemy(enemy: DamageableEntity) -> void:
 	enemies.erase(enemy)
 	_enemy_tiers.erase(enemy)
 	_enemy_pips.erase(enemy)
+	_enemy_wake_markers.erase(enemy)
 	_update_fear()
 	attacks.remove_target(enemy)
 	noise_bus.unregister_listener(enemy)
@@ -1246,6 +1256,8 @@ func _refresh() -> void:
 		var pips := _enemy_pips[enemy]
 		if not pips.is_seen() and _is_enemy_seen(enemy):
 			pips.mark_seen()
+	for marker: WakeMarker in _enemy_wake_markers.values():
+		marker.sync_orientation()
 	_action_buttons.set_interact_available(can_interact())
 	_potion_button.set_available(_can_drink_potion())
 	_control_hints.set_enemy_adjacent(_awake_enemy_adjacent())

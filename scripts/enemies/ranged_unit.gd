@@ -1,6 +1,9 @@
 class_name RangedUnit
 extends DamageableEntity
 
+## Emitted once when this unit first wakes from sight, noise or an ally.
+signal woke_up(unit: RangedUnit)
+
 var facing := Facing.Dir.SOUTH
 var _interrupted := false
 var awake := false
@@ -59,19 +62,25 @@ func noise_hearing_bonus() -> int:
 func on_noise(source_cell: Vector2i, _loudness: int) -> void:
 	if not is_alive() or _breaking_door:
 		return
-	awake = true
 	patrolling = false
 	investigating = true
 	investigate_cell = source_cell
+	_wake()
 
 
 ## AggroSpread hook: drop any investigation or patrol and act on the knight.
 func alert_from_ally() -> void:
 	if not is_alive():
 		return
-	awake = true
 	investigating = false
 	patrolling = false
+	_wake()
+
+
+func _wake() -> void:
+	if not awake:
+		awake = true
+		woke_up.emit(self)
 
 
 ## One step toward the noise source. Arriving (or being stopped next to it by
@@ -148,9 +157,9 @@ func take_turn(turn: int) -> void:
 		_patrol_step()
 		return
 	if not awake:
-		awake = BasicDemon.has_line_of_sight(_grid, cell, _player.cell)
-		if not awake:
+		if not BasicDemon.has_line_of_sight(_grid, cell, _player.cell):
 			return
+		_wake()
 
 	if _try_fire(turn):
 		return
