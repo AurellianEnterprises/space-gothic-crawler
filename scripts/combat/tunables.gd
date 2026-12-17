@@ -62,6 +62,16 @@ const _COMBAT: Dictionary[String, Array] = {
 		&"RANGED_UNIT_MIN_DISTANCE",
 		&"RANGED_FIRST_FLOOR",
 		&"RANGED_FLOORS_PER_EXTRA",
+		&"GRENADIER_HP",
+		&"GRENADIER_DAMAGE_HALF_HEARTS",
+		&"GRENADIER_RANGE",
+		&"GRENADIER_MIN_DISTANCE",
+		&"GRENADIER_COOLDOWN_TURNS",
+		&"GRENADIER_FIRST_FLOOR",
+		&"GRENADIER_FLOORS_PER_EXTRA",
+		&"GRENADIER_VACUUM_PULL_RANGE",
+		&"GRENADIER_ACID_RADIUS",
+		&"GRENADIER_ACID_TILES",
 		&"RUSH_CRAWLER_HP",
 		&"RUSH_CRAWLER_DAMAGE_HALF_HEARTS",
 		&"RUSH_JUMP_GAP",
@@ -116,6 +126,7 @@ static func entries() -> Array[Dictionary]:
 	_add_counts(rows, "Basic demons", CombatConfig.basic_demon_count_for_floor)
 	_add_counts(rows, "Swarm groups", CombatConfig.swarm_group_count_for_floor)
 	_add_counts(rows, "Ranged units", CombatConfig.ranged_count_for_floor)
+	_add_counts(rows, "Grenadiers", CombatConfig.grenadier_count_for_floor)
 	_add_counts(rows, "Rush packs", CombatConfig.rush_pack_count_for_floor)
 	_add_constants(rows, MINIBOSS, CombatConfig, _COMBAT[MINIBOSS])
 	_add_constants(rows, REWARDS, RewardConfig, _REWARDS)

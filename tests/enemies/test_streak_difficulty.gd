@@ -46,6 +46,8 @@ func _enemy_kind(enemy: DamageableEntity) -> StringName:
 		return &"carrier"
 	if enemy is RangedUnit:
 		return &"ranged"
+	if enemy is Grenadier:
+		return &"grenadier"
 	if enemy is RushCrawler:
 		return &"rush"
 	if enemy is SwarmUnit:
@@ -74,6 +76,8 @@ func _expected_hp(enemy: DamageableEntity) -> int:
 			return CombatConfig.CARRIER_HP
 		&"ranged":
 			return CombatConfig.RANGED_UNIT_HP
+		&"grenadier":
+			return CombatConfig.GRENADIER_HP
 		&"rush":
 			return CombatConfig.RUSH_CRAWLER_HP
 		&"swarm":
