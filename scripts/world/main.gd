@@ -834,8 +834,11 @@ func _try_open_chest() -> bool:
 	var chest := _interactable_chest()
 	if chest == null or not chest.open():
 		return false
-	currency.add(RewardConfig.CHEST_KILL_CURRENCY)
+	var amount := RewardConfig.CHEST_KILL_CURRENCY
+	var gained := currency.add(amount)
 	_chest_view.show_chests(chests)
+	if gained:
+		_attack_effects.show_currency_gain(chest.cell, amount)
 	sound.play(&"chest_open")
 	var ok := turns.submit_action(TurnAction.interact({"chest": chest.cell}))
 	autosave()

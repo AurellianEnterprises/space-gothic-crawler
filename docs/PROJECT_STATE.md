@@ -59,7 +59,8 @@ details.
   warning and live phases, damage the knight and enemies neutrally, resolve immediately
   when crossed mid-move, and preserve their phases and occupancy in mid-floor saves.
 - **Pickups and optional encounters.** Some floors place a deterministic treasure chest
-  (wait/interact awards 2 kill currency once) and/or a healing potion (stepping onto it
+  (wait/interact awards 2 kill currency once, shown by a brief rising "+N" skull-token popup
+  above the chest) and/or a healing potion (stepping onto it
   fills a single carried slot that persists across floors; pressing the potion button or
   `H` heals 1 whole heart as a free interact action). Eligible floors can also roll an
   optional single-entrance side room marked with a currency icon on its door and guarded
