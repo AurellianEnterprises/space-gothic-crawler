@@ -210,14 +210,16 @@ func test_ranged_key_hits_first_demon_flashes_and_kills_in_four_shots() -> void:
 	assert_eq(back_demon.hp, CombatConfig.BASIC_DEMON_HP)
 	assert_ne(front_view.modulate, Color.WHITE, "surviving hit demon should flash")
 	assert_eq(effects.get_child_count(), 1)
-	var line: Line2D = effects.get_child(0) as Line2D
-	assert_not_null(line)
-	assert_eq(line.points[0], WorldConfig.cell_center(main.player.cell))
-	assert_eq(line.points[1], WorldConfig.cell_center(main.player.cell + Vector2i(4, 0)))
+	var shot: PlasmaShot = effects.get_child(0) as PlasmaShot
+	assert_not_null(shot)
+	assert_eq(shot.position, WorldConfig.cell_center(main.player.cell))
+	assert_eq(shot.destination, WorldConfig.cell_center(main.player.cell + Vector2i(4, 0)))
 
+	assert_eq(shot.impacts, [shot.destination] as Array[Vector2])
+	assert_gt(PlasmaShot.BLUE.b, PlasmaShot.BLUE.r)
 	await wait_seconds(0.35)
 	assert_eq(front_view.modulate, Color.WHITE, "hit flash fades back")
-	assert_eq(effects.get_child_count(), 0, "shot line frees itself after fading")
+	assert_eq(effects.get_child_count(), 0, "plasma ball frees itself after impact")
 
 	# Shots 2, 3 and 4 via K + click: 4 shots total kill basic demon.
 	_shoot(front_demon.cell)
@@ -277,15 +279,15 @@ func test_ranged_stops_at_wall_and_closed_door() -> void:
 	target.awake = false
 	main.enemies[1].awake = false
 
-	# Closed door blocks the shot and stops the visual line at the door edge.
+	# Closed door blocks the shot and stops the ball at the door edge.
 	main.floor_data.grid.set_cell(blocker_cell, GridMapData.Cell.DOOR_CLOSED)
 	_shoot(main.player.cell + Vector2i(1, 0))
 	assert_eq(main.turns.get_turn(), 1)
 	assert_eq(target.hp, CombatConfig.BASIC_DEMON_HP)
 	assert_eq(effects.get_child_count(), 1)
-	var door_line: Line2D = effects.get_child(0) as Line2D
+	var door_shot: PlasmaShot = effects.get_child(0) as PlasmaShot
 	assert_eq(
-		door_line.points[1],
+		door_shot.destination,
 		WorldConfig.cell_center(blocker_cell) - Vector2(WorldConfig.TILE_SIZE * 0.5, 0.0)
 	)
 
@@ -296,9 +298,9 @@ func test_ranged_stops_at_wall_and_closed_door() -> void:
 	assert_eq(main.turns.get_turn(), 2)
 	assert_eq(target.hp, CombatConfig.BASIC_DEMON_HP)
 	assert_eq(effects.get_child_count(), 1)
-	var wall_line: Line2D = effects.get_child(0) as Line2D
+	var wall_shot: PlasmaShot = effects.get_child(0) as PlasmaShot
 	assert_eq(
-		wall_line.points[1],
+		wall_shot.destination,
 		WorldConfig.cell_center(blocker_cell) - Vector2(WorldConfig.TILE_SIZE * 0.5, 0.0)
 	)
 
@@ -324,15 +326,19 @@ func test_misses_cost_a_turn_show_feedback_and_let_enemies_act() -> void:
 	assert_eq(effects.get_child_count(), 1)
 	assert_eq(effects.get_child(0).get_child_count(), 3)
 
-	# Ranged miss directly into an adjacent wall (empty path) still draws a visible shot line.
+	# Ranged miss directly into an adjacent wall (empty path) still draws a visible plasma ball.
 	effects.clear()
 	assert_true(main.attacks.try_ranged())
 	assert_eq(main.turns.get_turn(), turn + 2)
 	assert_eq(main.health.half_hearts, hp - 2)
 	assert_eq(effects.get_child_count(), 1)
-	var line: Line2D = effects.get_child(0) as Line2D
-	assert_not_null(line)
-	assert_gt(line.points[0].distance_to(line.points[1]), 0.0)
+	var shot: PlasmaShot = effects.get_child(0) as PlasmaShot
+	assert_not_null(shot)
+	assert_gt(shot.position.distance_to(shot.destination), 0.0)
+	assert_true(shot.impacts.is_empty())
+	shot.flight.custom_step(0.2)
+	assert_eq(shot.position, shot.destination)
+	assert_eq(effects.get_child_count(), 1, "miss produces no burst")
 
 	# A shove into empty space is free and produces no effects.
 	effects.clear()

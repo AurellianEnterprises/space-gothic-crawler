@@ -1,7 +1,7 @@
 extends GutTest
 ## Scene-level tests for #187: ranged aim mode toggle, cone highlights, desktop & touch targeting,
 ## cone bounds & blockers, piercing shot, Run and Gun integration, melee/Steadfast invariance,
-## angled shot tracer, and deterministic replay.
+## angled plasma shots, and deterministic replay.
 
 const MAIN_SCENE := "res://scenes/main.tscn"
 const SCREEN := Vector2i(1080, 1920)
@@ -189,10 +189,16 @@ func test_desktop_ranged_key_toggles_aim_mode_click_fires_and_key_cancels() -> v
 	assert_false(view.short_move_cells.is_empty())
 	assert_eq(noise_effects.get_child_count(), 1)
 	assert_eq(effects.get_child_count(), 1)
-	var tracer := effects.get_child(0) as Line2D
-	assert_not_null(tracer)
-	assert_eq(tracer.points[0], WorldConfig.cell_center(origin))
-	assert_eq(tracer.points[1], WorldConfig.cell_center(target.cell))
+	var shot := effects.get_child(0) as PlasmaShot
+	assert_not_null(shot)
+	assert_eq(shot.position, WorldConfig.cell_center(origin))
+	assert_eq(shot.destination, WorldConfig.cell_center(target.cell))
+	shot.flight.custom_step(0.08)
+	assert_eq(shot.position, WorldConfig.cell_center(origin).lerp(shot.destination, 0.5))
+	shot.flight.custom_step(0.1)
+	var ring := effects.get_child(-1) as Line2D
+	assert_eq(ring.position, shot.destination)
+	assert_gt(ring.default_color.b, ring.default_color.r)
 
 
 func test_touch_tap_in_cone_fires_and_integrates_with_run_and_gun() -> void:
@@ -231,6 +237,24 @@ func test_touch_tap_in_cone_fires_and_integrates_with_run_and_gun() -> void:
 	assert_eq(main.turns.action_points, CombatConfig.PLAYER_ACTION_POINTS)
 
 
+func test_piercing_ball_continues_to_max_range_after_only_one_hit() -> void:
+	var main: Node2D = _scene()["main"]
+	var origin := Vector2i(8, 8)
+	_clear_arena(main, origin)
+	main.upgrades.apply_purchase([&"piercing_shot"] as Array[StringName])
+	var target := DamageableEntity.new(origin + Vector2i.RIGHT, 4)
+	main.attacks.add_target(target)
+	assert_true(main.attacks.try_ranged())
+	var effects := main.get_node("World/AttackEffects") as AttackEffects
+	var shot := effects.get_child(-1) as PlasmaShot
+	var end := origin + Vector2i.RIGHT * CombatConfig.RANGED_CONE_RANGE
+	assert_eq(shot.destination, WorldConfig.cell_center(end))
+	shot.flight.custom_step(0.2)
+	assert_eq(shot.position, shot.destination)
+	assert_eq(effects.get_child_count(), 2, "only one impact")
+	assert_eq((effects.get_child(-1) as Line2D).position, WorldConfig.cell_center(target.cell))
+
+
 func test_blockers_piercing_melee_arc_and_steadfast_facing_remain_consistent() -> void:
 	var ctx := _scene()
 	var viewport: SubViewport = ctx["viewport"]
@@ -260,20 +284,22 @@ func test_blockers_piercing_melee_arc_and_steadfast_facing_remain_consistent() -
 		assert_does_not_have(view.aim_cells, behind, kind)
 		_key(viewport, KEY_K)
 
-	# Angled shot into a diagonal blocker stops its tracer at the blocker's near corner.
+	# Angled shot into a diagonal blocker stops at the blocker's near corner.
 	_clear_arena(main, origin, Facing.Dir.EAST)
 	var diag_wall := origin + Vector2i(2, 2)
 	main.floor_data.grid.set_cell(diag_wall, GridMapData.Cell.WALL)
 	var effects: AttackEffects = main.get_node("World/AttackEffects")
 	effects.clear()
 	assert_true(main.attacks.try_ranged_at(origin + Vector2i(3, 3)))
-	var diag_line := effects.get_child(-1) as Line2D
-	assert_not_null(diag_line)
-	assert_eq(diag_line.points[0], WorldConfig.cell_center(origin))
+	var diag_shot := effects.get_child(-1) as PlasmaShot
+	assert_not_null(diag_shot)
+	assert_eq(diag_shot.position, WorldConfig.cell_center(origin))
 	assert_eq(
-		diag_line.points[1],
+		diag_shot.destination,
 		WorldConfig.cell_center(diag_wall) - Vector2(WorldConfig.TILE_SIZE * 0.5, WorldConfig.TILE_SIZE * 0.5)
 	)
+
+	assert_true(diag_shot.impacts.is_empty())
 
 	# Piercing shot along a diagonal hits first two living enemies and stops.
 	_clear_arena(main, origin, Facing.Dir.EAST)
@@ -288,6 +314,15 @@ func test_blockers_piercing_melee_arc_and_steadfast_facing_remain_consistent() -
 	assert_eq(first.hp, 3)
 	assert_eq(second.hp, 3)
 	assert_eq(third.hp, 4, "piercing hits at most two enemies")
+
+	var plasma := effects.get_child(-1) as PlasmaShot
+	assert_eq(plasma.destination, WorldConfig.cell_center(second.cell))
+	plasma.flight.custom_step(0.1)
+	assert_eq((effects.get_child(-1) as Line2D).position, WorldConfig.cell_center(first.cell))
+	assert_gt(plasma.position.x, WorldConfig.cell_center(first.cell).x)
+	assert_lt(plasma.position.x, plasma.destination.x)
+	plasma.flight.custom_step(0.1)
+	assert_eq((effects.get_child(-1) as Line2D).position, plasma.destination)
 
 	# Melee front-arc (3 tiles) and Steadfast directional defense still follow facing.
 	assert_eq(
