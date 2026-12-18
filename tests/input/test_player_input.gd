@@ -205,10 +205,45 @@ func test_without_setup_actions_are_ignored() -> void:
 	assert_eq(turns.action_points, 2)
 
 
-func test_swipe_moves() -> void:
+func test_swipe_turns_each_way_for_one_ap_and_never_moves() -> void:
 	_swipe(center, Vector2(200, 0))
-	_assert_state(Vector2i(3, 2), E, 0)
+	_assert_state(Vector2i(2, 2), E, 0)
 	assert_eq(turns.action_points, 1)
+	_swipe(center, Vector2(0, 200))
+	_assert_state(Vector2i(2, 2), S, 1)
+	assert_eq(turns.action_points, 2)
+	_swipe(center, Vector2(-200, 0))
+	_assert_state(Vector2i(2, 2), W, 1)
+	assert_eq(turns.action_points, 1)
+	_swipe(center, Vector2(0, -200))
+	_assert_state(Vector2i(2, 2), N, 2)
+	assert_eq(turns.action_points, 2)
+	assert_eq(actions.size(), 4)
+	for action in actions:
+		assert_eq(action.type, TurnAction.Type.TURN)
+
+
+func test_swipe_toward_current_facing_changes_nothing_and_is_free() -> void:
+	_swipe(center, Vector2(0, -200))
+	_assert_state(Vector2i(2, 2), N, 0)
+	assert_eq(turns.action_points, 2)
+	assert_eq(actions.size(), 0)
+
+
+func test_swipe_while_aiming_turns_and_leaves_aim_mode_without_firing() -> void:
+	var grid := GridMapData.new(Vector2i(5, 5), GridMapData.Cell.FLOOR)
+	var target := DamageableEntity.new(Vector2i(3, 2), CombatConfig.DUMMY_HP)
+	var attacks := PlayerAttacks.new(grid, player, turns, [target])
+	input.setup(player, PlayerMovement.new(grid, player, turns), turns, attacks)
+	watch_signals(attacks)
+	_key(KEY_K)
+	assert_true(input.ranged_aiming)
+	_swipe(center, Vector2(200, 0))
+	assert_false(input.ranged_aiming)
+	_assert_state(Vector2i(2, 2), E, 0)
+	assert_eq(turns.action_points, 1)
+	assert_signal_emit_count(attacks, "ranged_resolved", 0)
+	assert_eq(target.hp, CombatConfig.DUMMY_HP)
 
 
 func test_tap_on_knight_tile_turns_in_place_toward_any_side() -> void:
@@ -246,7 +281,7 @@ func test_second_finger_is_ignored() -> void:
 	_touch(center + Vector2(0, 200), false, 1)
 	assert_eq(actions.size(), 0)
 	_touch(center + Vector2(200, 0), false, 0)
-	_assert_state(Vector2i(3, 2), E, 0)
+	_assert_state(Vector2i(2, 2), E, 0)
 	assert_eq(turns.action_points, 1)
 
 
@@ -255,7 +290,7 @@ func test_canceled_touch_does_nothing_and_the_next_one_works() -> void:
 	_touch(center + Vector2(200, 0), false, 0, true)
 	assert_eq(actions.size(), 0)
 	_swipe(center, Vector2(200, 0))
-	_assert_state(Vector2i(3, 2), E, 0)
+	_assert_state(Vector2i(2, 2), E, 0)
 	assert_eq(turns.action_points, 1)
 
 
@@ -263,7 +298,7 @@ func test_losing_app_focus_forgets_the_finger() -> void:
 	_touch(center, true, 1)
 	gestures.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
 	_swipe(center, Vector2(200, 0))
-	_assert_state(Vector2i(3, 2), E, 0)
+	_assert_state(Vector2i(2, 2), E, 0)
 	assert_eq(turns.action_points, 1)
 
 

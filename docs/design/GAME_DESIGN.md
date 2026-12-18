@@ -294,7 +294,7 @@ Possible cues:
 Primary mobile controls:
 
 - tap to rotate/change facing
-- swipe to move one grid tile
+- swipe to turn and face the swipe direction (tap a tile to move)
 - attack/action buttons on the HUD
 - dedicated Wait/Interact button
 

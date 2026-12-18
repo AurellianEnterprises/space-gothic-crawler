@@ -81,7 +81,7 @@ func try_tap_cell(cell: Vector2i) -> bool:
 	return moved
 
 
-## True while a tapped tile is being moved to, so listeners can tell it from a swipe.
+## True while a tapped tile is being moved to, so listeners can tell it from a key move.
 func is_tap_moving() -> bool:
 	return _tap_moving
 

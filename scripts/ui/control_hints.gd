@@ -3,8 +3,8 @@ extends Control
 ## Wordless first-floor hints. With an input node watched, a ghost hand first taps a
 ## highlighted move tile until the knight first moves by tapping one; it hides while no
 ## move tiles are highlighted (aim mode).
-## Then it loops a swipe until the knight first moves by swipe or key, then a tap until
-## the knight first turns. The melee button pulses the first time an awake enemy stands
+## Then it loops a swipe until the knight first turns (by swipe, knight-tile tap or key).
+## The melee button pulses the first time an awake enemy stands
 ## next to the knight, until the player attacks. The action point row pulses once, the
 ## first time action points run out. The ranged button pulses while an enemy is in the
 ## ranged cone, until aim mode is first opened.
@@ -12,9 +12,8 @@ extends Control
 ## Driven by the turn manager's player_acted signal and calls from Main; nothing polls
 ## game state. Never catches touches and never covers the action buttons.
 
-enum Hint { NONE, SWIPE, TAP, TAP_MOVE }
+enum Hint { NONE, SWIPE, TAP_MOVE }
 
-const MOVE := &"move"
 const TURN := &"turn"
 const MELEE := &"melee"
 const TAP_MOVE := &"tap_move"
@@ -178,7 +177,9 @@ func _ready() -> void:
 func _on_player_acted(action: TurnAction) -> void:
 	match action.type:
 		TurnAction.Type.MOVE:
-			_learned[TAP_MOVE if _input != null and _input.is_tap_moving() else MOVE] = true
+			if _input == null or not _input.is_tap_moving():
+				return
+			_learned[TAP_MOVE] = true
 		TurnAction.Type.TURN:
 			_learned[TURN] = true
 		TurnAction.Type.MELEE:
@@ -205,10 +206,8 @@ func _update() -> void:
 	if active and _input != null and not has_learned(TAP_MOVE):
 		# Only over a tile that is highlighted right now; hidden while aiming.
 		hint = Hint.TAP_MOVE if _has_tap_target else Hint.NONE
-	elif active and not has_learned(MOVE):
-		hint = Hint.SWIPE
 	elif active and not has_learned(TURN):
-		hint = Hint.TAP
+		hint = Hint.SWIPE
 	_show_hand(hint)
 	if active and _enemy_adjacent and not has_learned(MELEE):
 		_start_pulse()

@@ -40,11 +40,12 @@ details.
   and Shove spend 1 AP, while 3–5 tile free dashes, attacks and waiting spend all remaining
   AP (unless discounted by Spirit upgrades). Unspent AP carries across elevators. Reachable
   short-move and dash tiles highlight on the grid in two distinct non-red, non-blue colors;
-  keys, swipes, taps/clicks on tiles, taps on the knight's own tile to turn, and on-screen
-  buttons all route through InputMap actions. Multi-tile moves resolve pickups, elevator
+  keys, taps/clicks on tiles (the only touch way to move), swipes anywhere on the field and
+  taps on the knight's own tile (both turn in place for 1 AP; a swipe never moves), and
+  on-screen buttons all route through InputMap actions. Multi-tile moves resolve pickups, elevator
   entry and active hazards step by step. Blocked steps are free and enemies stay still
-  while idle. Each sector has a palette and HUD icon. Wordless hints introduce basic swipe,
-  turn and melee controls on floor 1. Wait/interact lights up near usable targets.
+  while idle. Each sector has a palette and HUD icon. Wordless hints introduce tap-to-move,
+  swipe-to-turn and melee controls on floor 1. Wait/interact lights up near usable targets.
 - **Doors and noise.** About a third of eligible doorways start closed; doors into the
   start, altar, upgrade-table and beacon rooms always start open. Facing an empty door and
   pressing wait/interact opens or closes it for free and makes a small noise. Closed doors
