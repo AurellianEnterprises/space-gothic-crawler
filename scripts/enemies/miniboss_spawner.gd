@@ -49,12 +49,9 @@ static func estimated_floor_currency(
 	floor_index: int, run_seed: int = 0, difficulty: int = 0
 ) -> int:
 	var plan := EnemySpawner.composition_plan(run_seed, floor_index, difficulty)
-	var normal_enemies := (
-		CombatConfig.basic_demon_count_for_floor(floor_index)
+	var normal_enemies: int = (
+		plan.packs.size() * 2 + plan.ranged_count + plan.grenadier_count
 		+ CombatConfig.swarm_group_count_for_floor(floor_index) * CombatConfig.SWARM_GROUP_SIZE
-		+ int(plan.ranged_count)
-		+ int(plan.rush_packs) * CombatConfig.RUSH_PACK_SIZE
-		+ int(plan.grenadier_count)
 		+ int(plan.carrier)
 		+ (1 if floor_index >= CombatConfig.DIAGONAL_SHOOTER_FIRST_FLOOR else 0)
 		+ (1 if floor_index >= CombatConfig.SLOW_SWIPE_FIRST_FLOOR else 0)

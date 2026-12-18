@@ -12,6 +12,8 @@ var currency_room: Rect2i
 var currency_door := Vector2i(-1, -1)
 ## False only for floors rebuilt for saves made before room sizes were mixed (#229).
 var room_mix := true
+## Preserve original hazard placement when resuming a pre-pack floor.
+var demon_packs := true
 
 
 ## Print with print(FloorGenerator.generate(42, 1).to_ascii()).

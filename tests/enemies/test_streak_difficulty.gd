@@ -212,13 +212,13 @@ func test_higher_difficulty_places_dangerous_archetypes_earlier_without_changing
 						assert_false(strip.cells.has(enemy.cell))
 					for vent in vents:
 						assert_false(vent.cells.has(enemy.cell))
-			if depth >= CombatConfig.RANGED_FIRST_FLOOR and ranged_count > CombatConfig.ranged_count_for_floor(depth):
+			if depth >= CombatConfig.RANGED_FIRST_FLOOR and ranged_count > EnemySpawner.composition_plan(run_seed, depth).ranged_count:
 				saw_extra_ranged = true
-			if depth >= CombatConfig.RUSH_FIRST_FLOOR and rush_count > CombatConfig.RUSH_PACK_SIZE:
+			if depth >= CombatConfig.RUSH_FIRST_FLOOR and rush_count > 2 * EnemySpawner.composition_plan(run_seed, depth).rush_packs:
 				saw_extra_rush = true
 
-	assert_true(saw_early_ranged, "ranged unit appears before floor 3 at high difficulty")
-	assert_true(saw_early_rush, "rush crawlers appear before floor 4 at high difficulty")
+	assert_true(saw_early_ranged, "ranged unit appears before floor 2 at high difficulty")
+	assert_false(saw_early_rush, "rush packs would stack two threats on floors 1 and 2")
 	assert_true(saw_early_carrier, "carrier appears before floor 5 at high difficulty")
 	assert_true(saw_early_elite, "elite appears before floor 4 at high difficulty")
 	assert_true(saw_extra_ranged, "extra ranged units can appear on later floors")

@@ -178,7 +178,7 @@ func test_restart_button_begins_a_new_run() -> void:
 	var full := WorldConfig.HEART_FULL_TEXTURE
 	_assert_hearts([full, full, full], "after restart")
 
-	var enemy_count := CombatConfig.basic_demon_count_for_floor(1) + 1 + int(main.floor_data.currency_room.has_area())
+	var enemy_count := 2 * CombatConfig.demon_pack_count_for_floor(1) + 1 + int(main.floor_data.currency_room.has_area())
 	assert_eq(main.enemies.size(), enemy_count)
 	assert_eq(main.turns.get_actors().size(), enemy_count)
 	assert_eq(main.get_node("World/Enemies").get_child_count(), enemy_count)

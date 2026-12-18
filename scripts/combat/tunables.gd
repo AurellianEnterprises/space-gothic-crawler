@@ -86,6 +86,8 @@ const _COMBAT: Dictionary[String, Array] = {
 		&"CARRIER_HP",
 		&"CARRIER_BURST_HALF_HEARTS",
 		&"DEFAULT_WARNING_TURNS",
+		&"DEMON_PACK_BASE_COUNT",
+		&"DEMON_PACK_FLOORS_PER_EXTRA",
 		&"BASIC_DEMON_HP",
 		&"NORMAL_DEMON_DAMAGE_HALF_HEARTS",
 		&"BASIC_DEMON_BASE_COUNT",
@@ -198,11 +200,12 @@ static func entries() -> Array[Dictionary]:
 	var rows: Array[Dictionary] = []
 	_add_config(rows, PLAYER, CombatConfig, _COMBAT[PLAYER])
 	_add_config(rows, ENEMIES, CombatConfig, _COMBAT[ENEMIES])
-	_add_counts(rows, "Basic demons", CombatConfig.basic_demon_count_for_floor)
+	_add_counts(rows, "Demon packs", CombatConfig.demon_pack_count_for_floor)
+	_add_counts(rows, "Legacy basic demons", CombatConfig.basic_demon_count_for_floor)
 	_add_counts(rows, "Swarm groups", CombatConfig.swarm_group_count_for_floor)
-	_add_counts(rows, "Ranged units", CombatConfig.ranged_count_for_floor)
-	_add_counts(rows, "Grenadiers", CombatConfig.grenadier_count_for_floor)
-	_add_counts(rows, "Rush packs", CombatConfig.rush_pack_count_for_floor)
+	_add_counts(rows, "Legacy Ranged units", CombatConfig.ranged_count_for_floor)
+	_add_counts(rows, "Legacy Grenadiers", CombatConfig.grenadier_count_for_floor)
+	_add_counts(rows, "Legacy Rush packs", CombatConfig.rush_pack_count_for_floor)
 	_add_config(rows, MINIBOSS, CombatConfig, _COMBAT[MINIBOSS])
 	_add_config(rows, REWARDS, RewardConfig, _REWARDS)
 	_add_config(rows, UPGRADES, UpgradeConfig, _UPGRADES)

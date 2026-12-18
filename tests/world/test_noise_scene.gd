@@ -176,9 +176,8 @@ func test_scene_shot_wakes_in_range_swarm_group_only_and_ignores_other_types() -
 func test_descent_clears_noise_bubbles_and_old_listeners() -> void:
 	main = _load_floor(2, 42)
 	await wait_process_frames(2)
-	var floor2_swarms: Array = main.enemies.filter(func(e: DamageableEntity) -> bool: return e is SwarmUnit)
 	var floor2_listeners: Array = main.enemies.filter(
-		func(e: DamageableEntity) -> bool: return e is SwarmUnit or e is Miniboss
+		func(e: DamageableEntity) -> bool: return e is SwarmUnit or e is RangedUnit or e is Miniboss
 	)
 	assert_eq(main.noise_bus.get_listeners(), floor2_listeners)
 
@@ -189,8 +188,8 @@ func test_descent_clears_noise_bubbles_and_old_listeners() -> void:
 	_key(KEY_RIGHT)
 	assert_eq(main.floor_index, 3)
 	assert_eq(noise_effects.get_child_count(), 0, "floor transition clears active bubbles")
-	for old_swarm in floor2_swarms:
-		assert_false(main.noise_bus.get_listeners().has(old_swarm))
+	for old_listener in floor2_listeners:
+		assert_false(main.noise_bus.get_listeners().has(old_listener))
 
 
 func test_same_seed_and_inputs_with_shots_give_identical_result() -> void:

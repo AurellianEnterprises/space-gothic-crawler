@@ -118,10 +118,10 @@ func test_ranged_enemy_warns_hits_and_dies_through_keys() -> void:
 
 
 func test_melee_key_kills_front_arc_demons_without_letting_them_act() -> void:
-	# Floor 3 spawns 3 basic demons so we can test front-left, front and a non-arc flank together.
+	# Floor 2 spawns four basic demons so we can test front-left, front and a non-arc flank together.
 	main.free()
 	main = load(MAIN_SCENE).instantiate()
-	main.floor_index = 3
+	main.floor_index = 2
 	viewport.add_child(main)
 	effects = main.get_node("World/AttackEffects")
 	await wait_process_frames(2)
@@ -136,7 +136,7 @@ func test_melee_key_kills_front_arc_demons_without_letting_them_act() -> void:
 	var demon_w: BasicDemon = main.enemies[2]
 	var other_enemies: Array[DamageableEntity] = main.enemies.slice(3)
 	var minibosses := 1 + int(main.floor_data.currency_room.has_area())
-	assert_eq(other_enemies.size(), CombatConfig.SWARM_GROUP_SIZE + 1 + minibosses)
+	assert_eq(other_enemies.size(), CombatConfig.SWARM_GROUP_SIZE + 2 + minibosses)
 	assert_true(other_enemies.any(func(e: Object) -> bool: return e is RangedUnit))
 	assert_true(other_enemies.back() is Miniboss)
 	demon_fl.cell = front_left
@@ -247,6 +247,7 @@ func test_on_screen_melee_and_ranged_buttons_damage_and_kill_demons() -> void:
 	add_child_autofree(root_main)
 	await wait_process_frames(2)
 
+	var survivors: Array = root_main.enemies.slice(2)
 	var melee_target: BasicDemon = root_main.enemies[0]
 	var ranged_target: BasicDemon = root_main.enemies[1]
 	melee_target.cell = Facing.cell_front_right(root_main.player.cell, Facing.Dir.NORTH)
@@ -264,8 +265,7 @@ func test_on_screen_melee_and_ranged_buttons_damage_and_kill_demons() -> void:
 		assert_eq(root_main.turns.get_turn(), 1 + shot)
 		assert_eq(ranged_target.hp, CombatConfig.BASIC_DEMON_HP - shot)
 	assert_false(ranged_target.is_alive(), "ranged button kills basic demon in four shots")
-	assert_eq(root_main.enemies.size(), 1 + int(root_main.floor_data.currency_room.has_area()))
-	assert_true(root_main.enemies.all(func(e: Object) -> bool: return e is Miniboss), "only minibosses are left")
+	assert_eq(root_main.enemies, survivors)
 
 
 func test_ranged_stops_at_wall_and_closed_door() -> void:
