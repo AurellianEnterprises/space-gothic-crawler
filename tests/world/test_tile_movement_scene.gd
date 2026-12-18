@@ -127,7 +127,7 @@ func test_range_highlights_use_two_distinct_non_red_non_blue_colors_and_track_ap
 	assert_true(view.dash_cells.is_empty())
 
 
-func test_tap_highlighted_tile_moves_or_dashes_swipe_moves_one_and_knight_tap_turns() -> void:
+func test_tap_highlighted_tile_moves_or_dashes_swipe_turns_and_knight_tap_turns() -> void:
 	var main: Node2D = load("res://scenes/main.tscn").instantiate()
 	main.run_seed = 42
 	main.floor_index = 1
@@ -139,7 +139,7 @@ func test_tap_highlighted_tile_moves_or_dashes_swipe_moves_one_and_knight_tap_tu
 	for dx in range(-2, 6):
 		lane.append(origin + Vector2i(dx, 0))
 	for dy in range(-6, 0):
-		lane.append(origin + Vector2i(0, dy))
+		lane.append(origin + Vector2i(-1, dy))
 	_clear_corridor(main, origin, lane)
 	await wait_process_frames(2)
 
@@ -152,16 +152,24 @@ func test_tap_highlighted_tile_moves_or_dashes_swipe_moves_one_and_knight_tap_tu
 	assert_eq(main.turns.get_turn(), 0)
 	await wait_process_frames(2)
 
-	# Swipe east moves 1 tile for 1 AP, completing turn 1 and refilling AP to 2.
+	# Swiping east again, toward the current facing, changes nothing and costs nothing.
 	var knight_pos: Vector2 = main.get_node("World/Knight").get_global_transform_with_canvas().origin
 	_swipe(viewport, knight_pos, Vector2(InputConfig.SWIPE_MIN_DISTANCE + 40.0, 0))
-	assert_eq(main.player.cell, origin + Vector2i(3, 0))
+	assert_eq(main.player.cell, short_target)
+	assert_eq(main.player.facing, Facing.Dir.EAST)
+	assert_eq(main.turns.action_points, 1)
+	assert_eq(main.turns.get_turn(), 0)
+
+	# Swipe south turns in place for 1 AP without moving, completing turn 1.
+	_swipe(viewport, knight_pos, Vector2(0, InputConfig.SWIPE_MIN_DISTANCE + 40.0))
+	assert_eq(main.player.cell, short_target)
+	assert_eq(main.player.facing, Facing.Dir.SOUTH)
 	assert_eq(main.turns.get_turn(), 1)
 	assert_eq(main.turns.action_points, 2)
 	await wait_process_frames(2)
 
 	# Tap a highlighted 3-step dash tile -> costs 2 AP and ends turn 2.
-	var dash_target := origin
+	var dash_target := origin + Vector2i(-1, 0)
 	_tap(viewport, _cell_screen_center(main, dash_target))
 	assert_eq(main.player.cell, dash_target)
 	assert_eq(main.player.facing, Facing.Dir.WEST)

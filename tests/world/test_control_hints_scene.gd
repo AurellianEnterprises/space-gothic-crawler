@@ -51,18 +51,12 @@ func test_swipe_and_tap_through_a_visible_hint_still_work() -> void:
 
 	var hand: TextureRect = hints.get_node("Hand")
 	assert_true(hand.visible)
+	assert_eq(hints.current_hint(), ControlHints.Hint.SWIPE)
 	_swipe(hand.get_global_rect().get_center(), Vector2(200, 0))
-	assert_eq(player.cell, Vector2i(3, 2), "swipe started on the hand still moves")
-	assert_eq(hints.current_hint(), ControlHints.Hint.TAP)
-
-	await wait_process_frames(1)
-	# Tap the north edge of the knight's own tile right through the visible tap hand.
-	var hand_rect := hand.get_global_rect()
-	var knight_north := Vector2(hand_rect.get_center().x, hand_rect.end.y - 10.0)
-	assert_true(hand_rect.has_point(knight_north))
-	_swipe(knight_north, Vector2.ZERO)
-	assert_eq(player.facing, Facing.Dir.NORTH, "tap on the hand still turns")
-	assert_eq(hints.current_hint(), ControlHints.Hint.NONE)
+	assert_eq(player.facing, Facing.Dir.EAST, "swipe started on the hand still turns")
+	assert_eq(player.cell, Vector2i(2, 2), "a swipe never moves")
+	assert_eq(hints.current_hint(), ControlHints.Hint.NONE, "the first turn teaches the swipe")
+	assert_false(hand.visible)
 
 
 func _load_main(floor_index := 1) -> void:
@@ -134,24 +128,26 @@ func test_main_tap_move_hand_hides_while_aiming() -> void:
 	assert_true(_short_move().has(_cell_under_hand()))
 
 
-func test_main_shows_tap_move_then_swipe_on_floor_one() -> void:
+func test_main_shows_tap_move_then_swipe_turn_on_floor_one() -> void:
 	_load_main(1)
 	assert_eq(_hints().current_hint(), ControlHints.Hint.TAP_MOVE)
 	await wait_process_frames(1)
 	var hand_rect := (_hints().get_node("Hand") as TextureRect).get_global_rect()
 	assert_lt(hand_rect.end.y, 1920.0 - InputConfig.BUTTON_BOTTOM_MARGIN - InputConfig.BUTTON_SIZE)
 	_tap_move()
-	assert_eq(_hints().current_hint(), ControlHints.Hint.SWIPE, "a tap-move doesn't teach swiping")
+	assert_eq(_hints().current_hint(), ControlHints.Hint.SWIPE, "a tap-move doesn't teach turning")
 	main.turns.submit_action(TurnAction.move())
-	assert_eq(_hints().current_hint(), ControlHints.Hint.TAP)
+	assert_eq(_hints().current_hint(), ControlHints.Hint.SWIPE, "a key move doesn't teach turning")
+	main.turns.submit_action(TurnAction.turn())
+	assert_eq(_hints().current_hint(), ControlHints.Hint.NONE)
 
 
-func test_main_swipe_first_still_leaves_tap_move_hint() -> void:
+func test_main_turn_first_still_leaves_tap_move_hint() -> void:
 	_load_main(1)
-	main.turns.submit_action(TurnAction.move())
+	main.turns.submit_action(TurnAction.turn())
 	assert_eq(_hints().current_hint(), ControlHints.Hint.TAP_MOVE)
 	_tap_move()
-	assert_eq(_hints().current_hint(), ControlHints.Hint.TAP)
+	assert_eq(_hints().current_hint(), ControlHints.Hint.NONE)
 
 
 func test_main_pulses_ap_row_once_when_points_run_out() -> void:

@@ -34,6 +34,7 @@ static func screen_to_cell(point: Vector2, world_transform: Transform2D) -> Vect
 
 ## Returns the action for a touch from start to end, or &"" if it means nothing
 ## (or if it is a tap outside the knight's own tile, handled as a tile tap).
+## A swipe anywhere turns the knight to face the swipe direction; it never moves.
 ## player_position is the player's center in the same coordinates.
 static func classify(
 	start: Vector2,
@@ -43,7 +44,7 @@ static func classify(
 ) -> StringName:
 	var travel := end - start
 	if travel.length() >= InputConfig.SWIPE_MIN_DISTANCE:
-		return GameActions.MOVES.find_key(main_direction(travel))
+		return GameActions.FACES.find_key(main_direction(travel))
 	if travel.length() > InputConfig.TAP_MAX_DISTANCE:
 		return &""
 	if not is_on_knight_tile(start, player_position, tile_px):

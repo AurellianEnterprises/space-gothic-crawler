@@ -117,7 +117,7 @@ ActionButtons --------------------------+
 - `GameActions` names the InputMap actions, which are defined in `project.godot`. `fire()` triggers
   one from code.
 - `InputConfig` is the one place for swipe and tap thresholds and the button layout, sizes and icons.
-- A swipe fires `move_*` (1 tile, 1 AP). A tap inside `TouchGestures.player_node`'s own tile
+- A swipe anywhere fires `face_*` for its main direction (turn in place, 1 AP; never moves). A tap inside `TouchGestures.player_node`'s own tile
   (`InputConfig.TAP_TURN_HALF_TILE`, outside `InputConfig.TAP_DEAD_ZONE`) fires `face_*` to turn
   in place (1 AP). A tap or desktop left-click on any other grid tile emits
   `TouchGestures.tile_tapped(cell)` (ignoring emulated duplicate mouse/touch events), which
@@ -404,8 +404,8 @@ Main
   leaving the menu close the popup without restarting. The overlay leaves
   the scene tree running so UI and visual effects can finish.
 - **Control hints** (`scripts/ui/control_hints.gd`, `ControlHints`; tunables in `HintConfig`) — a
-  wordless ghost hand on floor 1: a looping swipe until the first `MOVE`, then a looping tap until
-  the first `TURN`. The melee button (`ActionButtons.get_button`) pulses its `self_modulate` while
+  wordless ghost hand on floor 1: a tap on a highlighted tile until the first tile-tap `MOVE`, then
+  a looping swipe until the first `TURN`. The melee button (`ActionButtons.get_button`) pulses its `self_modulate` while
   `Main` reports an awake enemy orthogonally next to the knight, until the first `MELEE`. It learns
   from `TurnManager.player_acted` (`watch(turns)` each run); `Main` calls `set_floor` on floor entry
   and `set_enemy_adjacent` from `_refresh`. What's learned is a static, session-wide set, so a

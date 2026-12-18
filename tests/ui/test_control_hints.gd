@@ -1,5 +1,5 @@
 extends GutTest
-## ControlHints on its own: the swipe -> tap sequence, the melee pulse and when nothing shows.
+## ControlHints on its own: the swipe-to-turn hint, the melee pulse and when nothing shows.
 
 var turns: TurnManager
 var hints: ControlHints
@@ -33,14 +33,14 @@ func test_hints_never_catch_touches() -> void:
 	assert_eq(_hand().mouse_filter, Control.MOUSE_FILTER_IGNORE)
 
 
-func test_floor_one_shows_swipe_then_tap_then_nothing() -> void:
+func test_floor_one_shows_swipe_until_the_first_turn_then_nothing() -> void:
 	hints.set_floor(1)
 	assert_eq(hints.current_hint(), ControlHints.Hint.SWIPE)
 	assert_true(_hand().visible)
 	turns.submit_action(TurnAction.wait())
-	assert_eq(hints.current_hint(), ControlHints.Hint.SWIPE, "waiting isn't moving")
+	assert_eq(hints.current_hint(), ControlHints.Hint.SWIPE, "waiting isn't turning")
 	turns.submit_action(TurnAction.move())
-	assert_eq(hints.current_hint(), ControlHints.Hint.TAP)
+	assert_eq(hints.current_hint(), ControlHints.Hint.SWIPE, "moving isn't turning")
 	assert_true(_hand().visible)
 	turns.submit_action(TurnAction.turn())
 	assert_eq(hints.current_hint(), ControlHints.Hint.NONE)
