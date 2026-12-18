@@ -1185,10 +1185,10 @@ func _on_ranged_resolved(
 	path: Array[Vector2i],
 	stop_cell: Vector2i,
 	stop_reason: PlayerAttacks.RangedStop,
-	_hit_target: DamageableEntity,
+	hit_target: DamageableEntity,
 	_damage: int
 ) -> void:
-	_attack_effects.show_ranged(player.cell, player.facing, path, stop_cell, stop_reason)
+	_attack_effects.show_ranged(player.cell, player.facing, path, stop_cell, stop_reason, hit_target)
 	sound.play(&"shot")
 
 

@@ -169,3 +169,25 @@ func test_snapshot_restore_preserves_boss_pip_count_and_visibility() -> void:
 	assert_eq(pips.total_pips, 5)
 	assert_eq(pips.filled_pips, 4)
 	restored.free()
+
+
+func test_gun_hits_tint_each_boss_and_drain_a_quarter_pip_per_shot() -> void:
+	for depth in [1, CombatConfig.BOSS_FLOOR]:
+		_load_main(depth)
+		main._unregister_enemies()
+		var target: DamageableEntity = _warden() if depth == 1 else _boss()
+		var view := _view_for(target)
+		var bar := _pips_for(target)
+		var last := bar.total_pips - 1
+		main.player.facing = Facing.Dir.EAST
+		target.cell = main.player.cell + Vector2i.RIGHT
+		main.floor_data.grid.set_cell(target.cell, GridMapData.Cell.FLOOR)
+		main.floor_data.grid.cover.erase(target.cell)
+		assert_eq(bar.pip_fill(last), 1.0)
+		for i in range(1, 5):
+			assert_true(main.attacks.try_ranged_at(target.cell))
+			assert_lt(view.self_modulate.g, 0.25)
+			assert_gt(view.self_modulate.r, 1.0)
+			assert_true(bar.visible)
+			assert_eq(bar.pip_fill(last), 1.0 - i * 0.25)
+			assert_eq(bar.pip_fill(last - 1), 1.0)

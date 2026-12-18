@@ -69,7 +69,8 @@ details.
   Sweep). Pressing the ranged action toggles aim mode for free and highlights unblocked
   cells in a 5-tile, 45° forward cone (blocked by walls, closed doors and cover); tapping
   or clicking a cone tile fires along that ray, hits the first target (second with Piercing
-  Shot) and emits a noise bubble. Shove pushes an enemy one cell for 1 AP and can cancel a
+  Shot) and emits a noise bubble. A blue plasma ball bursts at each hit.
+  Shove pushes an enemy one cell for 1 AP and can cancel a
   warning. Spotters spread aggro one step to allies in line of sight. Basic demons pursue
   and herd the knight toward an awake visible ranged ally's firing lane; swarms wake in
   groups from nearby noise; ranged enemies (floors 2+) mark cardinal firing lanes and
@@ -80,7 +81,8 @@ details.
   (floors 4+) lob telegraphed electric, fire, vacuum or acid grenades over cover and
   enemies; and a slow, damage-resistant melee enemy (floors 6+) moves every other turn,
   reduces hits by 1 (minimum 1) and swipes two three-tile rows immediately, including as a
-  follow-up after being shoved. The Warden and final boss have health pips and turn toward
+  follow-up after being shoved. The Warden and final boss flash crimson on hits,
+  show partial HP in each melee-hit pip and turn toward
   heard noise without leaving their rooms or canceling active telegraphs.
 - Demons spawn in connected packs in separate non-start rooms when possible. Floors
   1-10 have 2, 2, 3, 3, 4, 4, 5, 5, 6 and 6 packs before streak bonuses. Each pack

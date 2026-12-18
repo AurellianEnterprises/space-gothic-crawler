@@ -437,7 +437,8 @@ func test_behavior_picks_replay_with_same_seed_and_keys() -> void:
 		_key(KEY_J)
 		assert_eq(effects.get_child(-1).get_child_count(), 5)
 		assert_true(main.attacks.try_ranged_at(first.cell))
-		assert_eq(effects.get_child(-1).points[1], WorldConfig.cell_center(second.cell))
+		var shot := effects.get_child(-1) as PlasmaShot
+		assert_eq(shot.destination, WorldConfig.cell_center(second.cell))
 		assert_eq([first.hp, second.hp], [0, 0])
 		watch_signals(main.attacks)
 		var destinations: Array = main.movement.reachable_cells().dash

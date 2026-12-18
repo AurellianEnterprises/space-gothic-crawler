@@ -9,7 +9,7 @@ const OUTLINE_COLOR := Color("#14151c") # Void
 const FILLED_COLOR := Color("#d9cfc1") # Bone
 const EMPTY_COLOR := Color("#3a3d4b") # Seam
 
-const PIP_WIDTH := 3
+const PIP_WIDTH := 4
 const PIP_HEIGHT := 2
 const PIP_GAP := 1
 const OUTLINE_PX := 1
@@ -124,6 +124,12 @@ func _update_visibility() -> void:
 	visible = _entity != null and _entity.is_alive() and _seen and total_pips > 0
 
 
+func pip_fill(index: int) -> float:
+	if index < 0 or index >= filled_pips:
+		return 0.0
+	return minf(1.0, float(_entity.hp - index * _melee_damage) / _melee_damage)
+
+
 func _draw() -> void:
 	if not visible or total_pips <= 0:
 		return
@@ -138,5 +144,7 @@ func _draw() -> void:
 	for i in total_pips:
 		var x := left + OUTLINE_PX + i * (PIP_WIDTH + PIP_GAP)
 		var y := top + OUTLINE_PX
-		var color := FILLED_COLOR if i < filled_pips else EMPTY_COLOR
-		draw_rect(Rect2(x, y, PIP_WIDTH, PIP_HEIGHT), color, true)
+		draw_rect(Rect2(x, y, PIP_WIDTH, PIP_HEIGHT), EMPTY_COLOR)
+		var fill := pip_fill(i)
+		if fill > 0.0:
+			draw_rect(Rect2(x, y, PIP_WIDTH * fill, PIP_HEIGHT), FILLED_COLOR)

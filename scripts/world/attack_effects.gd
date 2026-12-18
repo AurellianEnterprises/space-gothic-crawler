@@ -7,8 +7,6 @@ const _MELEE_COLOR := Color(1.0, 0.9, 0.6, 0.7)
 const _MELEE_INSET := 2.0
 const _MELEE_FLASH_SECONDS := 0.18
 
-const _RANGED_COLOR := Color(0.68, 0.9, 1.0, 0.95)
-const _RANGED_WIDTH := 3.0
 const _RANGED_FLASH_SECONDS := 0.2
 
 
@@ -56,16 +54,22 @@ func _flash_cells(cells: Array[Vector2i], color: Color) -> void:
 	tween.tween_callback(group.queue_free)
 
 
-## Draws a brief shot line along a ranged attack's path, including misses into walls.
+## Fly through the first hit when Piercing Shot continues beyond it.
 func show_ranged(
 	origin_cell: Vector2i,
 	facing: Facing.Dir,
 	path: Array[Vector2i],
 	stop_cell: Vector2i,
-	stop_reason: PlayerAttacks.RangedStop
+	stop_reason: PlayerAttacks.RangedStop,
+	first_hit: DamageableEntity
 ) -> void:
 	var end := _ranged_end_point(origin_cell, facing, path, stop_cell, stop_reason)
-	_streak(origin_cell, end, _RANGED_COLOR, _RANGED_WIDTH)
+	var impacts: Array[Vector2] = []
+	if first_hit != null:
+		impacts.append(WorldConfig.cell_center(first_hit.cell))
+	if stop_reason == PlayerAttacks.RangedStop.ENTITY and not impacts.has(end):
+		impacts.append(end)
+	add_child(PlasmaShot.new(WorldConfig.cell_center(origin_cell), end, impacts))
 
 
 func show_dash(origin: Vector2i, destination: Vector2i) -> void:
