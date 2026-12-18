@@ -139,7 +139,7 @@ func _earlier_spawns(data: FloorData, seed_value: int, depth: int) -> Array[Vect
 
 
 func test_floor_ramp_replay_and_spawn_exclusions() -> void:
-	var counts := [0, 0, 1, 1, 1, 2, 2, 2, 3, 3]
+	var counts := [0, 1, 1, 1, 2, 2, 2, 3, 3, 3]
 	for seed_value in [1, 42, 1337]:
 		for depth in range(1, 11):
 			var data := FloorGenerator.generate(seed_value, depth)

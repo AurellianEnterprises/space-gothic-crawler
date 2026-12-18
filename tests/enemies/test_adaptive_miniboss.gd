@@ -69,10 +69,10 @@ func test_director_thresholds_cheapest_cost_and_floor_estimate() -> void:
 	upgrades.restore_levels(all_maxed)
 	assert_eq(MinibossSpawner.cheapest_upgrade_cost(upgrades), -1)
 
-	# Floor currency estimate matches planned enemy tiers on floor 1 (2 demons + 1 warden = 7).
+	# Floor currency estimate matches planned enemy tiers on floor 1 (4 demons + 1 warden).
 	assert_eq(
 		MinibossSpawner.estimated_floor_currency(1, 42, 0),
-		CombatConfig.basic_demon_count_for_floor(1) * RewardConfig.NORMAL_KILL_CURRENCY
+		2 * CombatConfig.demon_pack_count_for_floor(1) * RewardConfig.NORMAL_KILL_CURRENCY
 		+ RewardConfig.MINIBOSS_KILL_CURRENCY
 	)
 

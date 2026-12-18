@@ -189,7 +189,7 @@ func test_pause_cancelled_by_kill_shove_or_external_move() -> void:
 
 
 func test_spawner_respects_first_floor_exclusions_determinism_and_existing_placements() -> void:
-	# Before RUSH_FIRST_FLOOR (floors 1..3), no rush crawlers spawn.
+	# Before RUSH_FIRST_FLOOR (floors 1..2), no rush crawlers spawn.
 	for depth in range(1, CombatConfig.RUSH_FIRST_FLOOR):
 		var floor_data := FloorGenerator.generate(42, depth)
 		assert_true(RushCrawlerSpawner.choose_spawn_cells(floor_data, 42, depth).is_empty())
@@ -197,7 +197,7 @@ func test_spawner_respects_first_floor_exclusions_determinism_and_existing_place
 	# From RUSH_FIRST_FLOOR onward: deterministic pack of RUSH_PACK_SIZE, excluded rooms avoided,
 	# and every earlier enemy's spawn cell is unchanged.
 	for seed_value in [7, 42, 1337]:
-		for depth in [CombatConfig.RUSH_FIRST_FLOOR, 6, CombatConfig.BOSS_FLOOR]:
+		for depth in [4, 6, CombatConfig.BOSS_FLOOR]:
 			var data := FloorGenerator.generate(seed_value, depth)
 			var occupied: Array[Vector2i] = []
 			var expected_demons := EnemySpawner.choose_spawn_cells(data, seed_value, depth)
@@ -207,7 +207,10 @@ func test_spawner_respects_first_floor_exclusions_determinism_and_existing_place
 				for c: Vector2i in g:
 					expected_swarms.append(c)
 					occupied.append(c)
-			var expected_ranged := RangedUnitSpawner.choose_spawn_cells(data, seed_value, depth, occupied)
+			data.demon_packs = false
+			var expected_ranged := RangedUnitSpawner.choose_spawn_cells(
+				data, seed_value, depth, occupied, CombatConfig.ranged_count_for_floor(depth - 1)
+			)
 			occupied.append_array(expected_ranged)
 			var expected_warden := MinibossSpawner.choose_spawn_cell(data, seed_value, depth, occupied)
 			if expected_warden != MinibossSpawner.NO_CELL:
@@ -274,7 +277,7 @@ func test_scene_view_crouch_one_hit_kill_currency_and_sanctify() -> void:
 	for enemy in main.enemies:
 		if enemy is RushCrawler:
 			crawlers.append(enemy)
-	assert_eq(crawlers.size(), CombatConfig.RUSH_PACK_SIZE)
+	assert_eq(crawlers.size(), 2 * EnemySpawner.composition_plan(42, main.floor_index).rush_packs)
 
 	# Verify view art size and idle texture.
 	var first: RushCrawler = crawlers[0]

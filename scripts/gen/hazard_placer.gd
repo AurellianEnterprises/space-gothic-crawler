@@ -142,11 +142,11 @@ static func _place_single_cells(
 ## Cells taken at floor start: the initial roster and the demonstration demon. Saves rebuild
 ## the same list, so placement never depends on where actors moved later.
 static func floor_start_occupied(
-	enemies: Array[DamageableEntity], demo: DemonstrationDemon
+	enemies: Array[DamageableEntity], demo: DemonstrationDemon, demon_packs: bool = true
 ) -> Array[Vector2i]:
 	var cells: Array[Vector2i] = []
 	for enemy in enemies:
-		if not enemy is Elite and not enemy is Grenadier and not enemy is SlowSwipe:
+		if not enemy is Elite and (demon_packs or not enemy is Grenadier) and not enemy is SlowSwipe:
 			cells.append(enemy.cell)
 	if demo != null:
 		cells.append(demo.cell)

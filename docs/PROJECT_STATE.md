@@ -71,16 +71,20 @@ details.
   Shot) and emits a noise bubble. Shove pushes an enemy one cell for 1 AP and can cancel a
   warning. Spotters spread aggro one step to allies in line of sight. Basic demons pursue
   and herd the knight toward an awake visible ranged ally's firing lane; swarms wake in
-  groups from nearby noise; ranged enemies (floors 3+) mark cardinal firing lanes and
+  groups from nearby noise; ranged enemies (floors 2+) mark cardinal firing lanes and
   patrol near investigated noises; diagonal shooters (floors 6+) mark violet diagonal lanes
-  and recheck blockers at impact; rush crawlers (floors 4+) telegraph jumps; elites
+  and recheck blockers at impact; rush crawlers (floors 3+) telegraph jumps; elites
   (floors 4+, or earlier at higher streak difficulty) telegraph close strikes and patrol
   near investigated noises; carriers (floors 5+) burst and leave acid pools; grenadiers
-  (floors 5+) lob telegraphed electric, fire, vacuum or acid grenades over cover and
+  (floors 4+) lob telegraphed electric, fire, vacuum or acid grenades over cover and
   enemies; and a slow, damage-resistant melee enemy (floors 6+) moves every other turn,
   reduces hits by 1 (minimum 1) and swipes two three-tile rows immediately, including as a
   follow-up after being shoved. The Warden and final boss have health pips and turn toward
   heard noise without leaving their rooms or canceling active telegraphs.
+- Demons spawn in connected packs in separate non-start rooms when possible. Floors
+  1-10 have 2, 2, 3, 3, 4, 4, 5, 5, 6 and 6 packs before streak bonuses. Each pack
+  has two basic demons or two rush crawlers. A ranged unit or grenadier accompanies
+  every crawler pair and some basic pairs. Old saves retain their current floor layout.
 - **Upgrades.** Defeating the Warden unlocks that floor's upgrade table. Switch between
   the list and tree, then confirm the basket to spend kill currency once per floor.
   Blade, Gun and Spirit use prerequisites. Wide Sweep adds both flanks, Piercing Shot

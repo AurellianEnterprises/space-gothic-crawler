@@ -1006,3 +1006,15 @@ func test_legacy_dash_utility_becomes_passive_discount() -> void:
 	assert_true(main.utility.ability is ShoveAbility)
 	assert_eq(main.utility.cooldown_remaining, 0)
 	assert_eq(main.turns.dash.cooldown, 3)
+
+
+func test_pre_pack_floor_resumes_and_keeps_legacy_placement_on_resave() -> void:
+	var old: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/core/pre_pack_save.json"))
+	var main := _spawn_main()
+	assert_eq(main.resume_from(old), OK)
+	var saved := RunSnapshot.capture(main)
+	assert_false(saved.demon_packs)
+	assert_eq(JSON.parse_string(JSON.stringify(saved.enemies)), old.enemies)
+	var copy := _spawn_main()
+	assert_eq(copy.resume_from(saved), OK)
+	assert_eq(RunSnapshot.capture(copy), saved)

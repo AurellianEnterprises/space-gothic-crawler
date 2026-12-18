@@ -105,10 +105,19 @@ static var DEFAULT_WARNING_TURNS: int = 1
 
 # --- Basic demon ---
 
-## Basic demon HP target (1 melee hit or 4 ranged shots).
+## Mixed packs per floor before streak bonuses.
+static var DEMON_PACK_BASE_COUNT: int = 2
+static var DEMON_PACK_FLOORS_PER_EXTRA: int = 2
+
+
+@warning_ignore("integer_division")
+static func demon_pack_count_for_floor(floor_index: int) -> int:
+	return DEMON_PACK_BASE_COUNT + maxi(floor_index - 1, 0) / DEMON_PACK_FLOORS_PER_EXTRA
+
+
 static var BASIC_DEMON_HP: int = 4
 
-## Basic demon spawn count ramp: 2 + (floor_index - 1) / 2 -> 2..6 across floors 1..10.
+## Legacy individual spawn count ramp: 2 + (floor_index - 1) / 2 -> 2..6 across floors 1..10.
 static var BASIC_DEMON_BASE_COUNT: int = 2
 static var BASIC_DEMON_FLOORS_PER_EXTRA: int = 2
 
@@ -121,7 +130,7 @@ static var RANGED_UNIT_HP: int = 2
 static var RANGED_UNIT_DAMAGE_HALF_HEARTS: int = 1
 static var RANGED_UNIT_RANGE: int = 5
 static var RANGED_UNIT_MIN_DISTANCE: int = 3
-static var RANGED_FIRST_FLOOR: int = 3
+static var RANGED_FIRST_FLOOR: int = 2
 static var RANGED_FLOORS_PER_EXTRA: int = 3
 
 # --- Diagonal shooter ---
@@ -145,7 +154,7 @@ static var GRENADIER_DAMAGE_HALF_HEARTS: int = 1
 static var GRENADIER_RANGE: int = 5
 static var GRENADIER_MIN_DISTANCE: int = 3
 static var GRENADIER_COOLDOWN_TURNS: int = 5
-static var GRENADIER_FIRST_FLOOR: int = 5
+static var GRENADIER_FIRST_FLOOR: int = 4
 static var GRENADIER_FLOORS_PER_EXTRA: int = 3
 static var GRENADIER_VACUUM_PULL_RANGE: int = 2
 static var GRENADIER_ACID_RADIUS: int = 2
@@ -192,7 +201,7 @@ static var RUSH_JUMP_GAP: int = 2
 static var RUSH_PACK_SIZE: int = 4
 
 ## First floor that spawns a rush crawler pack.
-static var RUSH_FIRST_FLOOR: int = 4
+static var RUSH_FIRST_FLOOR: int = 3
 
 # --- Miniboss (the Warden) ---
 
@@ -256,6 +265,6 @@ static func swarm_group_count_for_floor(floor_index: int) -> int:
 	return SWARM_BASE_GROUP_COUNT + (floor_index - SWARM_FIRST_FLOOR) / SWARM_FLOORS_PER_EXTRA_GROUP
 
 
-## Number of rush crawler packs to spawn on a floor (floors 1..3 -> 0; floors 4..10 -> 1).
+## Number of rush crawler packs to spawn on a floor (floors 1..2 -> 0; floors 3..10 -> 1).
 static func rush_pack_count_for_floor(floor_index: int) -> int:
 	return 1 if floor_index >= RUSH_FIRST_FLOOR else 0

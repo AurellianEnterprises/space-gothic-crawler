@@ -98,6 +98,7 @@ static func capture(main: Node) -> Dictionary:
 		"spike_cells": spike_cells,
 		"with_cover": not main.floor_data.grid.cover.is_empty(),
 		"room_mix": main.floor_data.room_mix,
+		"demon_packs": main.floor_data.demon_packs,
 		"format_version": FORMAT_VERSION,
 		"run_seed": int(main.run_seed),
 		"floor_index": int(main.floor_index),
@@ -440,6 +441,9 @@ static func _parse_with_defaults(data: Variant) -> Dictionary:
 	if not room_mix is bool:
 		return _fail()
 	var terrain := FloorGenerator.generate(seed_value, floor_index, with_cover, currency_chance, room_mix)
+	if not dict.get("demon_packs", false) is bool:
+		return _fail()
+	terrain.demon_packs = dict.get("demon_packs", false)
 	var paid: Variant = dict.get("currency_reward_granted", false)
 	if not paid is bool or (paid and not terrain.currency_room.has_area()):
 		return _fail()
@@ -452,7 +456,7 @@ static func _parse_with_defaults(data: Variant) -> Dictionary:
 	var initial := EnemySpawner.initial_roster(terrain, seed_value, floor_index,
 			PlayerState.new(terrain.start_cell), TelegraphBoard.new(), difficulty)
 	var demo := DemonstrationDemon.place(terrain, seed_value, floor_index, initial)
-	var occupied := HazardPlacer.floor_start_occupied(initial, demo)
+	var occupied := HazardPlacer.floor_start_occupied(initial, demo, terrain.demon_packs)
 	var electric := HazardPlacer.place(terrain, seed_value, floor_index, occupied)
 	if dict.has("electric_phases"):
 		if not _apply_electric_phases(dict.electric_phases, electric):

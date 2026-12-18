@@ -34,6 +34,7 @@ func test_every_config_number_is_listed_with_its_value() -> void:
 func test_floor_counts_match_the_count_functions() -> void:
 	var listed := _by_source()
 	var counts: Array[Callable] = [
+		CombatConfig.demon_pack_count_for_floor,
 		CombatConfig.basic_demon_count_for_floor,
 		CombatConfig.swarm_group_count_for_floor,
 		CombatConfig.ranged_count_for_floor,
@@ -167,3 +168,13 @@ func test_with_defaults_temporarily_restores_compiled_values() -> void:
 	assert_eq(CombatConfig.PLAYER_STARTING_MAX_HEARTS, default_hearts + 1)
 	assert_eq(CombatConfig.PLAYER_STARTING_MAX_HALF_HEARTS, default_half_hearts + 3)
 	assert_eq(UpgradeConfig.definitions[&"keen_edge"].max_level, default_max_level + 2)
+
+
+func test_demon_pack_defaults_and_unlocks() -> void:
+	var listed := _by_source()
+	assert_eq(listed["combat_config.gd: DEMON_PACK_BASE_COUNT"], 2)
+	assert_eq(listed["combat_config.gd: DEMON_PACK_FLOORS_PER_EXTRA"], 2)
+	assert_eq(listed["combat_config.gd: RANGED_FIRST_FLOOR"], 2)
+	assert_eq(listed["combat_config.gd: RUSH_FIRST_FLOOR"], 3)
+	assert_eq(listed["combat_config.gd: GRENADIER_FIRST_FLOOR"], 4)
+	assert_eq(listed["combat_config.gd: demon_pack_count_for_floor()"], [2, 2, 3, 3, 4, 4, 5, 5, 6, 6])

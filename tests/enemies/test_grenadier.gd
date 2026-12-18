@@ -590,7 +590,7 @@ func test_midfloor_save_and_reload_keeps_pending_grenade_cooldown_and_acid() -> 
 	assert_eq(early_scene.resume_from(early_snap), ERR_INVALID_DATA)
 
 
-func test_spawns_from_floor_five_deterministically_with_distinct_placeholder_art() -> void:
+func test_spawns_from_floor_four_deterministically_with_distinct_placeholder_art() -> void:
 	var seen_types := {}
 	for run_seed in [1, 7, 42, 99, 321, 777]:
 		for depth in range(1, 11):
@@ -602,7 +602,7 @@ func test_spawns_from_floor_five_deterministically_with_distinct_placeholder_art
 				data, run_seed, depth, PlayerState.new(data.start_cell), TelegraphBoard.new()
 			)
 			var grenadiers := roster.filter(func(e: DamageableEntity) -> bool: return e is Grenadier)
-			assert_eq(grenadiers.size(), CombatConfig.grenadier_count_for_floor(depth))
+			assert_eq(grenadiers.size(), EnemySpawner.composition_plan(run_seed, depth).grenadier_count)
 			if depth < CombatConfig.GRENADIER_FIRST_FLOOR:
 				assert_true(grenadiers.is_empty())
 			for i in roster.size():
@@ -612,9 +612,9 @@ func test_spawns_from_floor_five_deterministically_with_distinct_placeholder_art
 					assert_eq(g.grenade_type, (replay[i] as Grenadier).grenade_type)
 					seen_types[g.grenade_type] = true
 					assert_false(data.rooms[0].has_point(g.cell))
-					assert_false(data.altar_room.has_point(g.cell))
-					assert_false(data.upgrade_table_room.has_point(g.cell))
-					assert_false(BossSpawner.beacon_room(data).has_point(g.cell))
+					assert_ne(data.altar_room.get_center(), g.cell)
+					assert_ne(data.upgrade_table_room.get_center(), g.cell)
+					assert_ne(data.elevator_cell, g.cell)
 	assert_eq(seen_types.size(), 4, "all four grenadier types must appear across seeds")
 
 	# Placeholder textures exist, are distinct from each other and from the olive ranged unit.

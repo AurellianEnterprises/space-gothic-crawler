@@ -1,10 +1,9 @@
 class_name EnemySpawner
 extends RefCounted
-## Deterministically chooses spawn cells and constructs a floor's basic demons.
-##
-## Uses a private RngService instance seeded from (run_seed, floor_index) on the
-## "enemies" stream, matching FloorGenerator so spawning does not depend on call
-## order or alter active run streams.
+## Builds a floor roster from private seed streams. The standalone demon,
+## ranged, rush and grenadier paths reproduce pre-pack saves only.
+
+enum Pack { BASIC, RANGED, RUSH_RANGED, GRENADE, RUSH_GRENADE }
 
 const RngServiceScript := preload("res://scripts/core/rng_service.gd")
 
@@ -85,14 +84,66 @@ static func _collect_candidates(floor_data: FloorData) -> Array[Vector2i]:
 ## Difficulty 0 keeps the base per-floor rules unchanged; floors 1..2 never enable more than
 ## one dangerous archetype (ranged, rush, carrier, elite) at a time.
 static func composition_plan(run_seed: int, floor_index: int, difficulty: int = 0) -> Dictionary:
+	var plan := _spawn_counts(run_seed, floor_index, difficulty, false)
+	var service := RngServiceScript.new()
+	service.start_run(("%d:%d" % [run_seed, floor_index]).sha256_buffer().decode_s64(0))
+	var rng := service.stream(&"demon_templates")
+	service.free()
+	var templates := [Pack.BASIC]
+	if plan.ranged_count > 0:
+		templates.append(Pack.RANGED)
+		if plan.rush_packs > 0:
+			templates.append(Pack.RUSH_RANGED)
+	if plan.grenadier_count > 0:
+		templates.append(Pack.GRENADE)
+		if plan.rush_packs > 0:
+			templates.append(Pack.RUSH_GRENADE)
+
+	var count := CombatConfig.demon_pack_count_for_floor(floor_index)
+	if plan.extra_pack:
+		count += 1
+	plan.packs = []
+	plan.ranged_count = 0
+	plan.rush_packs = 0
+	plan.grenadier_count = 0
+	# Include each unlocked archetype, then roll the remaining packs freely.
+	var guaranteed := [Pack.BASIC]
+	if Pack.RUSH_RANGED in templates:
+		guaranteed.append(Pack.RUSH_RANGED)
+	elif Pack.RANGED in templates:
+		guaranteed.append(Pack.RANGED)
+	if Pack.GRENADE in templates:
+		guaranteed.append(Pack.GRENADE)
+	for i in count:
+		var kind: Pack = (
+			guaranteed[i] if i < guaranteed.size()
+			else templates[rng.randi_range(0, templates.size() - 1)]
+		)
+		plan.packs.append(kind)
+		plan.ranged_count += int(kind in [Pack.RANGED, Pack.RUSH_RANGED])
+		plan.rush_packs += int(kind in [Pack.RUSH_RANGED, Pack.RUSH_GRENADE])
+		plan.grenadier_count += int(kind in [Pack.GRENADE, Pack.RUSH_GRENADE])
+	return plan
+
+
+# Old saves need the exact pre-232 difficulty rolls, unlocks and placement order.
+@warning_ignore("integer_division")
+static func _spawn_counts(run_seed: int, floor_index: int, difficulty: int, legacy: bool) -> Dictionary:
+	var ranged_first := 3 if legacy else CombatConfig.RANGED_FIRST_FLOOR
+	var rush_first := 4 if legacy else CombatConfig.RUSH_FIRST_FLOOR
+	var grenade_first := 5 if legacy else CombatConfig.GRENADIER_FIRST_FLOOR
 	var capped := CombatConfig.difficulty_for_streak(difficulty)
 	var plan := {
-		"ranged_count": CombatConfig.ranged_count_for_floor(floor_index),
-		"rush_packs": CombatConfig.rush_pack_count_for_floor(floor_index),
+		"extra_pack": false,
+		"ranged_count": int(floor_index >= ranged_first),
+		"rush_packs": int(floor_index >= rush_first),
 		"carrier": floor_index >= CombatConfig.CARRIER_FIRST_FLOOR,
 		"elite": floor_index >= CombatConfig.ELITE_FIRST_FLOOR,
-		"grenadier_count": CombatConfig.grenadier_count_for_floor(floor_index),
+		"grenadier_count": int(floor_index >= grenade_first),
 	}
+	if legacy:
+		plan.ranged_count += maxi(0, floor_index - ranged_first) / 3
+		plan.grenadier_count += maxi(0, floor_index - grenade_first) / 3
 	if capped <= 0:
 		return plan
 
@@ -109,16 +160,18 @@ static func composition_plan(run_seed: int, floor_index: int, difficulty: int = 
 
 	var early_triggered: Array[StringName] = []
 	if plan.ranged_count == 0:
-		if ranged_roll < CombatConfig.early_spawn_chance(CombatConfig.RANGED_FIRST_FLOOR, floor_index, capped):
+		if ranged_roll < CombatConfig.early_spawn_chance(ranged_first, floor_index, capped):
 			early_triggered.append(&"ranged")
 	elif ranged_roll < float(capped) * CombatConfig.STREAK_EXTRA_RANGED_CHANCE_STEP:
 		plan.ranged_count += 1
+		plan.extra_pack = true
 
 	if plan.rush_packs == 0:
-		if rush_roll < CombatConfig.early_spawn_chance(CombatConfig.RUSH_FIRST_FLOOR, floor_index, capped):
+		if rush_roll < CombatConfig.early_spawn_chance(rush_first, floor_index, capped):
 			early_triggered.append(&"rush")
 	elif rush_roll < float(capped) * CombatConfig.STREAK_EXTRA_RUSH_CHANCE_STEP:
 		plan.rush_packs += 1
+		plan.extra_pack = true
 
 	if not plan.elite:
 		if elite_roll < CombatConfig.early_spawn_chance(CombatConfig.ELITE_FIRST_FLOOR, floor_index, capped):
@@ -128,6 +181,11 @@ static func composition_plan(run_seed: int, floor_index: int, difficulty: int = 
 		if carrier_roll < CombatConfig.early_spawn_chance(CombatConfig.CARRIER_FIRST_FLOOR, floor_index, capped):
 			early_triggered.append(&"carrier")
 
+	if not legacy and floor_index <= CombatConfig.EARLY_SAFE_MAX_FLOOR:
+		# Every rush template also contains a second dangerous archetype.
+		early_triggered.erase(&"rush")
+		if plan.ranged_count > 0:
+			early_triggered.clear()
 	if floor_index <= CombatConfig.EARLY_SAFE_MAX_FLOOR and early_triggered.size() > 1:
 		var chosen_idx := mini(int(early_pick_roll * early_triggered.size()), early_triggered.size() - 1)
 		early_triggered = [early_triggered[chosen_idx]]
@@ -151,21 +209,30 @@ static func initial_roster(
 	floor_data: FloorData, run_seed: int, floor_index: int, player: PlayerState,
 	telegraph_board: TelegraphBoard, difficulty: int = 0
 ) -> Array[DamageableEntity]:
-	var plan := composition_plan(run_seed, floor_index, difficulty)
+	var legacy := not floor_data.demon_packs
+	var plan := _spawn_counts(run_seed, floor_index, difficulty, true) if legacy else composition_plan(
+		run_seed, floor_index, difficulty
+	)
 	var result: Array[DamageableEntity] = []
 	var occupied: Array[Vector2i] = []
-	for demon in EnemySpawner.spawn_basic_demons(floor_data, run_seed, floor_index, player, null):
+	var demons: Array
+	if legacy:
+		demons = spawn_basic_demons(floor_data, run_seed, floor_index, player)
+	else:
+		demons = _spawn_packs(floor_data, run_seed, floor_index, player, telegraph_board, plan.packs)
+	for demon in demons:
 		occupied.append(demon.cell)
 		result.append(demon)
 	for unit in SwarmSpawner.spawn_swarm_groups(floor_data, run_seed, floor_index, player, null, occupied):
 		occupied.append(unit.cell)
 		result.append(unit)
-	for cell in RangedUnitSpawner.choose_spawn_cells(
-		floor_data, run_seed, floor_index, occupied, plan.ranged_count
-	):
-		var ranged := RangedUnit.new(cell, floor_data.grid, player, telegraph_board)
-		occupied.append(cell)
-		result.append(ranged)
+	if legacy:
+		for cell in RangedUnitSpawner.choose_spawn_cells(
+			floor_data, run_seed, floor_index, occupied, plan.ranged_count
+		):
+			var ranged := RangedUnit.new(cell, floor_data.grid, player, telegraph_board)
+			occupied.append(cell)
+			result.append(ranged)
 	var warden_cell := MinibossSpawner.choose_spawn_cell(floor_data, run_seed, floor_index, occupied)
 	var no_warden := warden_cell == MinibossSpawner.NO_CELL
 	if not no_warden:
@@ -183,13 +250,15 @@ static func initial_roster(
 		)
 		result.append(boss)
 		occupied.append(boss_cell)
-	for crawler in RushCrawlerSpawner.spawn_pack(
-		floor_data, run_seed, floor_index, player, telegraph_board, null, occupied, plan.rush_packs
-	):
-		occupied.append(crawler.cell)
-		result.append(crawler)
+	if legacy:
+		for crawler in RushCrawlerSpawner.spawn_pack(
+			floor_data, run_seed, floor_index, player, telegraph_board, null, occupied, plan.rush_packs
+		):
+			occupied.append(crawler.cell)
+			result.append(crawler)
+	var standalone_grenadiers: int = plan.grenadier_count if legacy else 0
 	var spawn_swiper := floor_index >= CombatConfig.SLOW_SWIPE_FIRST_FLOOR
-	if plan.carrier or plan.elite or plan.grenadier_count > 0 or spawn_swiper:
+	if plan.carrier or plan.elite or standalone_grenadiers > 0 or spawn_swiper:
 		var candidates := _special_enemy_candidates(floor_data, floor_index, occupied)
 		var service := RngServiceScript.new()
 		service.start_run(("%d:%d" % [run_seed, floor_index]).sha256_buffer().decode_s64(0))
@@ -211,7 +280,7 @@ static func initial_roster(
 			var index := service.stream(&"elite").randi_range(0, candidates.size() - 1)
 			var elite_cell: Vector2i = candidates.pop_at(index)
 			result.append(Elite.new(elite_cell, floor_data.grid, player, telegraph_board))
-		if (plan.grenadier_count > 0 or spawn_swiper) and not candidates.is_empty():
+		if (standalone_grenadiers > 0 or spawn_swiper) and not candidates.is_empty():
 			var breaches := HazardPlacer.place_breaches(
 				floor_data, run_seed, floor_index, occupied, strips, vents
 			)
@@ -224,7 +293,7 @@ static func initial_roster(
 			var grenadier_rng := service.stream(&"grenadiers")
 			var acid_seed := Grenadier.floor_acid_seed(run_seed, floor_index)
 			var types := Grenadier.Type.values()
-			for _i in mini(plan.grenadier_count, candidates.size()):
+			for _i in mini(standalone_grenadiers, candidates.size()):
 				var pick := grenadier_rng.randi_range(0, candidates.size() - 1)
 				var spawn_cell: Vector2i = candidates.pop_at(pick)
 				var g_type: Grenadier.Type = types[grenadier_rng.randi_range(0, types.size() - 1)]
@@ -307,3 +376,75 @@ static func from_dict(
 					floor_data.elevator_cell)
 	enemy.call(&"restore_state", row, turn)
 	return enemy
+
+
+static func _spawn_packs(
+	data: FloorData, run_seed: int, depth: int, player: PlayerState, board: TelegraphBoard, packs: Array
+) -> Array[DamageableEntity]:
+	var service := RngServiceScript.new()
+	service.start_run(("%d:%d" % [run_seed, depth]).sha256_buffer().decode_s64(0))
+	var rng := service.stream(&"demon_packs")
+	var grenades := service.stream(&"grenadiers")
+	service.free()
+	var free := {}
+	for cell in _collect_candidates(data):
+		free[cell] = true
+	if data.currency_room.has_area():
+		free.erase(data.currency_room.get_center())
+	var unused := data.rooms.slice(1)
+	var used: Array[Rect2i] = []
+	var result: Array[DamageableEntity] = []
+	for kind: Pack in packs:
+		var size := 2 if kind == Pack.BASIC else 3
+		var cells: Array[Vector2i] = []
+		for rooms in [unused, used]:
+			var choices: Array = rooms.duplicate()
+			while not choices.is_empty():
+				var room: Rect2i = choices.pop_at(rng.randi_range(0, choices.size() - 1))
+				cells = _connected_cells(data.grid, room, free, size, rng)
+				if not cells.is_empty():
+					if room in unused:
+						unused.erase(room)
+						used.append(room)
+					break
+			if not cells.is_empty():
+				break
+		if cells.is_empty():
+			continue
+		for cell in cells:
+			free.erase(cell)
+		for i in 2:
+			if kind in [Pack.RUSH_RANGED, Pack.RUSH_GRENADE]:
+				result.append(RushCrawler.new(cells[i], data.grid, player, board))
+			else:
+				result.append(BasicDemon.new(cells[i], data.grid, player))
+		if kind in [Pack.RANGED, Pack.RUSH_RANGED]:
+			result.append(RangedUnit.new(cells[2], data.grid, player, board))
+		elif kind in [Pack.GRENADE, Pack.RUSH_GRENADE]:
+			var types := Grenadier.Type.values()
+			var type: Grenadier.Type = types[grenades.randi_range(0, types.size() - 1)]
+			result.append(Grenadier.new(cells[2], data.grid, player, board, type,
+					Grenadier.floor_acid_seed(run_seed, depth)))
+	return result
+
+
+# Try other anchors if cover or occupied tiles isolate the first one.
+static func _connected_cells(
+	grid: GridMapData, room: Rect2i, free: Dictionary, size: int, rng: RandomNumberGenerator
+) -> Array[Vector2i]:
+	var anchors: Array[Vector2i] = []
+	for cell: Vector2i in free:
+		if room.has_point(cell):
+			anchors.append(cell)
+	while anchors.size() >= size:
+		var cells: Array[Vector2i] = [anchors.pop_at(rng.randi_range(0, anchors.size() - 1))]
+		var head := 0
+		while head < cells.size():
+			for neighbor in grid.get_neighbors(cells[head]):
+				if neighbor in anchors:
+					anchors.erase(neighbor)
+					cells.append(neighbor)
+					if cells.size() == size:
+						return cells
+			head += 1
+	return []
