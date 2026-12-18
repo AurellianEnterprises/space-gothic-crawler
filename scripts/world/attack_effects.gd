@@ -72,6 +72,11 @@ func show_dash(origin: Vector2i, destination: Vector2i) -> void:
 	_streak(origin, WorldConfig.cell_center(destination), Color(0.2, 0.55, 1.0), 6.0)
 
 
+## Floats "+amount" and the skull token above a cell, e.g. over a chest that was just opened.
+func show_currency_gain(cell: Vector2i, amount: int) -> void:
+	add_child(CurrencyPopup.new(cell, amount))
+
+
 func _streak(origin: Vector2i, end: Vector2, color: Color, width: float) -> void:
 	var line := Line2D.new()
 	line.width = width
