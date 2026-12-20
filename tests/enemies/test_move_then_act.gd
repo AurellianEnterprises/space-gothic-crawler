@@ -44,6 +44,23 @@ func test_diagonal_shooter_steps_onto_a_diagonal_and_warns_then_fires_next_turn(
 	assert_signal_emit_count(shooter.attack, "hit_player", 1)
 
 
+func test_diagonal_shooter_retreat_step_waits_a_turn_before_warning() -> void:
+	# Only (4,4), (3,4) and (3,3) are open, so there are no firing cells and the
+	# shooter falls back to backing off from the too-close knight onto a diagonal.
+	grid = GridMapData.new(Vector2i(11, 11), GridMapData.Cell.WALL)
+	for open_cell: Vector2i in [Vector2i(4, 4), Vector2i(3, 4), Vector2i(3, 3)]:
+		grid.set_cell(open_cell, GridMapData.Cell.FLOOR)
+	var shooter := DiagonalShooter.new(Vector2i(3, 4), grid, knight, board)
+	shooter.awake = true
+	shooter.take_turn(1)
+	assert_eq(shooter.cell, Vector2i(3, 3), "backs off onto the diagonal")
+	assert_false(shooter.attack.is_active(), "a retreat step gets no follow-up warning")
+	shooter.take_turn(2)
+	assert_eq(shooter.cell, Vector2i(3, 3))
+	assert_true(shooter.attack.is_active(), "warns on its next turn")
+	assert_has(board.active_cells(), knight.cell)
+
+
 func test_grenadier_on_cooldown_or_retreating_never_throws_after_moving() -> void:
 	knight.cell = Vector2i(5, 8)
 	var cooling := Grenadier.new(Vector2i(5, 2), grid, knight, board, Grenadier.Type.FIRE)
