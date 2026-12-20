@@ -294,6 +294,7 @@ func test_confirm_spends_applies_stats_uses_table_and_persists_until_restart() -
 	# Descending creates a fresh LOCKED table while keeping upgrades and currency.
 	_place_knight(main.floor_data.elevator_cell + Vector2i.LEFT, Facing.Dir.EAST)
 	_key(KEY_RIGHT)
+	main.get_node("Hud/ElevatorPopup").find_child("ConfirmElevator", true, false).pressed.emit()
 	assert_eq(main.floor_index, 2)
 	assert_eq(main.upgrade_table.state, UpgradeTable.State.LOCKED)
 	assert_eq(table_view.texture.resource_path, WorldConfig.UPGRADE_TABLE_LOCKED_TEXTURE)

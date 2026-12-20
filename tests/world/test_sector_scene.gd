@@ -27,6 +27,7 @@ func _step_onto_elevator() -> void:
 		event.physical_keycode = KEY_RIGHT
 		event.pressed = pressed
 		viewport.push_input(event)
+	main.get_node("Hud/ElevatorPopup").find_child("ConfirmElevator", true, false).pressed.emit()
 
 
 func _assert_shows_sector(floor_number: int) -> void:

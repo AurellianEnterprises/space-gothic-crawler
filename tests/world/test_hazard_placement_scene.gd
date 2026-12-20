@@ -23,8 +23,8 @@ func _electric(main: Node2D) -> Array[Hazard]:
 
 func _descend(main: Node2D) -> void:
 	main._unregister_enemies()
-	main._descending = true
 	main._on_turn_ended(main.turns.get_turn())
+	main._descend()
 
 
 func test_floor_with_hazards_shows_strips_and_count() -> void:

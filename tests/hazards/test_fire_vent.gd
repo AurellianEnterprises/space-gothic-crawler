@@ -36,8 +36,8 @@ func _room_of(data: FloorData, cell: Vector2i) -> Rect2i:
 
 func _descend(main: Node2D) -> void:
 	main._unregister_enemies()
-	main._descending = true
 	main._on_turn_ended(main.turns.get_turn())
+	main._descend()
 
 
 func test_vent_advances_only_after_last_action_point() -> void:

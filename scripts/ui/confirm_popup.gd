@@ -3,9 +3,10 @@ extends ColorRect
 ## Shared modal for restart and slot deletion. Add last to intercept outside taps.
 
 signal confirmed
+signal cancelled
 
 
-func _init(action: String) -> void:
+func _init(action: String, header: Control = null) -> void:
 	name = action + "Popup"
 	color = Color(0.0, 0.0, 0.0, 0.6)
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -17,9 +18,22 @@ func _init(action: String) -> void:
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override(&"separation", InputConfig.BUTTON_SPACING)
-	center.add_child(row)
+	if header == null:
+		center.add_child(row)
+	else:
+		var column := VBoxContainer.new()
+		column.add_theme_constant_override(&"separation", InputConfig.BUTTON_SPACING)
+		center.add_child(column)
+		column.add_child(header)
+		column.add_child(row)
 	add_icon(row, "Confirm" + action, WorldConfig.BUTTON_CONFIRM_TEXTURE, _confirm)
-	add_icon(row, "Cancel" + action, WorldConfig.BUTTON_CLOSE_TEXTURE, hide)
+	add_icon(row, "Cancel" + action, WorldConfig.BUTTON_CLOSE_TEXTURE, _cancel)
+
+
+func _cancel() -> void:
+	if is_visible_in_tree():
+		hide()
+		cancelled.emit()
 
 
 func _confirm() -> void:

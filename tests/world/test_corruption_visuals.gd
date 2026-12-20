@@ -31,8 +31,8 @@ func _scene(seed_value: int = 42, depth: int = 1, difficulty: int = 0) -> Node2D
 
 func _descend(main: Node2D) -> void:
 	main._unregister_enemies()
-	main._descending = true
 	main._on_turn_ended(main.turns.get_turn())
+	main._descend()
 
 
 func _snapshot_cells(view: CorruptionView) -> Dictionary:

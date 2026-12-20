@@ -119,6 +119,7 @@ func test_the_next_floor_has_a_new_undefeated_warden() -> void:
 	assert_true(main.is_miniboss_defeated)
 	main.player.cell = main.floor_data.elevator_cell + Vector2i.LEFT
 	_key(KEY_RIGHT)
+	main.get_node("Hud/ElevatorPopup").find_child("ConfirmElevator", true, false).pressed.emit()
 	assert_eq(main.floor_index, 2)
 	assert_false(main.is_miniboss_defeated)
 	assert_eq(_wardens().size(), 1)

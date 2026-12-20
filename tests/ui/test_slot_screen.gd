@@ -233,8 +233,8 @@ func test_turn_autosave_sees_the_ticked_utility_cooldown_on_every_floor() -> voi
 		assert_eq(screen.slots.read(1)["snapshot"], RunSnapshot.capture(main),
 				"floor %d: the save holds the cooldown after this turn's tick" % depth)
 		# Descend: the new floor creates a new PlayerUtility, which must still tick first.
-		main._descending = true
 		main._on_turn_ended(main.turns.get_turn())
+		main._descend()
 		main._unregister_enemies()
 	screen.free()
 
@@ -269,8 +269,8 @@ func test_descending_autosaves_the_new_floor() -> void:
 	screen.open_slot(3)
 	var main: Node = screen.main
 	main._unregister_enemies()
-	main._descending = true
 	main._on_turn_ended(main.turns.get_turn())
+	main._descend()
 	assert_eq(main.floor_index, 2)
 	assert_eq(screen.slots.summary(3)["floor_index"], 2)
 
@@ -297,8 +297,8 @@ func test_pause_menu_restart_saves_new_run_over_old_slot() -> void:
 	screen.open_slot(2)
 	var main: Node = screen.main
 	main._unregister_enemies()
-	main._descending = true
 	main._on_turn_ended(main.turns.get_turn())
+	main._descend()
 	assert_eq(screen.slots.summary(2)["floor_index"], 2)
 	main.get_node("Hud/PauseMenu").restart_requested.emit()
 	assert_eq(main.floor_index, 1)

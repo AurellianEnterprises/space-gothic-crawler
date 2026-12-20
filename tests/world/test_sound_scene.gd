@@ -201,6 +201,7 @@ func test_elevator_plays_once_on_descent() -> void:
 	main.sound.clear_history()
 	var movement := PlayerMovement.new(main.floor_data.grid, main.player, main.turns)
 	assert_true(movement.try_move(move_dir))
+	main.get_node("Hud/ElevatorPopup").find_child("ConfirmElevator", true, false).pressed.emit()
 	assert_eq(main.floor_index, 2)
 	assert_eq(main.sound.last_played, [&"elevator"] as Array[StringName])
 

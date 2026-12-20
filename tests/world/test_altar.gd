@@ -220,6 +220,7 @@ func test_sanctified_floors_survive_the_elevator_and_reset_on_restart() -> void:
 	_key(KEY_SPACE)
 	_place_knight(main.floor_data.elevator_cell + Vector2i.LEFT, Facing.Dir.EAST)
 	_key(KEY_RIGHT)
+	main.get_node("Hud/ElevatorPopup").find_child("ConfirmElevator", true, false).pressed.emit()
 	assert_eq(main.floor_index, 4)
 	assert_eq(main.demonstration.state, DemonstrationDemon.State.MENACING)
 	assert_true(main.get_node("World/DemonstrationDemon").visible)
