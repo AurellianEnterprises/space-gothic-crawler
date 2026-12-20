@@ -8,7 +8,8 @@
     when lined up at the 2-tile gap (jump still resolves next turn).
   - Ranged unit and diagonal shooter: `_try_fire` again after an awake chase step.
   - Grenadier: throws after a `_step_to_range` step when in range and sight.
-    Survival/retreat steps (cooldown or adjacent) never throw.
+    Survival/retreat steps (cooldown or adjacent) never throw. The turn its grenade
+    lands now ends there (cooldown still ticks); before, it also took a survival step.
   - Elite: starts its warning after a chase step that ends adjacent (not on patrol or
     investigation steps).
   - Carrier: still moves every other turn; a move that ends adjacent starts the burst.

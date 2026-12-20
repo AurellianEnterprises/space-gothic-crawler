@@ -122,8 +122,15 @@ func test_cooldown_five_turns_survival_distance_off_axis_and_cover() -> void:
 	assert_true(unit.attack.is_active())
 	assert_eq(unit.cooldown, CombatConfig.GRENADIER_COOLDOWN_TURNS)
 
-	# Keep knight within 5 tiles on turns 2..6 so only cooldown prevents throwing.
-	for turn in range(2, 7):
+	# Turn 2: the grenade lands. Resolving ends the turn, so it stays put,
+	# but the cooldown still ticks (#240).
+	unit.take_turn(2)
+	assert_false(unit.attack.is_active())
+	assert_eq(unit.cell, Vector2i(6, 3), "never moves on the turn its grenade lands")
+	assert_eq(unit.cooldown, CombatConfig.GRENADIER_COOLDOWN_TURNS - 1)
+
+	# Keep knight within 5 tiles on turns 3..6 so only cooldown prevents throwing.
+	for turn in range(3, 7):
 		unit.take_turn(turn)
 		assert_false(unit.attack.is_active(), "must not throw during cooldown turn %d" % turn)
 		assert_gte(NoiseBus.manhattan_distance(unit.cell, player.cell), CombatConfig.GRENADIER_MIN_DISTANCE)
@@ -150,6 +157,8 @@ func test_cooldown_five_turns_survival_distance_off_axis_and_cover() -> void:
 	hider.take_turn(1)
 	assert_true(hider.attack.is_active())
 	hider.take_turn(2)
+	assert_eq(hider.cell, Vector2i(5, 4), "stays put on the turn its grenade lands")
+	hider.take_turn(3)
 	assert_eq(hider.cell, Vector2i(5, 5), "steps behind pillar where knight's view is blocked")
 	assert_false(BasicDemon.has_line_of_sight(cover_grid, knight.cell, hider.cell))
 

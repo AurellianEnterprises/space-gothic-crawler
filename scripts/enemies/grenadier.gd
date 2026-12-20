@@ -152,8 +152,11 @@ func take_turn(turn: int) -> void:
 
 	if attack.is_active() and turn >= _due_turn:
 		_resolve_grenade(turn)
-		if not is_alive():
-			return
+		# Resolving a warning ends the turn (#240): the cooldown still ticks,
+		# but the grenadier never moves after its grenade lands.
+		if cooldown > 0:
+			cooldown -= 1
+		return
 
 	if not awake:
 		if not has_throw_sight(_grid, cell, _player.cell):
