@@ -62,19 +62,31 @@ func take_turn(turn: int) -> void:
 		return
 	if not awake:
 		return
-	var offset := _player.cell - cell
-	if offset.length_squared() == 1:
-		facing = _dir_from_offset(offset)
-		attack.begin(cell, [_player.cell], CombatConfig.ELITE_OR_MINIBOSS_DAMAGE_HALF_HEARTS, turn)
+	if _try_begin_warning(turn):
 		return
 	if patrolling:
 		_patrol_step()
 		return
+	var chasing := not investigating
 	var target := investigate_cell if investigating else _player.cell
+	var from_cell := cell
 	var progressed := cell != target and _step_toward(target)
 	if investigating and (cell == investigate_cell or not progressed):
 		investigating = false
 		patrolling = true
+	# Move, then act (#240): a chase step that ends next to the knight starts the warning now.
+	if chasing and cell != from_cell and is_alive():
+		_try_begin_warning(turn)
+
+
+## Starts the 1-turn warning on the knight's tile when adjacent. Returns true if it did.
+func _try_begin_warning(turn: int) -> bool:
+	var offset := _player.cell - cell
+	if offset.length_squared() != 1:
+		return false
+	facing = _dir_from_offset(offset)
+	attack.begin(cell, [_player.cell], CombatConfig.ELITE_OR_MINIBOSS_DAMAGE_HALF_HEARTS, turn)
+	return true
 
 
 func _patrol_step() -> void:

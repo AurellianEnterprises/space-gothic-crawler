@@ -3,7 +3,8 @@ extends DamageableEntity
 ## The Warden: a slow guard that never leaves its room or steps on the upgrade table.
 ##
 ## Each turn it does one thing: resolve its slam, warn of a new one, turn to face an
-## adjacent knight, or move. Its slam covers the same three-cell arc as the knight's melee.
+## adjacent knight, or move (and, if that move puts the knight in its arc, warn too, #240).
+## Its slam covers the same three-cell arc as the knight's melee.
 
 signal woke_up(miniboss: Miniboss)
 
@@ -60,9 +61,7 @@ func take_turn(turn: int) -> void:
 		awake = true
 		woke_up.emit(self)
 
-	var arc := PlayerAttacks.melee_cells_for(cell, facing)
-	if arc.has(_player.cell):
-		attack.begin(cell, arc, CombatConfig.ELITE_OR_MINIBOSS_DAMAGE_HALF_HEARTS, turn)
+	if _try_begin_slam(turn):
 		return
 	if _face(_player.cell - cell) or turn < _next_move_turn:
 		return
@@ -74,6 +73,17 @@ func take_turn(turn: int) -> void:
 			return
 		cell = next
 		_next_move_turn = turn + CombatConfig.MINIBOSS_MOVE_EVERY_N_TURNS
+		# Move, then act (#240): warn now if the knight is in the arc from the new tile.
+		_try_begin_slam(turn)
+
+
+## Starts the slam warning when the knight is in the current arc. Returns true if it did.
+func _try_begin_slam(turn: int) -> bool:
+	var arc := PlayerAttacks.melee_cells_for(cell, facing)
+	if not arc.has(_player.cell):
+		return false
+	attack.begin(cell, arc, CombatConfig.ELITE_OR_MINIBOSS_DAMAGE_HALF_HEARTS, turn)
+	return true
 
 
 ## Returns false, changing nothing, unless step is one cardinal cell.

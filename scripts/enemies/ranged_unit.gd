@@ -172,6 +172,9 @@ func take_turn(turn: int) -> void:
 		if _try_break_door(next):
 			return
 		cell = next
+		# Move, then act (#240): a chase step into a clear lane starts the warning now.
+		if is_alive():
+			_try_fire(turn)
 
 
 ## Locks a straight lane through the knight when one is in range. Returns true if it fired.

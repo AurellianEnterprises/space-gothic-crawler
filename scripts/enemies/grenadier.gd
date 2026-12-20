@@ -171,15 +171,22 @@ func take_turn(turn: int) -> void:
 		_step_survival()
 		return
 
-	if (
-		not attack.is_active()
-		and dist <= CombatConfig.GRENADIER_RANGE
-		and has_throw_sight(_grid, cell, _player.cell)
-	):
+	if _can_throw():
 		_throw_grenade(turn)
 		return
 
-	_step_to_range()
+	# Move, then act (#240): a step into range and sight throws this same turn.
+	if _step_to_range() and is_alive() and _can_throw():
+		_throw_grenade(turn)
+
+
+## True when no grenade is in flight and the knight is in range and throwing sight.
+func _can_throw() -> bool:
+	return (
+		not attack.is_active()
+		and NoiseBus.manhattan_distance(cell, _player.cell) <= CombatConfig.GRENADIER_RANGE
+		and has_throw_sight(_grid, cell, _player.cell)
+	)
 
 
 func _throw_grenade(turn: int) -> void:
@@ -402,21 +409,24 @@ static func _score_greater(a: Array[int], b: Array[int]) -> bool:
 	return false
 
 
-func _step_to_range() -> void:
+## Steps 1 tile toward the knight. Returns true only if it actually moved
+## (breaking a door or staying put returns false).
+func _step_to_range() -> bool:
 	var actors := _actors()
 	var blocked := func(tile: Vector2i) -> bool:
 		return tile != _player.cell and (_occupied(tile, actors) or _grid.is_hazard_blocked_for_enemy(tile))
 	var route := DoorBreaking.path(_grid, cell, {_player.cell: true}, blocked)
 	if route.is_empty():
-		return
+		return false
 	var next := route[0]
 	if _grid.get_cell(next) == GridMapData.Cell.DOOR_CLOSED:
 		_face_toward(next - cell)
 		DoorBreaking.try_break(_grid, next)
-		return
+		return false
 	if next == _player.cell or NoiseBus.manhattan_distance(next, _player.cell) <= 1:
-		return
+		return false
 	_move_to(next)
+	return true
 
 
 func _move_to(next: Vector2i) -> void:

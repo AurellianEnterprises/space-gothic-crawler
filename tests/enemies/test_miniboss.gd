@@ -77,7 +77,8 @@ func test_never_leaves_the_room_or_enters_taken_cells() -> void:
 		assert_false(warden.cell in [TABLE, player.cell, demon.cell])
 		if warden.cell != before:
 			assert_gte(turn - last_move, CombatConfig.MINIBOSS_MOVE_EVERY_N_TURNS)
-			assert_false(attacking or warden.attack.is_active(), "moves or attacks, never both")
+			# Move, then act (#240): it may warn after moving, but never moves on a resolve turn.
+			assert_false(attacking, "never moves while a warning resolves")
 			last_move = turn
 	assert_gt(last_move, 0)
 

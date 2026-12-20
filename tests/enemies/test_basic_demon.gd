@@ -108,24 +108,45 @@ func test_bresenham_diagonal_line_of_sight() -> void:
 	assert_ne(demon.cell, Vector2i(1, 1))
 
 
-func test_awake_demon_moves_closer_then_attacks_on_following_turn() -> void:
+func test_awake_demon_moves_next_to_knight_and_attacks_in_same_turn() -> void:
 	var demon := _make_demon(Vector2i(6, 4), true)
 	watch_signals(demon)
 
-	# Turn 1: 2 cells away -> steps to (5, 4), no move-and-attack in one turn.
+	# Turn 1: 2 cells away -> steps to (5, 4) and hits in the same turn (#240).
 	turns.submit_action(TurnAction.wait())
 	assert_eq(demon.cell, Vector2i(5, 4))
 	assert_eq(demon.facing, W)
-	assert_signal_not_emitted(demon, "attacked_player")
-
-	# Turn 2: adjacent at (5, 4) -> attacks without moving.
-	turns.submit_action(TurnAction.wait())
-	assert_eq(demon.cell, Vector2i(5, 4))
+	assert_signal_emit_count(demon, "moved", 1)
 	assert_signal_emit_count(demon, "attacked_player", 1)
 	assert_eq(
 		get_signal_parameters(demon, "attacked_player"),
 		[demon, CombatConfig.NORMAL_DEMON_DAMAGE_HALF_HEARTS, Vector2i(5, 4), E]
 	)
+
+	# Turn 2: adjacent at (5, 4) -> attacks without moving.
+	turns.submit_action(TurnAction.wait())
+	assert_eq(demon.cell, Vector2i(5, 4))
+	assert_signal_emit_count(demon, "moved", 1)
+	assert_signal_emit_count(demon, "attacked_player", 2)
+
+
+func test_demon_never_moves_after_attacking_or_breaking_a_door() -> void:
+	var demon := _make_demon(Vector2i(5, 4), true)
+	watch_signals(demon)
+	turns.submit_action(TurnAction.wait())
+	assert_eq(demon.cell, Vector2i(5, 4))
+	assert_signal_not_emitted(demon, "moved")
+	assert_signal_emit_count(demon, "attacked_player", 1)
+
+	# A door between the demon and the knight: breaking it uses the whole turn.
+	var other := _make_demon(Vector2i(4, 2), true)
+	watch_signals(other)
+	grid.set_cell(Vector2i(4, 3), GridMapData.Cell.DOOR_CLOSED)
+	demon.take_damage(demon.hp)
+	turns.submit_action(TurnAction.wait())
+	assert_eq(other.cell, Vector2i(4, 2))
+	assert_signal_not_emitted(other, "moved")
+	assert_signal_not_emitted(other, "attacked_player")
 
 
 func test_attacks_report_half_heart_damage_and_direction_from_all_four_sides() -> void:

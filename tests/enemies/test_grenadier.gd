@@ -94,18 +94,23 @@ func test_wall_and_closed_door_block_throw_sight_and_out_of_range_waits() -> voi
 		assert_false(unit.awake)
 		assert_false(unit.attack.is_active())
 		unit.awake = true
+		assert_false(Grenadier.has_throw_sight(blocked_grid, unit.cell, knight.cell), "wall or closed door must block throw")
 		unit.take_turn(2)
-		assert_false(unit.attack.is_active(), "wall or closed door must block throw")
+		# It may not throw from behind the blocker, so it steps; from the new tile it
+		# throws in the same turn only if that tile has throwing sight (#240).
+		assert_ne(unit.cell, Vector2i(5, 2))
+		assert_eq(
+			unit.attack.is_active(),
+			Grenadier.has_throw_sight(blocked_grid, unit.cell, knight.cell)
+		)
 
 	# Manhattan distance 6 is out of range (max 5).
 	player.cell = Vector2i(6, 8)
 	var far := Grenadier.new(Vector2i(6, 2), grid, player, board, Grenadier.Type.FIRE)
 	far.take_turn(1)
 	assert_true(far.awake)
-	assert_false(far.attack.is_active())
 	assert_eq(far.cell, Vector2i(6, 3), "approaches into range 5")
-	far.take_turn(2)
-	assert_true(far.attack.is_active(), "throws once within Manhattan 5")
+	assert_true(far.attack.is_active(), "throws the same turn it steps within Manhattan 5 (#240)")
 
 
 func test_cooldown_five_turns_survival_distance_off_axis_and_cover() -> void:

@@ -6,7 +6,8 @@ extends DamageableEntity
 ##
 ## Each turn it does one thing, in this order: resolve its warning, slam a knight in its
 ## front arc, shoot a knight in a clear lane 2 to 5 cells away, turn to face an adjacent
-## knight, or step toward the knight.
+## knight, or step toward the knight. A step that puts the knight in its arc or lane also
+## starts that warning in the same turn (#240).
 
 signal woke_up(boss: FinalBoss)
 
@@ -68,14 +69,7 @@ func take_turn(turn: int) -> void:
 		awake = true
 		woke_up.emit(self)
 
-	var arc := PlayerAttacks.melee_cells_for(cell, facing)
-	if arc.has(_player.cell):
-		attack.begin(cell, arc, CombatConfig.BOSS_ARC_DAMAGE_HALF_HEARTS, turn)
-		return
-	var lane := lane_toward(_player.cell)
-	if not lane.is_empty():
-		_face((_player.cell - cell).sign())
-		attack.begin(cell, lane, CombatConfig.BOSS_LANE_DAMAGE_HALF_HEARTS, turn)
+	if _try_begin_warning(turn):
 		return
 	if _face(_player.cell - cell):
 		return
@@ -86,6 +80,22 @@ func take_turn(turn: int) -> void:
 		if DoorBreaking.try_break(_grid, next):
 			return
 		cell = next
+		# Move, then act (#240): warn now if the knight is in the arc or lane from the new tile.
+		_try_begin_warning(turn)
+
+
+## Starts an arc slam or lane shot warning if the knight is in either. Returns true if it did.
+func _try_begin_warning(turn: int) -> bool:
+	var arc := PlayerAttacks.melee_cells_for(cell, facing)
+	if arc.has(_player.cell):
+		attack.begin(cell, arc, CombatConfig.BOSS_ARC_DAMAGE_HALF_HEARTS, turn)
+		return true
+	var lane := lane_toward(_player.cell)
+	if not lane.is_empty():
+		_face((_player.cell - cell).sign())
+		attack.begin(cell, lane, CombatConfig.BOSS_LANE_DAMAGE_HALF_HEARTS, turn)
+		return true
+	return false
 
 
 ## The cells it would warn for a lane shot at target, or none if target isn't in a clear

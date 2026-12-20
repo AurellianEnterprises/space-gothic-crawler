@@ -19,14 +19,14 @@ func test_slow_pursuit_then_locked_burst() -> void:
 	assert_eq(unit.cell, Vector2i(4, 3))
 	unit.take_turn(2)
 	assert_eq(unit.cell, Vector2i(4, 3))
+	# Move, then act (#240): the cadence step lands next to the knight and warns this turn.
 	unit.take_turn(3)
 	assert_eq(unit.cell, Vector2i(4, 4))
-	unit.take_turn(4)
 	assert_eq(board.active_cells().size(), 5)
 	for offset in [Vector2i.ZERO, Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
 		assert_has(board.active_cells(), unit.cell + offset)
 	assert_signal_not_emitted(unit.attack, "hit_player")
-	unit.take_turn(5)
+	unit.take_turn(4)
 	assert_signal_emitted_with_parameters(unit.attack, "hit_player", [2, unit.cell])
 	assert_false(unit.is_alive())
 	assert_true(board.active_cells().is_empty())

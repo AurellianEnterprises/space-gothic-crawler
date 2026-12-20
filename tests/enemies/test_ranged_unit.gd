@@ -63,7 +63,8 @@ func test_approach_retreat_and_hold_at_minimum_distance() -> void:
 	player.cell = Vector2i(5, 7)
 	unit.take_turn(1)
 	assert_eq(unit.cell, Vector2i(5, 2))
-	assert_false(unit.attack.is_active())
+	assert_true(unit.attack.is_active(), "a step into a clear lane warns in the same turn (#240)")
+	assert_eq(board.active_cells().back(), Vector2i(5, 7))
 	player.cell = Vector2i(6, 4)
 	unit.take_turn(2)
 	assert_eq(unit.cell, Vector2i(5, 2))
@@ -121,11 +122,12 @@ func test_seeded_spawn_replays_approach_and_warning() -> void:
 		var warnings := TelegraphBoard.new()
 		var enemy := RangedUnit.new(start, arena, knight, warnings)
 		var trace := []
-		for turn in range(1, 4):
+		# Turn 1 steps into range and warns in the same turn (#240); turn 2 fires.
+		for turn in range(1, 3):
 			enemy.take_turn(turn)
 			trace.append([enemy.cell, warnings.active_cells()])
 		assert_eq(enemy.cell, start + Vector2i.RIGHT)
-		assert_eq(trace[1][1].size(), 5)
+		assert_eq(trace[0][1].size(), 5)
 		assert_true(warnings.active_cells().is_empty())
 		traces.append(trace)
 	assert_eq(traces[0], traces[1])

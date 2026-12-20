@@ -122,7 +122,7 @@ func test_wake_method_wakes_living_peers_and_skips_dead_ones() -> void:
 	assert_signal_emit_count(c, "woke_up", 1)
 
 
-func test_awake_unit_moves_then_attacks_never_both_and_reports_four_sides() -> void:
+func test_awake_unit_moves_then_attacks_same_turn_and_reports_four_sides() -> void:
 	var unit := _make_unit(Vector2i(6, 4), true)
 	watch_signals(unit)
 
@@ -131,20 +131,22 @@ func test_awake_unit_moves_then_attacks_never_both_and_reports_four_sides() -> v
 	assert_eq(unit.cell, Vector2i(6, 4))
 	assert_signal_not_emitted(unit, "attacked_player")
 
-	# Turn 1: 2 cells away -> steps to (5, 4) without attacking.
+	# Turn 1: 2 cells away -> steps to (5, 4) and attacks in the same turn (#240).
 	turns.submit_action(TurnAction.wait())
 	assert_eq(unit.cell, Vector2i(5, 4))
 	assert_eq(unit.facing, W)
-	assert_signal_not_emitted(unit, "attacked_player")
-
-	# Turn 2: adjacent -> attacks for 1 half-heart without moving.
-	turns.submit_action(TurnAction.wait())
-	assert_eq(unit.cell, Vector2i(5, 4))
+	assert_signal_emit_count(unit, "moved", 1)
 	assert_signal_emit_count(unit, "attacked_player", 1)
 	assert_eq(
 		get_signal_parameters(unit, "attacked_player"),
 		[unit, CombatConfig.SWARM_UNIT_DAMAGE_HALF_HEARTS, Vector2i(5, 4), E]
 	)
+
+	# Turn 2: adjacent -> attacks for 1 half-heart without moving.
+	turns.submit_action(TurnAction.wait())
+	assert_eq(unit.cell, Vector2i(5, 4))
+	assert_signal_emit_count(unit, "moved", 1)
+	assert_signal_emit_count(unit, "attacked_player", 2)
 
 	var cases := [
 		[Vector2i(4, 3), N, S],

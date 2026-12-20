@@ -85,6 +85,12 @@ details.
   follow-up after being shoved. The Warden and final boss flash crimson on hits,
   show partial HP in each melee-hit pip and turn toward
   heard noise without leaving their rooms or canceling active telegraphs.
+- Move, then act (#240): an enemy that chases 1 tile and ends able to attack, fire or
+  start its telegraph does so in the same turn (melee demons, swarms and rush crawlers
+  hit; crawlers can also crouch; ranged, diagonal, grenadier, elite, carrier, Warden and
+  boss start their 1-turn warning; slow swipes swing). No enemy moves more than 1 tile
+  per turn or moves after acting; door breaks, patrols, investigations, retreats, facing
+  turns and cadence waits get no follow-up. The knight keeps 2 AP.
 - Demons spawn in connected packs in separate non-start rooms when possible. Floors
   1-10 have 2, 2, 3, 3, 4, 4, 5, 5, 6 and 6 packs before streak bonuses. Each pack
   has two basic demons or two rush crawlers. A ranged unit or grenadier accompanies

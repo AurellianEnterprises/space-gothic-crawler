@@ -33,15 +33,25 @@ func take_turn(turn: int) -> void:
 			return
 		awake = true
 		woke_up.emit(self)
-	var offset := _player.cell - cell
-	if offset.length_squared() == 1:
-		facing = _dir_from_offset(offset)
-		var zone: Array[Vector2i] = [cell]
-		zone.append_array(_grid.get_neighbors(cell))
-		attack.begin(cell, zone, CombatConfig.CARRIER_BURST_HALF_HEARTS, turn)
-	elif turn >= next_move_turn:
+	if _try_attack(turn):
+		return
+	if turn >= next_move_turn:
+		# BasicDemon's move calls our _try_attack after a step (#240), so a step that
+		# ends next to the knight starts the burst warning this same turn.
 		super(turn)
 		next_move_turn = turn + 2
+
+
+## The carrier's "attack" is its burst warning: starts it when cardinally adjacent.
+func _try_attack(turn: int) -> bool:
+	var offset := _player.cell - cell
+	if offset.length_squared() != 1:
+		return false
+	facing = _dir_from_offset(offset)
+	var zone: Array[Vector2i] = [cell]
+	zone.append_array(_grid.get_neighbors(cell))
+	attack.begin(cell, zone, CombatConfig.CARRIER_BURST_HALF_HEARTS, turn)
+	return true
 
 
 func to_dict() -> Dictionary:

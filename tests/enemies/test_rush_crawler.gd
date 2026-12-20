@@ -96,19 +96,29 @@ func test_one_empty_tile_or_unaligned_does_not_pause_or_jump() -> void:
 	assert_true(turns.submit_action(TurnAction.wait()))
 	assert_false(crawler.paused)
 	assert_true(board.active_cells().is_empty())
-	assert_true(hits.is_empty(), "moving and attacking never share a turn")
-	# Steps one cell cardinally (to (4,5), adjacent to knight).
+	# Steps one cell cardinally (to (4,5), adjacent to knight) and attacks that turn (#240).
 	assert_eq(absi(crawler.cell.x - 3) + absi(crawler.cell.y - 5), 1)
 	assert_eq(crawler.cell, Vector2i(4, 5))
+	assert_eq(hits.size(), 1, "a step next to the knight attacks in the same turn")
 
-	# Diagonal/unaligned crawler at (2, 4) steps one tile toward setup cell (2, 5).
+	# Unaligned crawler at (2, 4) steps one tile to setup cell (2, 5) and crouches that
+	# same turn (#240), then jumps on its next turn.
 	var diag := _make_crawler(Vector2i(2, 4))
 	player.cell = Vector2i(5, 5)
 	crawler.take_damage(99)
+	hits.clear()
 	assert_true(turns.submit_action(TurnAction.wait()))
-	assert_false(diag.paused)
-	assert_true(board.active_cells().is_empty())
 	assert_eq(diag.cell, Vector2i(2, 5))
+	assert_true(diag.paused)
+	assert_eq(diag.facing, Facing.Dir.EAST)
+	assert_eq(board.active_cells().size(), 3)
+	assert_has(board.active_cells(), Vector2i(5, 5))
+	var diag_hits: Array = []
+	diag.attacked_player.connect(func(_c, dmg, _f, _d) -> void: diag_hits.append(dmg))
+	assert_true(turns.submit_action(TurnAction.wait()))
+	assert_eq(diag.cell, Vector2i(4, 5))
+	assert_false(diag.paused)
+	assert_eq(diag_hits.size(), 1)
 
 
 func test_adjacent_at_turn_start_attacks_normally_and_never_diagonally() -> void:
@@ -116,18 +126,19 @@ func test_adjacent_at_turn_start_attacks_normally_and_never_diagonally() -> void
 	var hits: Array = []
 	diag.attacked_player.connect(func(_c, dmg, _f, _d) -> void: hits.append(dmg))
 
-	# Diagonal to knight (5,5): never attacks diagonally, steps one cell instead.
+	# Diagonal to knight (5,5): never attacks diagonally, so it steps one cell first,
+	# then attacks from the new cardinal cell in the same turn (#240).
 	assert_true(turns.submit_action(TurnAction.wait()))
-	assert_true(hits.is_empty())
 	assert_eq(absi(diag.cell.x - 4) + absi(diag.cell.y - 4), 1)
 	assert_ne(diag.cell, player.cell)
+	assert_eq(hits.size(), 1)
 
 	# Now cardinally adjacent to (5,5): attacks in place without moving or pausing.
 	var adj_cell := diag.cell
 	assert_true(turns.submit_action(TurnAction.wait()))
 	assert_eq(diag.cell, adj_cell)
 	assert_false(diag.paused)
-	assert_eq(hits.size(), 1)
+	assert_eq(hits.size(), 2)
 
 
 func test_blocked_landing_tile_holds_pause_and_knight_cell_is_never_entered() -> void:
@@ -184,8 +195,11 @@ func test_pause_cancelled_by_kill_shove_or_external_move() -> void:
 	assert_true(c3.paused)
 	c3.cell = Vector2i(2, 6)
 	assert_true(turns.submit_action(TurnAction.wait()))
-	assert_false(c3.paused)
+	# The old crouch is dropped (no jump); it steps back to (2, 5) and crouches anew there (#240).
 	assert_ne(c3.cell, Vector2i(4, 5))
+	assert_eq(c3.cell, Vector2i(2, 5))
+	assert_true(c3.paused)
+	assert_eq(c3.jump_landing_cell(), Vector2i(4, 5))
 
 
 func test_spawner_respects_first_floor_exclusions_determinism_and_existing_placements() -> void:
