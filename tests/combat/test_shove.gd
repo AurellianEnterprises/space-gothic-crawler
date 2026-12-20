@@ -84,7 +84,8 @@ func test_awake_demon_walks_back_and_slot_can_swap_during_cooldown() -> void:
 	turns.submit_action(TurnAction.wait())
 	assert_eq(demon.cell, FRONT)
 	assert_signal_emitted(demon, "moved")
-	assert_signal_not_emitted(demon, "attacked_player")
+	# An awake demon is not interrupted, so its step back next to the knight also hits (#240).
+	assert_signal_emit_count(demon, "attacked_player", 1)
 	slot.equip(DummyAbility.new())
 	assert_true(slot.try_use())
 	assert_eq(turns.get_turn(), 2)

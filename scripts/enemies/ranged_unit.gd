@@ -13,6 +13,8 @@ var patrolling := false
 var investigate_cell := Vector2i.ZERO
 ## True only while this unit's own door break (and its noise) is resolving.
 var _breaking_door := false
+## Set by _choose_step when this turn's step backs away from a too-close knight (#240).
+var _retreating := false
 var attack: TelegraphedAttack
 var _grid: GridMapData
 var _player: PlayerState
@@ -166,12 +168,17 @@ func take_turn(turn: int) -> void:
 		return
 
 	var delta := _player.cell - cell
+	_retreating = false
 	var next := _choose_step(absi(delta.x) + absi(delta.y))
 	if next != cell:
 		_face(next - cell)
 		if _try_break_door(next):
 			return
 		cell = next
+		# Move, then act (#240): a chase step into a clear lane starts the warning now.
+		# Backing off from a too-close knight is a retreat and gets no follow-up.
+		if is_alive() and not _retreating:
+			_try_fire(turn)
 
 
 ## Locks a straight lane through the knight when one is in range. Returns true if it fired.
@@ -239,6 +246,7 @@ func _choose_step(distance: int) -> Vector2i:
 				and not _grid.is_hazard_blocked_for_enemy(neighbor)
 				and NoiseBus.manhattan_distance(neighbor, _player.cell) > distance
 			):
+				_retreating = true
 				return neighbor
 		return cell
 	var blocked := func(tile: Vector2i) -> bool:

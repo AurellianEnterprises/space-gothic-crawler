@@ -115,8 +115,10 @@ func test_no_lane_shot_past_its_range_or_through_a_wall() -> void:
 	_add_boss(Vector2i(3, 3))
 	player.cell = Vector2i(3, 3 + CombatConfig.BOSS_LANE_RANGE + 1)
 	_wait()
-	assert_false(boss.attack.is_active())
 	assert_eq(boss.cell, Vector2i(3, 4), "it steps instead")
+	# The step brings the knight into lane range, so it warns that same turn (#240).
+	assert_true(boss.attack.is_active())
+	assert_true(board.active_cells().has(player.cell))
 
 	_add_boss(Vector2i(3, 3))
 	player.cell = Vector2i(3, 6)
@@ -178,7 +180,8 @@ func test_never_leaves_the_room_stands_on_the_beacon_or_moves_and_attacks() -> v
 		assert_true(ROOM.has_point(boss.cell))
 		assert_false(boss.cell in [BEACON, player.cell, demon.cell])
 		if boss.cell != before:
-			assert_false(attacking or boss.attack.is_active(), "moves or attacks, never both")
+			# Move, then act (#240): it may warn after moving, but never moves on a resolve turn.
+			assert_false(attacking, "never moves while a warning resolves")
 			moves += 1
 	assert_gt(moves, 0)
 

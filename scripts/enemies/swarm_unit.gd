@@ -6,7 +6,8 @@ extends DamageableEntity
 ## (reusing BasicDemon's Bresenham sight rule). Waking one member wakes every
 ## living member of its group. Once awake, on each turn it attacks if cardinally
 ## adjacent to the player, or otherwise steps one cell closer along a shortest
-## BFS path (N, E, S, W neighbor order). Never moves and attacks in one turn.
+## BFS path (N, E, S, W neighbor order). A step that ends next to the knight
+## also attacks in the same turn (#240); it never moves after attacking.
 
 ## Emitted once when this unit wakes up.
 signal woke_up(unit: SwarmUnit)
@@ -117,16 +118,8 @@ func take_turn(turn: int) -> void:
 			return
 		wake()
 
-	for dir: Facing.Dir in Facing.Dir.values():
-		if cell + Facing.offset(dir) == _player.cell:
-			facing = dir
-			attacked_player.emit(
-				self,
-				CombatConfig.SWARM_UNIT_DAMAGE_HALF_HEARTS,
-				cell,
-				Facing.opposite(dir)
-			)
-			return
+	if _try_attack():
+		return
 
 	var next_cell := _find_next_step()
 	if next_cell == cell:
@@ -137,6 +130,24 @@ func take_turn(turn: int) -> void:
 		return
 	cell = next_cell
 	moved.emit(self, from_cell, cell)
+	# Move, then act (#240): a step that ends next to the knight also hits this turn.
+	if is_alive():
+		_try_attack()
+
+
+## Attacks the knight if it is cardinally adjacent. Returns true if it attacked.
+func _try_attack() -> bool:
+	for dir: Facing.Dir in Facing.Dir.values():
+		if cell + Facing.offset(dir) == _player.cell:
+			facing = dir
+			attacked_player.emit(
+				self,
+				CombatConfig.SWARM_UNIT_DAMAGE_HALF_HEARTS,
+				cell,
+				Facing.opposite(dir)
+			)
+			return true
+	return false
 
 
 static func _dir_from_offset(delta: Vector2i) -> Facing.Dir:

@@ -65,6 +65,9 @@ func take_turn(turn: int) -> void:
 	cell = step
 	_next_move_turn = turn + CombatConfig.SLOW_SWIPE_MOVE_EVERY_N_TURNS
 	moved.emit(self, origin, cell)
+	# Move, then act (#240): swing now if the knight is in the swing from the new tile.
+	if is_alive() and swing_for(_player.cell) != Swing.NONE:
+		attacked_player.emit(self, CombatConfig.SLOW_SWIPE_DAMAGE_HALF_HEARTS, cell, Facing.opposite(facing))
 
 
 func to_dict() -> Dictionary:

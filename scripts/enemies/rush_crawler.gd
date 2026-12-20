@@ -9,7 +9,8 @@ extends DamageableEntity
 ##    the remembered tile; if another enemy occupies the landing tile, stay paused.
 ## 3. Lined up with exactly RUSH_JUMP_GAP empty walkable tiles between it and the knight:
 ##    stop, pause for one turn, and mark those tiles plus the knight's tile red.
-## 4. Otherwise: step one cell along a shortest path toward a rule-1 or rule-2 tile.
+## 4. Otherwise: step one cell along a shortest path toward a rule-1 or rule-3 tile, then
+##    apply rule 1 or rule 3 from the new tile in the same turn (#240).
 
 signal woke_up(crawler: RushCrawler)
 signal moved(crawler: RushCrawler, from_cell: Vector2i, to_cell: Vector2i)
@@ -118,6 +119,36 @@ func take_turn(_turn: int) -> void:
 		woke_up.emit(self)
 
 	# 1. Cardinally adjacent at start of turn: attack normally, no jump.
+	if _try_attack():
+		return
+
+	# 2. If paused last turn, execute the remembered jump.
+	if paused:
+		_resolve_jump()
+		return
+
+	# 3. Jump setup: straight line with exactly RUSH_JUMP_GAP empty walkable tiles between.
+	if _try_begin_pause():
+		return
+
+	# 4. Otherwise step one cell toward a tile where rule 1 or rule 3 can apply.
+	var next_cell := _find_next_step()
+	if next_cell == cell:
+		return
+	var from_cell := cell
+	facing = _dir_from_offset(next_cell - from_cell)
+	if DoorBreaking.try_break(_grid, next_cell):
+		return
+	cell = next_cell
+	moved.emit(self, from_cell, cell)
+	# Move, then act (#240): from the new tile, attack or start the jump setup.
+	if is_alive() and not _try_attack():
+		_try_begin_pause()
+
+
+## Attacks the knight if it is cardinally adjacent (cancelling any pause).
+## Returns true if it attacked.
+func _try_attack() -> bool:
 	for dir: Facing.Dir in Facing.Dir.values():
 		if cell + Facing.offset(dir) == _player.cell:
 			if paused:
@@ -129,29 +160,17 @@ func take_turn(_turn: int) -> void:
 				cell,
 				Facing.opposite(dir)
 			)
-			return
+			return true
+	return false
 
-	# 2. If paused last turn, execute the remembered jump.
-	if paused:
-		_resolve_jump()
-		return
 
-	# 3. Jump setup: straight line with exactly RUSH_JUMP_GAP empty walkable tiles between.
+## Starts the crouch and jump warning when lined up. Returns true if it did.
+func _try_begin_pause() -> bool:
 	var setup_dir := _find_jump_setup_dir()
-	if setup_dir != -1:
-		_begin_pause(setup_dir as Facing.Dir)
-		return
-
-	# 4. Otherwise step one cell toward a tile where rule 1 or rule 2 can apply.
-	var next_cell := _find_next_step()
-	if next_cell == cell:
-		return
-	var from_cell := cell
-	facing = _dir_from_offset(next_cell - from_cell)
-	if DoorBreaking.try_break(_grid, next_cell):
-		return
-	cell = next_cell
-	moved.emit(self, from_cell, cell)
+	if setup_dir == -1:
+		return false
+	_begin_pause(setup_dir as Facing.Dir)
+	return true
 
 
 func _resolve_jump() -> void:

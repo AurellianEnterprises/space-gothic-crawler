@@ -94,18 +94,23 @@ func test_wall_and_closed_door_block_throw_sight_and_out_of_range_waits() -> voi
 		assert_false(unit.awake)
 		assert_false(unit.attack.is_active())
 		unit.awake = true
+		assert_false(Grenadier.has_throw_sight(blocked_grid, unit.cell, knight.cell), "wall or closed door must block throw")
 		unit.take_turn(2)
-		assert_false(unit.attack.is_active(), "wall or closed door must block throw")
+		# It may not throw from behind the blocker, so it steps; from the new tile it
+		# throws in the same turn only if that tile has throwing sight (#240).
+		assert_ne(unit.cell, Vector2i(5, 2))
+		assert_eq(
+			unit.attack.is_active(),
+			Grenadier.has_throw_sight(blocked_grid, unit.cell, knight.cell)
+		)
 
 	# Manhattan distance 6 is out of range (max 5).
 	player.cell = Vector2i(6, 8)
 	var far := Grenadier.new(Vector2i(6, 2), grid, player, board, Grenadier.Type.FIRE)
 	far.take_turn(1)
 	assert_true(far.awake)
-	assert_false(far.attack.is_active())
 	assert_eq(far.cell, Vector2i(6, 3), "approaches into range 5")
-	far.take_turn(2)
-	assert_true(far.attack.is_active(), "throws once within Manhattan 5")
+	assert_true(far.attack.is_active(), "throws the same turn it steps within Manhattan 5 (#240)")
 
 
 func test_cooldown_five_turns_survival_distance_off_axis_and_cover() -> void:
@@ -117,8 +122,15 @@ func test_cooldown_five_turns_survival_distance_off_axis_and_cover() -> void:
 	assert_true(unit.attack.is_active())
 	assert_eq(unit.cooldown, CombatConfig.GRENADIER_COOLDOWN_TURNS)
 
-	# Keep knight within 5 tiles on turns 2..6 so only cooldown prevents throwing.
-	for turn in range(2, 7):
+	# Turn 2: the grenade lands. Resolving ends the turn, so it stays put,
+	# but the cooldown still ticks (#240).
+	unit.take_turn(2)
+	assert_false(unit.attack.is_active())
+	assert_eq(unit.cell, Vector2i(6, 3), "never moves on the turn its grenade lands")
+	assert_eq(unit.cooldown, CombatConfig.GRENADIER_COOLDOWN_TURNS - 1)
+
+	# Keep knight within 5 tiles on turns 3..6 so only cooldown prevents throwing.
+	for turn in range(3, 7):
 		unit.take_turn(turn)
 		assert_false(unit.attack.is_active(), "must not throw during cooldown turn %d" % turn)
 		assert_gte(NoiseBus.manhattan_distance(unit.cell, player.cell), CombatConfig.GRENADIER_MIN_DISTANCE)
@@ -145,6 +157,8 @@ func test_cooldown_five_turns_survival_distance_off_axis_and_cover() -> void:
 	hider.take_turn(1)
 	assert_true(hider.attack.is_active())
 	hider.take_turn(2)
+	assert_eq(hider.cell, Vector2i(5, 4), "stays put on the turn its grenade lands")
+	hider.take_turn(3)
 	assert_eq(hider.cell, Vector2i(5, 5), "steps behind pillar where knight's view is blocked")
 	assert_false(BasicDemon.has_line_of_sight(cover_grid, knight.cell, hider.cell))
 

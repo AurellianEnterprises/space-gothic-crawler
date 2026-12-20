@@ -6,6 +6,7 @@ extends DamageableEntity
 ## line of sight to the player (no WALL or DOOR_CLOSED in between). Once awake,
 ## on each turn it attacks if cardinally adjacent to the player, or otherwise
 ## follows a shortest BFS path (N, E, S, W order), queueing on excessive detours.
+## A step that ends next to the player also attacks in the same turn (#240).
 ## While it also sees an awake ranged ally, it herds instead: it heads for the
 ## tile beside the knight on the side away from that ally (see `_herd_route`).
 
@@ -94,16 +95,8 @@ func take_turn(_turn: int) -> void:
 		awake = true
 		woke_up.emit(self)
 
-	for dir: Facing.Dir in Facing.Dir.values():
-		if cell + Facing.offset(dir) == _player.cell:
-			facing = dir
-			attacked_player.emit(
-				self,
-				CombatConfig.NORMAL_DEMON_DAMAGE_HALF_HEARTS,
-				cell,
-				Facing.opposite(dir)
-			)
-			return
+	if _try_attack(_turn):
+		return
 
 	var next_cell := _find_next_step()
 	if next_cell == cell:
@@ -114,6 +107,25 @@ func take_turn(_turn: int) -> void:
 		return
 	cell = next_cell
 	moved.emit(self, from_cell, cell)
+	# Move, then act (#240): a step that ends next to the knight also hits this turn.
+	if is_alive():
+		_try_attack(_turn)
+
+
+## Attacks the knight if it is cardinally adjacent. Returns true if it attacked.
+## Subclasses that reuse this movement (Carrier) override it with their own attack.
+func _try_attack(_turn: int) -> bool:
+	for dir: Facing.Dir in Facing.Dir.values():
+		if cell + Facing.offset(dir) == _player.cell:
+			facing = dir
+			attacked_player.emit(
+				self,
+				CombatConfig.NORMAL_DEMON_DAMAGE_HALF_HEARTS,
+				cell,
+				Facing.opposite(dir)
+			)
+			return true
+	return false
 
 
 ## Returns true if a straight Bresenham line between `from` and `to` has no
