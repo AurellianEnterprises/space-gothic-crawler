@@ -32,6 +32,7 @@ func _key(physical_keycode: Key) -> void:
 func _step_onto_elevator() -> void:
 	main.player.cell = main.floor_data.elevator_cell + Vector2i.LEFT
 	_key(KEY_RIGHT)
+	main.get_node("Hud/ElevatorPopup").find_child("ConfirmElevator", true, false).pressed.emit()
 
 
 func test_hud_starts_at_zero_with_icon_and_clear_of_other_ui() -> void:

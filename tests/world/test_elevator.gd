@@ -3,6 +3,7 @@ extends GutTest
 var viewport: SubViewport
 var main: Node2D
 var counter: Label
+var popup: ConfirmPopup
 
 
 func before_each() -> void:
@@ -12,6 +13,7 @@ func before_each() -> void:
 	main = load("res://scenes/main.tscn").instantiate()
 	viewport.add_child(main)
 	counter = main.get_node("Hud/FloorCounter/Number")
+	popup = main.get_node("Hud/ElevatorPopup")
 
 
 func _step_onto_elevator() -> void:
@@ -48,6 +50,16 @@ func test_descent_keeps_run_state_and_matches_seed_through_floor_ten() -> void:
 		for enemy in main.enemies:
 			assert_false(enemy.awake)
 		_step_onto_elevator()
+		assert_eq(main.floor_index, floor_number)
+		assert_eq(popup.visible, floor_number < 10)
+		if floor_number < 10:
+			assert_eq(popup.find_child("CurrentFloor", true, false).text, str(floor_number))
+			assert_eq(popup.find_child("NextFloor", true, false).text, str(floor_number + 1))
+			assert_true(popup.find_child("Down", true, false).is_visible_in_tree())
+			assert_eq(popup.find_children("*", "Label", true, false).size(), 2)
+			main.sound.clear_history()
+			popup.find_child("ConfirmElevator", true, false).pressed.emit()
+			assert_eq(main.sound.last_played, [&"elevator"] as Array[StringName])
 
 	assert_eq(main.floor_index, 10)
 	assert_eq(counter.text, "10")
@@ -56,6 +68,105 @@ func test_descent_keeps_run_state_and_matches_seed_through_floor_ten() -> void:
 	assert_lt(main.health.half_hearts, 5, "enemies still act on floor ten")
 	main.restart()
 	assert_eq(counter.text, "1")
+
+
+func test_cancel_blocks_input_and_reopens_without_advancing_state() -> void:
+	var actors: Array = main.turns.get_actors()
+	_step_onto_elevator()
+	var input: PlayerInput = main.get_node("PlayerInput")
+	assert_true(main.turns.paused)
+	assert_false(input.is_processing_unhandled_input())
+	assert_false(input.try_tap_cell(main.player.cell + Vector2i.LEFT))
+	assert_false(main.turns.submit_action(TurnAction.wait()))
+	input.pause_requested.emit()
+	assert_false(main.get_node("Hud/PauseMenu").visible)
+	var before := RunSnapshot.capture(main)
+	popup.find_child("CancelElevator", true, false).pressed.emit()
+	assert_eq(main.turns.get_actors(), actors)
+	assert_eq(main.turns.action_points, 1)
+	assert_eq(main.turns.get_turn(), 0)
+	assert_eq(main.player.cell, main.floor_data.elevator_cell)
+	assert_eq(RunSnapshot.capture(main), before)
+	main.floor_data.grid.set_cell(main.player.cell + Vector2i.UP, GridMapData.Cell.WALL)
+	var blocked := InputEventKey.new()
+	blocked.physical_keycode = KEY_UP
+	blocked.pressed = true
+	viewport.push_input(blocked)
+	blocked.pressed = false
+	viewport.push_input(blocked)
+	assert_false(popup.visible)
+	assert_eq(main.turns.action_points, 1)
+	assert_true(input.try_tap_cell(main.player.cell))
+	assert_true(popup.visible)
+	assert_eq(RunSnapshot.capture(main), before)
+
+
+func _touch(position: Vector2, pressed: bool) -> void:
+	var event := InputEventScreenTouch.new()
+	event.position = position
+	event.pressed = pressed
+	viewport.push_input(event, true)
+	Input.flush_buffered_events()
+
+
+func test_touch_reopens_instead_of_turning_and_modal_blocks_swipe_and_actions() -> void:
+	_step_onto_elevator()
+	await wait_process_frames(2)
+	popup.find_child("CancelElevator", true, false).pressed.emit()
+	var knight: Vector2 = main.get_node("World/Knight").get_global_transform_with_canvas().origin
+	var before := RunSnapshot.capture(main)
+	_touch(knight, true)
+	_touch(knight, false)
+	assert_true(popup.visible)
+	_touch(knight, true)
+	_touch(knight + Vector2.DOWN * (InputConfig.SWIPE_MIN_DISTANCE + 40), false)
+	GameActions.fire(GameActions.MELEE)
+	GameActions.fire(GameActions.PAUSE)
+	Input.flush_buffered_events()
+	assert_true(popup.visible)
+	assert_false(main.get_node("Hud/PauseMenu").visible)
+	assert_eq(RunSnapshot.capture(main), before)
+
+
+func test_last_point_cancel_refills_and_allows_walking_back() -> void:
+	main.turns.set_turn(0, 1)
+	var hp: int = main.health.half_hearts
+	_step_onto_elevator()
+	assert_true(popup.visible)
+	popup.find_child("CancelElevator", true, false).pressed.emit()
+	assert_eq(main.turns.get_turn(), 1)
+	assert_eq(main.turns.action_points, 2)
+	assert_eq(main.health.half_hearts, hp)
+	assert_true(main.movement.try_move(Facing.Dir.WEST))
+	assert_true(main.movement.try_move(Facing.Dir.EAST))
+	assert_true(popup.visible)
+	assert_eq(main.health.half_hearts, hp)
+
+
+func test_save_on_elevator_reloads_closed_and_confirm_saves_next_floor() -> void:
+	var path := "user://test_lift_%d" % Time.get_ticks_usec()
+	DirAccess.make_dir_recursive_absolute(path)
+	var slots := SaveSlots.new(path)
+	main.save_slots = slots
+	main.active_slot = 1
+	main.player.cell = main.floor_data.elevator_cell + Vector2i.LEFT
+	assert_true(main.movement.try_move(Facing.Dir.EAST))
+	assert_eq(slots.read(1)["snapshot"], RunSnapshot.capture(main))
+	popup.find_child("CancelElevator", true, false).pressed.emit()
+	assert_eq(main.resume_from(slots.read(1)["snapshot"]), OK)
+	assert_false(popup.visible)
+	assert_eq(main.floor_index, 1)
+	assert_eq(main.player.cell, main.floor_data.elevator_cell)
+	assert_true(main.get_node("PlayerInput").try_tap_cell(main.player.cell))
+	popup.find_child("ConfirmElevator", true, false).pressed.emit()
+	assert_eq(slots.summary(1)["floor_index"], 2)
+	assert_eq(main.turns.action_points, 1)
+	_step_onto_elevator()
+	popup.find_child("ConfirmElevator", true, false).pressed.emit()
+	assert_eq(slots.summary(1)["floor_index"], 3)
+	assert_eq(main.turns.action_points, 2)
+	slots.delete(1)
+	DirAccess.remove_absolute(path)
 
 
 func test_counter_fits_below_hearts_and_clear_of_debug_text() -> void:

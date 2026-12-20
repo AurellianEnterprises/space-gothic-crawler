@@ -72,7 +72,7 @@ var tune_enabled := false:
 		tune_enabled = value
 		if _pause_menu != null:
 			_pause_menu.tune_enabled = value
-var _descending := false
+@onready var _elevator_popup := ElevatorConfirmPopup.new()
 var _restoring := false
 var _run_tuned := false
 var _player_cell_before_enemies := Vector2i(-1, -1)
@@ -137,6 +137,10 @@ func _ready() -> void:
 	_gestures.player_node = _knight
 	_gestures.world_node = _world
 	_gestures.tile_tapped.connect(_player_input.try_tap_cell)
+	$Hud.add_child(_elevator_popup)
+	_elevator_popup.confirmed.connect(_confirm_elevator)
+	_elevator_popup.cancelled.connect(_cancel_elevator)
+	_player_input.own_tile_handler = _try_open_elevator
 	currency.total_changed.connect(_currency_counter.show_total)
 	_control_hints.set_melee_button(_action_buttons.get_button(GameActions.MELEE))
 	_control_hints.set_ranged_button(_action_buttons.get_button(GameActions.RANGED))
@@ -295,7 +299,7 @@ func _apply_run_snapshot_with_defaults(state: Dictionary) -> void:
 	has_potion = state["has_potion"]
 	damage_taken = state["damage_taken"]
 	enemies_killed = state["enemies_killed"]
-	_descending = false
+	_elevator_popup.hide()
 
 	_connect_run_systems()
 	_restoring = true
@@ -357,7 +361,7 @@ func _start_run() -> void:
 	has_potion = false
 	damage_taken = 0
 	enemies_killed = 0
-	_descending = false
+	_elevator_popup.hide()
 
 	_connect_run_systems()
 	_enter_floor()
@@ -1070,12 +1074,13 @@ func _on_player_acted(action: TurnAction) -> void:
 	_mark_tuned_if_active()
 	if (action.type == TurnAction.Type.MOVE and floor_index < LAST_FLOOR
 			and player.cell == floor_data.elevator_cell):
-		# Carry unspent AP downstairs. On the last point, finish the old floor first.
+		# The last AP still finishes the turn and refills before the choice.
 		_unregister_enemies()
 		if turns.action_points > 0:
-			_descend()
+			_open_elevator()
+			autosave()
 		else:
-			_descending = true
+			turns.turn_ended.connect(_finish_elevator_step, CONNECT_ONE_SHOT)
 		return
 	if action.type == TurnAction.Type.MOVE or action.type == TurnAction.Type.UTILITY:
 		_try_pickup_potion()
@@ -1089,9 +1094,50 @@ func _on_player_acted(action: TurnAction) -> void:
 		autosave()
 
 
+func _finish_elevator_step(_turn: int) -> void:
+	if health.is_alive() and player.cell == floor_data.elevator_cell:
+		_open_elevator()
+	elif health.is_alive():
+		_restore_elevator_enemies()
+
+
+func _try_open_elevator() -> bool:
+	if floor_index >= LAST_FLOOR or player.cell != floor_data.elevator_cell:
+		return false
+	_unregister_enemies()
+	_open_elevator()
+	return true
+
+
+func _open_elevator() -> void:
+	turns.paused = true
+	_player_input.set_process_unhandled_input(false)
+	_elevator_popup.open(floor_index)
+	_refresh()
+
+
+func _restore_elevator_enemies() -> void:
+	for enemy in enemies:
+		if enemy.is_alive():
+			turns.register_actor(enemy)
+
+
+func _cancel_elevator() -> void:
+	_restore_elevator_enemies()
+	turns.paused = false
+	_player_input.set_process_unhandled_input(true)
+	_refresh()
+	autosave()
+
+
+func _confirm_elevator() -> void:
+	turns.paused = false
+	_player_input.set_process_unhandled_input(true)
+	_descend()
+
+
 func _descend() -> void:
 	_mark_tuned_if_active()
-	_descending = false
 	floor_index += 1
 	_enter_floor()
 	sound.play(&"elevator")
@@ -1104,12 +1150,7 @@ func _on_turn_ended(_turn: int) -> void:
 	hazard_field.advance(player, enemies, apply_hit_to_player)
 	if health.is_alive() and (player.cell != before_hazards or player.cell != _player_cell_before_enemies):
 		_try_pickup_potion()
-	if not health.is_alive():
-		_descending = false
-	if _descending:
-		_descend()
-	else:
-		_refresh()
+	_refresh()
 
 
 ## Saves every finished turn while the game is still running. On web, user:// writes reach
@@ -1316,6 +1357,7 @@ func _refresh_action_points() -> void:
 
 
 func _refresh() -> void:
+	_gestures.tap_own_tile = floor_index < LAST_FLOOR and player.cell == floor_data.elevator_cell
 	_refresh_music()
 	_refresh_tuned_badge()
 	_refresh_action_points()
@@ -1366,7 +1408,7 @@ func _refresh_movement_ranges() -> void:
 		and health != null
 		and health.is_alive()
 		and not is_run_won
-		and not _descending
+		and not _elevator_popup.visible
 		and turns.action_points > 0
 	):
 		if _player_input.ranged_aiming and attacks != null:

@@ -316,6 +316,7 @@ func test_intermediate_potion_pickup_and_elevator_descent_along_path() -> void:
 	_clear_corridor(main, before_elev, [before_elev, elev, past_elev])
 	main.turns.set_turn(main.turns.get_turn(), CombatConfig.PLAYER_ACTION_POINTS)
 	assert_true(main.movement.try_move_to(past_elev))
+	main.get_node("Hud/ElevatorPopup").find_child("ConfirmElevator", true, false).pressed.emit()
 	assert_eq(main.floor_index, 2)
 	assert_eq(main.turns.action_points, 1)
 

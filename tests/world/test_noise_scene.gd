@@ -186,6 +186,7 @@ func test_descent_clears_noise_bubbles_and_old_listeners() -> void:
 
 	main.player.cell = main.floor_data.elevator_cell + Vector2i.LEFT
 	_key(KEY_RIGHT)
+	main.get_node("Hud/ElevatorPopup").find_child("ConfirmElevator", true, false).pressed.emit()
 	assert_eq(main.floor_index, 3)
 	assert_eq(noise_effects.get_child_count(), 0, "floor transition clears active bubbles")
 	for old_listener in floor2_listeners:

@@ -250,6 +250,7 @@ func test_holding_potion_leaves_second_potion_on_floor_and_persists_across_floor
 		main.player.cell = elev_adj["cell"]
 		main._refresh()
 		_key(_dir_key(elev_adj["dir"]))
+		main.get_node("Hud/ElevatorPopup").find_child("ConfirmElevator", true, false).pressed.emit()
 		assert_eq(main.floor_index, next_floor)
 		assert_true(main.has_potion)
 		assert_true(drink_button.visible)

@@ -5,7 +5,7 @@ extends Node
 ## Follows one finger at a time and decides when it lifts. Touches on the
 ## on-screen buttons never get here, because the GUI handles them first.
 
-## Emitted when the player taps a dungeon grid tile outside the knight's own tile.
+## Emitted for dungeon grid taps that aren't handled as turns.
 signal tile_tapped(cell: Vector2i)
 
 const _NO_FINGER := -1
@@ -14,6 +14,8 @@ const _NO_FINGER := -1
 var player_node: CanvasItem
 ## The world node whose canvas transform maps screen taps to grid cells.
 var world_node: CanvasItem
+## Let an interaction on the occupied tile take priority over tap-to-turn.
+var tap_own_tile := false
 
 var _finger: int = _NO_FINGER
 var _start: Vector2
@@ -51,6 +53,12 @@ func _unhandled_input(event: InputEvent) -> void:
 func _finish_pointer(start: Vector2, end: Vector2) -> void:
 	var player_pos := _player_position()
 	var tile_px := _tile_size_px()
+	if (tap_own_tile and GestureClassifier.is_tap(start, end)
+			and GestureClassifier.is_on_knight_tile(start, player_pos, tile_px)):
+		tile_tapped.emit(GestureClassifier.screen_to_cell(
+			player_pos, world_node.get_global_transform_with_canvas()
+		))
+		return
 	var action := GestureClassifier.classify(start, end, player_pos, tile_px)
 	if action != &"":
 		GameActions.fire(action)

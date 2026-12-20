@@ -101,6 +101,9 @@ details.
   dark red blood pile once ordinary enemies and elites are cleared, and dusts on
   sanctification. The Warden and boss survive. Elevators on floors 1–9 carry health,
   currency, upgrades, held potions, unspent AP and sanctification progress forward.
+  Stepping onto an elevator pauses play for an icon-only choice. Confirm to descend
+  or cancel to stay on the tile. Tap the occupied elevator to reopen for free.
+  Reloading on the elevator leaves the choice closed.
 - **Victory and share cards.** Defeat the floor 10 boss to light the beacon, then interact
   on or facing it. Sanctifying all ten floors gives **Shepherd**. All other victories give
   **Call of Aid**. Both victory and game-over screens offer a wordless share button that

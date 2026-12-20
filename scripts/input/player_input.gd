@@ -22,6 +22,7 @@ var _attacks: PlayerAttacks
 var _utility: PlayerUtility
 var _interaction_handler: Callable
 var _potion_handler: Callable
+var own_tile_handler: Callable
 
 
 func set_utility(utility: PlayerUtility) -> void:
@@ -66,6 +67,9 @@ func set_potion_handler(handler: Callable) -> void:
 func try_tap_cell(cell: Vector2i) -> bool:
 	if not is_processing_unhandled_input() or _turns == null:
 		return false
+	if cell == _player.cell and own_tile_handler.is_valid() and _turns.is_waiting_for_player():
+		if own_tile_handler.call():
+			return true
 	if ranged_aiming:
 		if _attacks == null or not _attacks.get_ranged_cone_cells().has(cell):
 			return false

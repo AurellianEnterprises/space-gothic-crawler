@@ -354,6 +354,7 @@ func test_descent_rebuilds_attacks_and_clears_effects() -> void:
 
 	main.player.cell = main.floor_data.elevator_cell + Vector2i.LEFT
 	_key(KEY_RIGHT)
+	main.get_node("Hud/ElevatorPopup").find_child("ConfirmElevator", true, false).pressed.emit()
 	assert_eq(main.floor_index, 2)
 	assert_eq(main.turns.action_points, 1)
 	assert_eq(effects.get_child_count(), 0, "floor transition clears previous attack flashes")
