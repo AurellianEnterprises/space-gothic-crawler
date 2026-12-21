@@ -49,6 +49,7 @@ func test_tree_matches_the_approved_picks() -> void:
 		&"steadfast": [spirit, [&"extra_heart"], 1, 10],
 		&"quick_shove": [spirit, [], 2, 5],
 		&"run_and_gun": [spirit, [], 1, 10],
+		&"freeze": [spirit, [&"dash"], 1, 12],
 		&"dash": [spirit, [&"quick_shove"], 1, 10],
 	}
 	assert_eq(UpgradeConfig.definitions.size(), expected.size())
@@ -58,7 +59,7 @@ func test_tree_matches_the_approved_picks() -> void:
 		assert_eq(def.id, id)
 		assert_eq([def.branch, Array(def.requires), def.max_level, def.base_cost], expected[id], id)
 		assert_true(def.implemented, id)
-		assert_eq(def.tree_position.y, 0 if def.requires.is_empty() else 1, id)
+		assert_eq(def.tree_position.y, 2 if id == &"freeze" else (0 if def.requires.is_empty() else 1), id)
 		positions[def.tree_position] = true
 	assert_eq(positions.size(), expected.size(), "no two picks share a position")
 

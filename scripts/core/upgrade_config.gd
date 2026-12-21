@@ -58,4 +58,8 @@ static var definitions: Dictionary[StringName, UpgradeDef] = {
 		UpgradeDef.Effect.RUN_AND_GUN, 1, 1, 10,
 		"res://assets/placeholder/upgrade_run_and_gun_placeholder.svg"
 	),
+	&"freeze": UpgradeDef.new(
+		&"freeze", "Freeze", UpgradeDef.Branch.SPIRIT, Vector2i(3, 2),
+		UpgradeDef.Effect.FREEZE, 1, 1, 12, FreezeAbility.ICON, [&"dash"]
+	),
 }

@@ -131,6 +131,10 @@ func _run_actor_turns(turn: int) -> void:
 	var snapshot: Array[Object] = _actors.duplicate()
 	for actor in snapshot:
 		if is_instance_valid(actor) and _actors.has(actor):
+			if actor is DamageableEntity and actor.frozen_turns > 0:
+				actor.frozen_turns -= 1
+				actor.frozen_turn_skipped.emit()
+				continue
 			actor.call(&"take_turn", turn)
 	_prune_invalid_actors()
 

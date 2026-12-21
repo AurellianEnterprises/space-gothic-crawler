@@ -1086,3 +1086,89 @@ func test_pin_survives_reload_and_clears_both_marks_after_one_action() -> void:
 	assert_eq(copy.resume_from(snap), OK)
 	assert_false(copy.turns.pinned)
 	assert_eq(copy.turns.action_points, 1)
+
+
+func test_freeze_purchase_frost_and_save_compatibility() -> void:
+	var main := _spawn_main()
+	var legacy := RunSnapshot.capture(main)
+	legacy.skill_layout.erase("freeze")
+	var copy := _spawn_main()
+	assert_eq(copy.resume_from(legacy), OK)
+	assert_true(copy.utility.ability is ShoveAbility)
+	assert_eq(copy.enemies[0].frozen_turns, 0)
+	var table := UpgradeTable.new(main.upgrades)
+	table.unlock()
+	main.currency.set_total(100)
+	var parent := SkillLayout.requires_of(&"freeze")[0]
+	assert_true(table.add(SkillLayout.requires_of(parent)[0]))
+	assert_true(table.add(parent))
+	assert_true(table.add(&"freeze"))
+	assert_true(table.confirm(main.currency))
+	assert_eq(main._action_buttons._utility_button.texture_normal.resource_path, FreezeAbility.ICON)
+	var enemy: DamageableEntity = main.enemies[0]
+	enemy.frozen_turns = 1
+	main.utility.set_cooldown(3)
+	var snap := RunSnapshot.capture(main)
+	assert_eq(copy.resume_from(JSON.parse_string(JSON.stringify(snap))), OK)
+	assert_true(copy.utility.ability is FreezeAbility)
+	assert_eq(copy.utility.cooldown_remaining, 3)
+	var restored: DamageableEntity = copy.enemies[0]
+	assert_eq(restored.frozen_turns, 1)
+	assert_true(copy._enemy_views[restored].get_node("Frost").visible)
+	copy.turns.submit_action(TurnAction.wait())
+	assert_false(copy._enemy_views[restored].get_node("Frost").visible)
+	copy.upgrades.clear_purchases()
+	copy._on_respecced()
+	assert_true(copy.utility.ability is ShoveAbility)
+	snap.enemies[0].frozen_turns = 3
+	assert_eq(RunSnapshot.validate(snap), ERR_INVALID_DATA)
+
+
+func test_freeze_front_target_skips_two_turns_and_delays_warning() -> void:
+	var main := _spawn_main()
+	_buy(main, [&"freeze"])
+	var points: int = main.turns.action_points
+	assert_false(main.utility.try_use())
+	var front := Facing.cell_front(main.player.cell, main.player.facing)
+	var enemy := Elite.new(front, main.floor_data.grid, main.player, TelegraphBoard.new())
+	enemy.shove_immune = true
+	main.attacks.add_target(enemy)
+	main.turns.register_actor(enemy)
+	assert_false(main.utility.try_use())
+	assert_eq(main.turns.action_points, points)
+	assert_eq(main.utility.cooldown_remaining, 0)
+	enemy.shove_immune = false
+	enemy.awake = true
+	assert_true(enemy.attack.begin(front, [main.player.cell], 1, 0, 1))
+	assert_true(main.utility.try_use())
+	assert_eq(enemy.frozen_turns, 1)
+	assert_eq(enemy.take_damage(1), 1)
+	assert_eq(main.utility.cooldown_remaining, 4)
+	assert_false(main.utility.try_use())
+	main.turns.submit_action(TurnAction.wait())
+	assert_eq(enemy.frozen_turns, 0)
+	assert_true(enemy.attack.is_active())
+	assert_eq(enemy.attack.to_dict().due, 3)
+	main.turns.submit_action(TurnAction.wait())
+	assert_false(enemy.attack.is_active())
+	for remaining in [2, 1]:
+		assert_eq(main.utility.cooldown_remaining, remaining)
+		assert_false(main.utility.try_use())
+		main.turns.submit_action(TurnAction.wait())
+	assert_eq(main.utility.cooldown_remaining, 0)
+
+
+func test_same_seed_freeze_replays_identically() -> void:
+	var results := []
+	for attempt in range(2):
+		var main := _spawn_main(42)
+		_buy(main, [&"freeze"])
+		var enemy: DamageableEntity = main.enemies[0]
+		main.player.cell = enemy.cell - Facing.offset(main.player.facing)
+		assert_true(main.utility.try_use())
+		var states := [RunSnapshot.capture(main).enemies]
+		for turn in range(2):
+			main.turns.submit_action(TurnAction.wait())
+			states.append(RunSnapshot.capture(main).enemies)
+		results.append(states)
+	assert_eq(results[0], results[1])

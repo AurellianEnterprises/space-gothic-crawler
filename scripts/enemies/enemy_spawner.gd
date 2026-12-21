@@ -402,6 +402,7 @@ static func from_dict(
 		"boss":
 			enemy = FinalBoss.new(cell, grid, player, board, BossSpawner.beacon_room(floor_data),
 					floor_data.elevator_cell)
+	enemy.frozen_turns = int(row.get("frozen_turns", 0))
 	enemy.call(&"restore_state", row, turn)
 	return enemy
 

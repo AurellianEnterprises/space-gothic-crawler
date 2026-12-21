@@ -18,6 +18,12 @@ func _init(board: TelegraphBoard, enemy: DamageableEntity) -> void:
 	_board = board
 	_dead = not enemy.is_alive()
 	enemy.died.connect(_on_died)
+	enemy.frozen_turn_skipped.connect(_delay_warning)
+
+
+func _delay_warning() -> void:
+	if is_active():
+		_due += 1
 
 
 func is_active() -> bool:

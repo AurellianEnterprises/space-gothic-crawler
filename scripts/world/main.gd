@@ -602,7 +602,7 @@ func _enter_floor(state: Dictionary = {}) -> void:
 	_potion_view.show_potions(potions)
 	utility = PlayerUtility.new(floor_data.grid, player, turns, attacks)
 	_connect_turn_autosave()
-	_equip_shove()
+	_sync_utility()
 	_player_input.set_utility(utility)
 	_action_buttons.set_utility(utility)
 	movement = PlayerMovement.new(floor_data.grid, player, turns, _on_move_step)
@@ -1077,7 +1077,14 @@ func _try_open_upgrade_table() -> bool:
 	return turns.submit_action(TurnAction.interact())
 
 
-func _equip_shove() -> void:
+func _sync_utility() -> void:
+	var freeze := upgrades.level(&"freeze") > 0
+	if freeze:
+		if not utility.ability is FreezeAbility:
+			utility.equip(FreezeAbility.new())
+		return
+	if utility.ability is ShoveAbility:
+		return
 	var shove := ShoveAbility.new(upgrades)
 	shove.shoved.connect(_attack_effects.show_shove)
 	shove.shoved.connect(_on_shoved)
@@ -1085,6 +1092,7 @@ func _equip_shove() -> void:
 
 
 func _on_respecced() -> void:
+	_sync_utility()
 	# Saves cannot carry a Dash cooldown without the corresponding skill.
 	turns.dash.cooldown = 0
 	turns.dash.used_this_turn = false
@@ -1108,6 +1116,7 @@ func _discovered_upgrades() -> Array:
 
 
 func _on_upgrades_purchased(basket: Array[StringName]) -> void:
+	_sync_utility()
 	_mark_tuned_if_active()
 	_refresh_upgrade_visuals()
 	if _is_saving() and not _is_run_tuned() and not save_slots.record_purchase(active_slot, basket):
@@ -1518,6 +1527,16 @@ func _refresh() -> void:
 	_knight.show_player(player)
 	for enemy: DamageableEntity in _enemy_views:
 		var view := _enemy_views[enemy]
+		var frost := view.get_node_or_null("Frost") as Sprite2D
+		if enemy.frozen_turns > 0 and frost == null:
+			frost = Sprite2D.new()
+			frost.name = &"Frost"
+			frost.texture = preload(FreezeAbility.ICON)
+			frost.scale = Vector2.ONE * WorldConfig.TILE_SIZE / frost.texture.get_width()
+			frost.modulate = Color(1.4, 2.5, 3.0, 0.65)
+			view.add_child(frost)
+		if frost != null:
+			frost.visible = enemy.frozen_turns > 0
 		if view is DemonView:
 			(view as DemonView).show_demon(enemy as BasicDemon)
 		elif view is RangedView:
