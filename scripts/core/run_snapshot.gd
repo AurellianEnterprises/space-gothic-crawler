@@ -640,6 +640,10 @@ static func _valid_roster(
 			tier = RewardConfig.Tier.ELITE
 			if sanctified or elites > 1 or not CombatConfig.can_spawn_elite(int(data.floor_index), difficulty):
 				return false
+			# Optional for saves from before #251; missing means rank 1.
+			var rank: Variant = row.get("rank", 1)
+			if not _is_int(rank) or int(rank) < 1 or int(rank) > Elite.MAX_RANK:
+				return false
 			var target: Variant = row.get("investigate")
 			if not target is Array or not row.get("patrolling", false) is bool:
 				return false

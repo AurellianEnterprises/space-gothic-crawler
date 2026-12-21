@@ -3,7 +3,14 @@ extends BasicDemon
 ## Close-range counterpart. A heard noise gives it a destination without revealing the knight.
 
 const PATROL_RADIUS := 2
+const MAX_RANK := 3
+## Body colors from ART_DIRECTION.md "Enemy color and rank": teal, violet, pink. Never Danger red.
+const RANK_COLORS: Array[Color] = [Color("#3fc4b8"), Color("#b48cf5"), Color("#f7a8e0")]
 
+## Counterpart rank, 1 (base) to MAX_RANK. Visual only for now (#251).
+var rank := 1:
+	set(value):
+		rank = clampi(value, 1, MAX_RANK)
 var attack: TelegraphedAttack
 var patrolling := false
 var investigating := false
@@ -165,6 +172,9 @@ func to_dict() -> Dictionary:
 	row.warning = attack.to_dict()
 	row.investigate = [investigate_cell.x, investigate_cell.y] if investigating or patrolling else []
 	row.patrolling = patrolling
+	# Rank 1 rows stay identical to saves from before #251.
+	if rank > 1:
+		row.rank = rank
 	return row
 
 
@@ -175,3 +185,4 @@ func restore_state(data: Dictionary, turn: int) -> void:
 	if investigating or patrolling:
 		investigate_cell = Vector2i(data.investigate[0], data.investigate[1])
 	attack.restore_warning(data.warning, turn)
+	rank = int(data.get("rank", 1))
