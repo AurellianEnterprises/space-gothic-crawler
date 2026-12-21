@@ -43,7 +43,22 @@ static func can_spawn_elite(floor_index: int, difficulty: int = 0) -> bool:
 # --- Elite ---
 
 static var ELITE_FIRST_FLOOR: int = 4
+static var ELITE_RANK2_FIRST_FLOOR: int = 6
+static var ELITE_RANK3_FIRST_FLOOR: int = 8
 static var ELITE_HP: int = 8
+static var ELITE_HP_PER_RANK: int = 2
+
+
+static func elite_hp_for_rank(rank: int) -> int:
+	return ELITE_HP + maxi(rank - 1, 0) * ELITE_HP_PER_RANK
+
+
+static func elite_rank_first_floor(rank: int, difficulty: int = 0) -> int:
+	if rank <= 1:
+		return ELITE_FIRST_FLOOR
+	var base := ELITE_RANK2_FIRST_FLOOR if rank == 2 else ELITE_RANK3_FIRST_FLOOR
+	var capped := difficulty_for_streak(difficulty)
+	return maxi(EARLY_SAFE_MAX_FLOOR + 1, base - capped)
 
 static var SLOW_SWIPE_FIRST_FLOOR: int = 6
 static var SLOW_SWIPE_HP: int = 8

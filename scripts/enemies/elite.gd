@@ -7,7 +7,7 @@ const MAX_RANK := 3
 ## Body colors from ART_DIRECTION.md "Enemy color and rank": teal, violet, pink. Never Danger red.
 const RANK_COLORS: Array[Color] = [Color("#3fc4b8"), Color("#b48cf5"), Color("#f7a8e0")]
 
-## Counterpart rank, 1 (base) to MAX_RANK. Visual only for now (#251).
+## Counterpart rank, 1 (base) to MAX_RANK. Higher ranks spawn deeper or at higher streaks with extra HP.
 var rank := 1:
 	set(value):
 		rank = clampi(value, 1, MAX_RANK)
@@ -18,8 +18,15 @@ var investigate_cell := Vector2i.ZERO
 var _breaking_door := false
 
 
-func _init(start: Vector2i, grid: GridMapData, player: PlayerState, board: TelegraphBoard) -> void:
-	super(start, grid, player, null, CombatConfig.ELITE_HP)
+func _init(
+	start: Vector2i,
+	grid: GridMapData,
+	player: PlayerState,
+	board: TelegraphBoard,
+	starting_rank: int = 1
+) -> void:
+	rank = starting_rank
+	super(start, grid, player, null, CombatConfig.elite_hp_for_rank(rank))
 	attack = TelegraphedAttack.new(board, self)
 
 
@@ -179,10 +186,11 @@ func to_dict() -> Dictionary:
 
 
 func restore_state(data: Dictionary, turn: int) -> void:
+	rank = int(data.get("rank", 1))
+	max_hp = CombatConfig.elite_hp_for_rank(rank)
 	super(data, turn)
 	patrolling = data.get("patrolling", false)
 	investigating = not patrolling and not data.investigate.is_empty()
 	if investigating or patrolling:
 		investigate_cell = Vector2i(data.investigate[0], data.investigate[1])
 	attack.restore_warning(data.warning, turn)
-	rank = int(data.get("rank", 1))

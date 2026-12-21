@@ -647,7 +647,14 @@ static func _valid_roster(
 			return false
 		if not row.get("kind") is String or not max_hp.has(row.kind):
 			return false
-		if not _is_int(row.get("hp")) or row.hp < 1 or row.hp > max_hp[row.kind]:
+		var hp_limit: int = max_hp[row.kind]
+		if row.kind == "elite":
+			# Optional for saves from before #251; missing means rank 1.
+			var rank: Variant = row.get("rank", 1)
+			if not _is_int(rank) or int(rank) < 1 or int(rank) > Elite.MAX_RANK:
+				return false
+			hp_limit = CombatConfig.elite_hp_for_rank(int(rank))
+		if not _is_int(row.get("hp")) or row.hp < 1 or row.hp > hp_limit:
 			return false
 		if not _is_int(row.get("tier")) or not _is_int(row.get("group")):
 			return false
@@ -680,10 +687,6 @@ static func _valid_roster(
 			elites += 1
 			tier = RewardConfig.Tier.ELITE
 			if sanctified or elites > 1 or not CombatConfig.can_spawn_elite(int(data.floor_index), difficulty):
-				return false
-			# Optional for saves from before #251; missing means rank 1.
-			var rank: Variant = row.get("rank", 1)
-			if not _is_int(rank) or int(rank) < 1 or int(rank) > Elite.MAX_RANK:
 				return false
 			var target: Variant = row.get("investigate")
 			if not target is Array or not row.get("patrolling", false) is bool:
