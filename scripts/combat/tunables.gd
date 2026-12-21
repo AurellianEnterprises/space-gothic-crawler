@@ -169,6 +169,7 @@ const _REWARDS: Array[StringName] = [
 
 const _UPGRADES: Array[StringName] = [
 	&"COST_STEP_PER_PURCHASE",
+	&"RESPEC_COST",
 ]
 
 ## Default values captured on first access, keyed by source string. Never written to disk.

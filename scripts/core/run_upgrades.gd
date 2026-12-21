@@ -30,6 +30,12 @@ func restore_levels(levels: Dictionary[StringName, int]) -> void:
 			_levels[id] = levels[id]
 
 
+func clear_purchases() -> void:
+	var base_max := _health.max_half_hearts - bonus_half_hearts()
+	_levels.clear()
+	_health.restore(_health.half_hearts, base_max, false)
+
+
 func is_maxed(id: StringName, pending := 0) -> bool:
 	var def: UpgradeDef = UpgradeConfig.definitions.get(id)
 	return def == null or level(id) + pending >= def.max_level

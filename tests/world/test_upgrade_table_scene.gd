@@ -284,12 +284,16 @@ func test_confirm_spends_applies_stats_uses_table_and_persists_until_restart() -
 	assert_true(main.attacks.try_ranged())
 	assert_eq(get_signal_parameters(main.attacks, "ranged_resolved")[4], 2)
 
-	# Interacting with the USED table now waits and spends a turn.
+	# A used table shows the fee but refuses an unaffordable reset.
 	var turn_before: int = main.turns.get_turn()
 	_key(KEY_SPACE)
-	assert_false(screen.visible)
-	assert_eq(main.turns.get_turn(), turn_before + 1)
-	assert_eq(actions.back(), TurnAction.Type.WAIT)
+	assert_true(screen.visible)
+	assert_true(screen._respec_button.visible)
+	assert_true(screen._respec_button.disabled)
+	assert_eq(screen._basket_total_label.text, "3")
+	assert_eq(main.turns.get_turn(), turn_before, "opening the respec screen is free")
+	assert_eq(actions.back(), TurnAction.Type.INTERACT)
+	screen._close_button.pressed.emit()
 
 	# Descending creates a fresh LOCKED table while keeping upgrades and currency.
 	_place_knight(main.floor_data.elevator_cell + Vector2i.LEFT, Facing.Dir.EAST)

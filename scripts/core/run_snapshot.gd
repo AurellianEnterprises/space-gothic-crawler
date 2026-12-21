@@ -84,6 +84,7 @@ static func capture(main: Node) -> Dictionary:
 		"cell": [main.player.cell.x, main.player.cell.y],
 		"facing": main.player.facing,
 		"table_state": main.upgrade_table.state,
+		"respec_used": main.upgrade_table.respec_used,
 		"miniboss_defeated": main.is_miniboss_defeated,
 		"currency_reward_granted": main.currency_reward_granted,
 		"currency_chance": main.floor_currency_chance,
@@ -433,6 +434,9 @@ static func _parse_with_defaults(data: Variant) -> Dictionary:
 		return _fail()
 	if dict.miniboss_defeated != (int(dict.table_state) != UpgradeTable.State.LOCKED):
 		return _fail()
+	var respec_used: Variant = dict.get("respec_used", false)
+	if not respec_used is bool or (respec_used and not dict.miniboss_defeated):
+		return _fail()
 	if (dict.run_won and not dict.boss_defeated) or (dict.boss_defeated and floor_index != CombatConfig.BOSS_FLOOR):
 		return _fail()
 
@@ -546,6 +550,7 @@ static func _parse_with_defaults(data: Variant) -> Dictionary:
 		"cell": cell,
 		"facing": int(dict.facing),
 		"table_state": int(dict.table_state),
+		"respec_used": respec_used,
 		"miniboss_defeated": dict.miniboss_defeated,
 		"currency_reward_granted": paid,
 		"enemies": dict.enemies.duplicate(true),
