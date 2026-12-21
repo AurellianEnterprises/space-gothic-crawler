@@ -156,6 +156,58 @@ func test_release_hits_first_enemy_only_stops_at_walls_and_ends_turn() -> void:
 	assert_eq(main.turns.get_turn(), 2)
 
 
+func test_release_ignores_run_and_gun_discount_and_ends_turn() -> void:
+	var ctx := _scene()
+	var viewport: SubViewport = ctx["viewport"]
+	var main: Node2D = ctx["main"]
+	var origin := Vector2i(8, 8)
+	_clear_arena(main, origin)
+	_buy_charged_shot(main)
+	main.upgrades.apply_purchase([&"run_and_gun"] as Array[StringName])
+	var target := DamageableEntity.new(origin + Vector2i(3, 0), TOUGH_HP)
+	main.attacks.add_target(target)
+
+	_press(viewport, GameActions.RANGED)
+	_press(viewport, GameActions.RANGED)
+	assert_false(main._player_input.charging)
+	assert_eq(target.hp, TOUGH_HP - CombatConfig.CHARGED_SHOT_DAMAGE)
+	assert_eq(main.turns.get_turn(), 1, "release ends the turn even with Run and Gun")
+	assert_eq(main.turns.action_points, CombatConfig.PLAYER_ACTION_POINTS)
+
+
+func test_ordinary_ranged_keeps_run_and_gun_discount() -> void:
+	var turns := TurnManager.new()
+	var upgrades := RunUpgrades.new(PlayerHealth.new())
+	upgrades.apply_purchase([&"run_and_gun"] as Array[StringName])
+	turns.upgrades = upgrades
+	assert_true(turns.submit_action(TurnAction.ranged({})))
+	assert_eq(turns.get_turn(), 0, "ordinary shot still costs 1 AP")
+	assert_eq(turns.action_points, CombatConfig.PLAYER_ACTION_POINTS - 1)
+
+
+func test_charge_blocks_interact_potion_and_elevator_tap() -> void:
+	var ctx := _scene()
+	var viewport: SubViewport = ctx["viewport"]
+	var main: Node2D = ctx["main"]
+	var elevator: Vector2i = main.floor_data.elevator_cell
+	_clear_arena(main, elevator)
+	_buy_charged_shot(main)
+	main.has_potion = true
+	main._refresh()
+	assert_true(main._gestures.tap_own_tile, "own-tile tap opens the elevator before charging")
+	assert_true(main._can_drink_potion())
+
+	_press(viewport, GameActions.RANGED)
+	assert_true(main._player_input.charging)
+	assert_false(main._gestures.tap_own_tile, "own-tile tap turns the knight while charged")
+	assert_false(main.can_interact())
+	assert_false(main._can_drink_potion())
+
+	_press(viewport, GameActions.RANGED)
+	assert_false(main._player_input.charging)
+	assert_true(main._gestures.tap_own_tile, "own-tile tap returns after release")
+
+
 func test_mid_charge_save_restores_the_charge_and_line() -> void:
 	var main: Node2D = _scene(7)["main"]
 	_buy_charged_shot(main)

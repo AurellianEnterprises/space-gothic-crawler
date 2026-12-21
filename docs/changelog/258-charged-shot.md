@@ -19,13 +19,19 @@
 - Save compatibility: `RunSnapshot.PICKS_ADDED_AFTER_LAYOUT` (now `freeze` and `charged_shot`)
   fills picks missing from older saved layouts at their default slot, replacing the Freeze-only
   special case. An owned pick missing from the layout still rejects the save.
+- Review fixes: the release is tagged `TurnAction.ENDS_TURN`, and `TurnManager` skips the
+  Run and Gun 1-AP discount for such actions, so a release always ends the turn. While charged,
+  the interact highlight and potion button are off, and tapping the knight's own tile on the
+  elevator turns the knight instead of opening the elevator.
 
 ## Affected systems
 Upgrades/skill tree, player input, player attacks, movement range view, Main wiring, run snapshot.
 
 ## Tests
 - New `tests/world/test_charged_shot_scene.gd` (charge free, turn keeps charge, refusals, release
-  hits first enemy only, wall stops the line, line shown only while charged, save round trip).
+  hits first enemy only, wall stops the line, line shown only while charged, save round trip,
+  release with Run and Gun still ends the turn, ordinary shots keep the discount, interact/potion/
+  elevator tap blocked while charged).
 - `tests/core/test_skill_tree.gd` and `tests/ui/test_skill_tree_view.gd` updated for the new pick
   (row depth now follows the prerequisite chain; six edges).
 - Import clean; full GUT suite passes.

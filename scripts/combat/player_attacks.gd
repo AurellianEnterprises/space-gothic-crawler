@@ -316,6 +316,7 @@ func try_charged_release() -> bool:
 				STOP_REASON: stop_reason,
 				TARGETS: hit_targets,
 				DAMAGE: damage,
+				TurnAction.ENDS_TURN: true,
 			}
 		)
 	)

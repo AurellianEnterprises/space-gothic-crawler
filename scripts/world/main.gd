@@ -861,7 +861,7 @@ func _show_exit() -> void:
 ## Returns true when pressing wait/interact right now would perform an interaction
 ## (plant the cross, open the upgrade table, light the beacon, open a chest, or toggle a door) rather than waiting.
 func can_interact() -> bool:
-	if turns.attacked_this_turn:
+	if turns.attacked_this_turn or _player_input.charging:
 		return false
 	return (
 		_can_plant_cross()
@@ -930,7 +930,7 @@ func _try_pickup_potion() -> bool:
 
 
 func _can_drink_potion() -> bool:
-	if turns.attacked_this_turn:
+	if turns.attacked_this_turn or _player_input.charging:
 		return false
 	return (
 		has_potion
@@ -1523,7 +1523,7 @@ func _refresh_action_points() -> void:
 
 
 func _refresh() -> void:
-	_gestures.tap_own_tile = floor_index < LAST_FLOOR and player.cell == floor_data.elevator_cell
+	_refresh_tap_own_tile()
 	_refresh_music()
 	_refresh_tuned_badge()
 	_refresh_action_points()
@@ -1573,7 +1573,21 @@ func _on_ranged_aiming_changed(active: bool) -> void:
 	_refresh_movement_ranges()
 
 
+## Tapping the knight's own tile opens the elevator only when standing on it without a held
+## charge; while charged the tap turns the knight like any other face action.
+func _refresh_tap_own_tile() -> void:
+	_gestures.tap_own_tile = (
+		floor_index < LAST_FLOOR
+		and player.cell == floor_data.elevator_cell
+		and not _player_input.charging
+	)
+
+
 func _on_charging_changed(_active: bool) -> void:
+	if player != null and floor_data != null:
+		_refresh_tap_own_tile()
+	_action_buttons.set_interact_available(can_interact())
+	_potion_button.set_available(_can_drink_potion())
 	_refresh_movement_ranges()
 
 
