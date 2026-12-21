@@ -314,6 +314,14 @@ func test_visible_shooters_draw_swarm_to_far_side_and_sleepers_do_not() -> void:
 		unit.herd_max_extra_steps = 0
 		unit.take_turn(4)
 		assert_eq(unit.cell, Vector2i(4, 3))
+		unit.cell = Vector2i(4, 1)
+		unit.herd_max_extra_steps = 1
+		unit.take_turn(5)
+		assert_eq(unit.cell, Vector2i(4, 3))
+		unit.cell = Vector2i(4, 1)
+		unit.herd_max_extra_steps = 2
+		unit.take_turn(6)
+		assert_eq(unit.cell, Vector2i(5, 2))
 
 
 func test_occupied_flank_sends_second_unit_to_other_far_side() -> void:

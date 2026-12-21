@@ -9,7 +9,9 @@ hit point and one half-heart respectively.
 A hit pins the knight for the next turn even at zero damage. Multiple hits
 leave one AP. A green snare and a slash across the second pip show the pin.
 Spending the point clears it unless another hit renews it. The elevator
-unregisters enemies before that refill.
+unregisters enemies before that refill. Confirming a reopened elevator also
+clears any new pin and restores the missing AP. The optional detour limit
+compares both routes up to tiles adjacent to the knight.
 
 Snapshots retain the pin and the floor's swarm placement rules. Older saves
 resume unpinned with awake swarms at their saved positions. Their original

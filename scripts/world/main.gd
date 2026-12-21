@@ -1134,6 +1134,10 @@ func _confirm_elevator() -> void:
 
 func _descend() -> void:
 	_mark_tuned_if_active()
+	# Reopening the elevator on the knight's tile costs no AP to clear a pin.
+	if turns.pinned:
+		turns.pinned = false
+		turns.action_points = CombatConfig.PLAYER_ACTION_POINTS
 	floor_index += 1
 	_enter_floor()
 	sound.play(&"elevator")

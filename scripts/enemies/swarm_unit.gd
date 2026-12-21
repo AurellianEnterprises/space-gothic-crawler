@@ -183,7 +183,8 @@ func _find_next_step() -> Vector2i:
 					if herd_max_extra_steps < 0:
 						return flank[0]
 					var direct := _chase(true, true)
-					if direct.is_empty() or flank.size() <= direct.size() + herd_max_extra_steps:
+					# Only the chase includes the knight's tile beyond attack range.
+					if direct.is_empty() or flank.size() <= direct.size() - 1 + herd_max_extra_steps:
 						return flank[0]
 				break
 	var route := _chase(true, true)

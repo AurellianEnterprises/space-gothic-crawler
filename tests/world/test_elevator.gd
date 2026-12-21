@@ -181,6 +181,22 @@ func test_counter_fits_below_hearts_and_clear_of_debug_text() -> void:
 		assert_gte(rect.position.y, heart.get_global_rect().end.y)
 
 
+func test_reopening_while_pinned_clears_pin_only_on_descent() -> void:
+	_step_onto_elevator()
+	popup.find_child("CancelElevator", true, false).pressed.emit()
+	main.turns.pinned = true
+	main.turns.action_points = 1
+	var input: PlayerInput = main.get_node("PlayerInput")
+	assert_true(input.try_tap_cell(main.player.cell))
+	assert_true(main.turns.pinned)
+	assert_eq(main.turns.action_points, 1)
+	popup.find_child("ConfirmElevator", true, false).pressed.emit()
+	assert_eq(main.floor_index, 2)
+	assert_false(main.turns.pinned)
+	assert_false(main._knight.snare.visible)
+	assert_eq(main.turns.action_points, 2)
+
+
 func test_pinned_last_step_refills_before_either_popup_choice() -> void:
 	for button in ["CancelElevator", "ConfirmElevator"]:
 		main.turns.action_points = 1
