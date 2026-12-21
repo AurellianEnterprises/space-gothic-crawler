@@ -75,7 +75,7 @@ func _expected_hp(enemy: DamageableEntity) -> int:
 		&"slow_swipe":
 			return CombatConfig.SLOW_SWIPE_HP
 		&"elite":
-			return CombatConfig.ELITE_HP
+			return CombatConfig.elite_hp_for_rank((enemy as Elite).rank)
 		&"carrier":
 			return CombatConfig.CARRIER_HP
 		&"ranged":

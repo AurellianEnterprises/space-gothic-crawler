@@ -279,7 +279,8 @@ static func initial_roster(
 		if plan.elite and not candidates.is_empty():
 			var index := service.stream(&"elite").randi_range(0, candidates.size() - 1)
 			var elite_cell: Vector2i = candidates.pop_at(index)
-			result.append(Elite.new(elite_cell, floor_data.grid, player, telegraph_board))
+			var rank := choose_elite_rank(run_seed, floor_index, difficulty)
+			result.append(Elite.new(elite_cell, floor_data.grid, player, telegraph_board, rank))
 		if (standalone_grenadiers > 0 or spawn_swiper) and not candidates.is_empty():
 			var breaches := HazardPlacer.place_breaches(
 				floor_data, run_seed, floor_index, occupied, strips, vents
@@ -307,6 +308,33 @@ static func initial_roster(
 			result.append(carrier)
 		service.free()
 	return result
+
+
+## Rolls an elite's rank (1..Elite.MAX_RANK) from a separate seeded stream so enemy
+## placement stays unchanged. Lower ranks keep appearing on deeper floors; floors 1..2
+## always stay rank 1 even at max streak difficulty.
+static func choose_elite_rank(run_seed: int, floor_index: int, difficulty: int = 0) -> int:
+	if floor_index <= CombatConfig.EARLY_SAFE_MAX_FLOOR:
+		return 1
+	var rank2_floor := CombatConfig.elite_rank_first_floor(2, difficulty)
+	if floor_index < rank2_floor:
+		return 1
+	var rank3_floor := CombatConfig.elite_rank_first_floor(3, difficulty)
+	var p3 := (
+		0.0 if floor_index < rank3_floor
+		else minf(0.20 + float(floor_index - rank3_floor) * 0.08, 0.45)
+	)
+	var p2_raw := minf(0.35 + float(floor_index - rank2_floor) * 0.06, 0.55)
+	var p2 := minf(p2_raw, 0.80 - p3)
+	var service := RngServiceScript.new()
+	service.start_run(("%d:%d" % [run_seed, floor_index]).sha256_buffer().decode_s64(0))
+	var roll := service.stream(&"elite_rank").randf()
+	service.free()
+	if roll < p3:
+		return 3
+	if roll < p3 + p2:
+		return 2
+	return 1
 
 
 ## Collects free cells outside start, altar, upgrade-table and beacon rooms. On 4-room early
@@ -349,7 +377,7 @@ static func from_dict(
 		"slow_swipe":
 			enemy = SlowSwipe.new(cell, grid, player)
 		"elite":
-			enemy = Elite.new(cell, grid, player, board)
+			enemy = Elite.new(cell, grid, player, board, int(row.get("rank", 1)))
 		"carrier":
 			enemy = Carrier.new(cell, grid, player, board)
 		"demon":
