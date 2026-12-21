@@ -130,6 +130,11 @@ static func capture(main: Node) -> Dictionary:
 		"damage_taken": int(main.damage_taken),
 		"enemies_killed": int(main.enemies_killed),
 	}
+	if main.offer_resolved:
+		snapshot.offer_resolved = true
+		snapshot.offer_accepted = main.offer_accepted
+	elif main._offering_boss != null:
+		snapshot.offer_pending = true
 	if not pools.is_empty():
 		snapshot.acid_pools = pools
 	return snapshot
@@ -416,6 +421,18 @@ static func _parse_with_defaults(data: Variant) -> Dictionary:
 		"enemies_killed": enemies_killed,
 		"has_potion": has_potion,
 	}
+	for key in ["offer_accepted", "offer_resolved", "offer_pending"]:
+		if not dict.get(key, false) is bool:
+			return _fail()
+		state[key] = dict.get(key, false)
+	if state.offer_accepted and not state.offer_resolved:
+		return _fail()
+	if state.offer_pending and (state.offer_resolved or state.boss_defeated):
+		return _fail()
+	if (state.offer_pending or state.offer_resolved) and (
+		floor_index != CombatConfig.BOSS_FLOOR or not dict.has("enemies")
+	):
+		return _fail()
 	var floor_fields := ["cell", "facing", "table_state", "miniboss_defeated", "enemies"]
 	if int(dict.format_version) == 1:
 		if dict.has("acid_pools"):
@@ -437,7 +454,9 @@ static func _parse_with_defaults(data: Variant) -> Dictionary:
 	var respec_used: Variant = dict.get("respec_used", false)
 	if not respec_used is bool or (respec_used and not dict.miniboss_defeated):
 		return _fail()
-	if (dict.run_won and not dict.boss_defeated) or (dict.boss_defeated and floor_index != CombatConfig.BOSS_FLOOR):
+	if dict.run_won and not (dict.boss_defeated or state.offer_accepted):
+		return _fail()
+	if dict.boss_defeated and floor_index != CombatConfig.BOSS_FLOOR:
 		return _fail()
 
 	# Validate occupancy against a detached floor, including the original altar blocker and door states.
@@ -633,6 +652,8 @@ static func _valid_roster(
 			if not _is_int(row.get("next_move_turn")) or row.next_move_turn < 0:
 				return false
 		elif row.kind == "boss":
+			if row.awake and (data.get("offer_pending", false) or data.get("offer_accepted", false)):
+				return false
 			bosses += 1
 			tier = RewardConfig.Tier.BOSS
 		elif row.kind == "elite":

@@ -10,7 +10,10 @@ extends DamageableEntity
 ## starts that warning in the same turn (#240).
 
 signal woke_up(boss: FinalBoss)
+signal surrender_offered(boss: FinalBoss)
 
+var passive := false
+var offer_on_sight := false
 var facing := Facing.Dir.SOUTH
 var awake := false
 var attack: TelegraphedAttack
@@ -52,19 +55,22 @@ func blocks_cell(target: Vector2i) -> bool:
 ## NoiseBus hook: turn to face the noise. The boss never leaves the beacon room to
 ## investigate, and an attack it has already warned for keeps its cells.
 func on_noise(source_cell: Vector2i, _loudness: int) -> void:
-	if not is_alive() or attack.is_active():
+	if passive or not is_alive() or attack.is_active():
 		return
 	facing = Facing.toward(source_cell - cell, facing)
 
 
 func take_turn(turn: int) -> void:
-	if not is_alive():
+	if passive or not is_alive():
 		return
 	if attack.is_active():
 		attack.advance(turn, _player.cell)
 		return
 	if not awake:
 		if not BasicDemon.has_line_of_sight(_grid, cell, _player.cell):
+			return
+		if offer_on_sight:
+			surrender_offered.emit(self)
 			return
 		awake = true
 		woke_up.emit(self)
