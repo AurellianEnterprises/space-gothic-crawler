@@ -57,6 +57,8 @@ var is_run_won := false
 var damage_taken := 0
 ## Enemies defeated (via `died`, excluding sanctification dusting) during this run.
 var enemies_killed := 0
+## Active play time in seconds during this run (excludes pauses, menus and unfocused time).
+var play_time_seconds: float = 0.0
 ## Optional override for exporting a share card PNG in tests: func(png, filename, record).
 var share_exporter: Callable
 ## The save slot (1..3) this session plays in, or 0 when Main runs on its own (no saving).
@@ -75,6 +77,8 @@ var tune_enabled := false:
 @onready var _elevator_popup := ElevatorConfirmPopup.new()
 var _restoring := false
 var _run_tuned := false
+var _app_paused := false
+var _window_unfocused := false
 var _player_cell_before_enemies := Vector2i(-1, -1)
 var _pending_resume: Dictionary = {}
 var _enemy_tiers: Dictionary[DamageableEntity, RewardConfig.Tier] = {}
@@ -180,10 +184,42 @@ func _ready() -> void:
 
 
 func _notification(what: int) -> void:
-	if (what == NOTIFICATION_APPLICATION_PAUSED
-			or what == NOTIFICATION_APPLICATION_FOCUS_OUT
-			or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT):
-		autosave()
+	match what:
+		NOTIFICATION_APPLICATION_PAUSED:
+			_app_paused = true
+			autosave()
+		NOTIFICATION_APPLICATION_RESUMED:
+			_app_paused = false
+		NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+			_window_unfocused = true
+			autosave()
+		NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_WM_WINDOW_FOCUS_IN:
+			_window_unfocused = false
+
+
+## True only while the floor is actively being played (not paused, backgrounded, unfocused,
+## dead, won, or showing a modal menu or popup).
+func is_counting_play_time() -> bool:
+	if not is_node_ready() or health == null or turns == null:
+		return false
+	if not health.is_alive() or is_run_won:
+		return false
+	if turns.paused or _app_paused or _window_unfocused:
+		return false
+	if (
+		_pause_menu.visible
+		or _upgrade_screen.visible
+		or _ending.visible
+		or _game_over.visible
+		or _elevator_popup.visible
+	):
+		return false
+	return true
+
+
+func _process(delta: float) -> void:
+	if delta > 0.0 and is_counting_play_time():
+		play_time_seconds += delta
 
 
 ## Writes a suspend save of the current turn to the active slot. Called after every finished
@@ -295,6 +331,7 @@ func _apply_run_snapshot_with_defaults(state: Dictionary) -> void:
 	has_potion = state["has_potion"]
 	damage_taken = state["damage_taken"]
 	enemies_killed = state["enemies_killed"]
+	play_time_seconds = state["play_time_seconds"]
 	_elevator_popup.hide()
 
 	_connect_run_systems()
@@ -357,6 +394,7 @@ func _start_run() -> void:
 	has_potion = false
 	damage_taken = 0
 	enemies_killed = 0
+	play_time_seconds = 0.0
 	_elevator_popup.hide()
 
 	_connect_run_systems()

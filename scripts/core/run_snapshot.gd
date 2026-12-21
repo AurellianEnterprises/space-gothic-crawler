@@ -128,6 +128,7 @@ static func capture(main: Node) -> Dictionary:
 		"run_won": bool(main.is_run_won),
 		"damage_taken": int(main.damage_taken),
 		"enemies_killed": int(main.enemies_killed),
+		"play_time_seconds": _json_number(float(main.play_time_seconds)),
 	}
 	if not pools.is_empty():
 		snapshot.acid_pools = pools
@@ -382,6 +383,18 @@ static func _parse_with_defaults(data: Variant) -> Dictionary:
 			return _fail()
 		enemies_killed = int(dict["enemies_killed"])
 
+	var play_time_seconds := 0.0
+	if dict.has("play_time_seconds"):
+		var raw_time: Variant = dict["play_time_seconds"]
+		if (
+			(typeof(raw_time) != TYPE_FLOAT and typeof(raw_time) != TYPE_INT)
+			or not is_finite(float(raw_time))
+		):
+			return _fail()
+		play_time_seconds = float(raw_time)
+		if play_time_seconds < 0.0:
+			return _fail()
+
 	var has_potion := false
 	if dict.has("has_potion"):
 		if typeof(dict["has_potion"]) != TYPE_BOOL:
@@ -413,6 +426,7 @@ static func _parse_with_defaults(data: Variant) -> Dictionary:
 		"run_won": bool(dict["run_won"]),
 		"damage_taken": damage_taken,
 		"enemies_killed": enemies_killed,
+		"play_time_seconds": play_time_seconds,
 		"has_potion": has_potion,
 	}
 	var floor_fields := ["cell", "facing", "table_state", "miniboss_defeated", "enemies"]
@@ -560,6 +574,12 @@ static func _is_int(value: Variant) -> bool:
 		var number: float = value
 		return is_finite(number) and floor(number) == number and absf(number) <= _MAX_JSON_SAFE_INT
 	return false
+
+
+static func _json_number(value: float) -> Variant:
+	if is_finite(value) and floor(value) == value and absf(value) <= _MAX_JSON_SAFE_INT:
+		return int(value)
+	return value
 
 
 static func _fail() -> Dictionary:

@@ -122,6 +122,7 @@ static func record_from_main(main: Node) -> Dictionary:
 		"total_floors": CombatConfig.BOSS_FLOOR,
 		"sanctified_floors": sanctified_list,
 		"damage_taken": int(main.damage_taken),
+		"play_time_seconds": float(main.play_time_seconds),
 		"won": won,
 		"ending": ending,
 		"tuned": Tunables.is_tuned(),
@@ -148,6 +149,12 @@ static func normalize_record(raw: Dictionary) -> Dictionary:
 		ending = int(raw.get("ending", EndingRules.kind_for(floors_sanctified)))
 		if ending != EndingRules.Kind.SHEPHERD:
 			ending = EndingRules.Kind.CALL_OF_AID
+	var raw_time: Variant = raw.get("play_time_seconds", 0.0)
+	var play_time := 0.0
+	if typeof(raw_time) == TYPE_FLOAT or typeof(raw_time) == TYPE_INT:
+		var parsed_time := float(raw_time)
+		if is_finite(parsed_time):
+			play_time = maxf(0.0, parsed_time)
 	return {
 		"seed": int(raw.get("seed", 0)),
 		"difficulty": CombatConfig.difficulty_for_streak(int(raw.get("difficulty", 0))),
@@ -156,6 +163,7 @@ static func normalize_record(raw: Dictionary) -> Dictionary:
 		"total_floors": total_floors,
 		"sanctified_floors": sanctified_floors,
 		"damage_taken": maxi(0, int(raw.get("damage_taken", 0))),
+		"play_time_seconds": play_time,
 		"won": won,
 		"ending": ending,
 		"tuned": bool(raw.get("tuned", false)),
@@ -169,6 +177,17 @@ static func format_damage(half_hearts: int) -> String:
 	if clamped % CombatConfig.HALF_HEARTS_PER_HEART == 0:
 		return str(whole)
 	return "%d.5" % whole
+
+
+@warning_ignore("integer_division")
+static func format_play_time(seconds: float) -> String:
+	var clamped := 0 if not is_finite(seconds) else maxi(0, int(floor(seconds)))
+	var hours := clamped / 3600
+	var minutes := (clamped % 3600) / 60
+	var secs := clamped % 60
+	if hours > 0:
+		return "%d:%02d:%02d" % [hours, minutes, secs]
+	return "%d:%02d" % [minutes, secs]
 
 
 static func outcome_label(raw: Dictionary) -> String:
@@ -188,6 +207,7 @@ static func describe_fields(raw: Dictionary) -> Dictionary:
 		"outcome": outcome_label(record),
 		"seed": str(record["seed"]),
 		"difficulty": "%d/%d" % [record["difficulty"], CombatConfig.MAX_STREAK_DIFFICULTY],
+		"play_time": format_play_time(record["play_time_seconds"]),
 		"enemies_killed": str(record["enemies_killed"]),
 		"floors_sanctified": "%d/%d" % [record["floors_sanctified"], record["total_floors"]],
 		"damage_taken": format_damage(record["damage_taken"]),
@@ -462,14 +482,15 @@ static func _draw_ledger(
 	var rows := [
 		["SEED", fields["seed"]],
 		["DIFFICULTY", fields["difficulty"]],
+		["TIME", fields["play_time"]],
 		["KILLS", fields["enemies_killed"]],
 		["SANCTIFIED", fields["floors_sanctified"]],
 		["DAMAGE", fields["damage_taken"]],
 	]
 	var label_x := plate.position.x + 28
 	var right_x := plate.end.x - 28
-	var y := plate.position.y + 34
-	var step := 78
+	var y := plate.position.y + 30
+	var step := 66
 
 	for i in rows.size():
 		var row: Array = rows[i]
@@ -482,7 +503,7 @@ static func _draw_ledger(
 		_draw_text(img, val_text, right_x - val_w, val_y, val_scale, palette["text"])
 		if i < rows.size() - 1:
 			img.fill_rect(
-				Rect2i(label_x, y + 48, plate.size.x - 56, 2), palette["border_dim"]
+				Rect2i(label_x, y + 42, plate.size.x - 56, 2), palette["border_dim"]
 			)
 		y += step
 
