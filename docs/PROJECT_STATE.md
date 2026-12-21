@@ -2,7 +2,7 @@
 
 ## Current milestone
 
-At `main` commit `dab7bd2`, a seeded run spans ten larger floors with two action points per
+At `main` commit `eb34774`, a seeded run spans ten larger floors with two action points per
 turn, tile movement and free dashing, cone-aimed ranged shots, room cover, four floor
 hazard types, pickups (chests and healing potions), an optional kill-currency miniboss room,
 and a full enemy roster including grenadiers, diagonal shooters and a slow damage-resistant
@@ -33,7 +33,8 @@ details.
   difficulty, save separately, replay the same seed on restart, and leave streak, shield
   and discovery unchanged.
 - **Action points, tile movement and exploration.** Independent seeded streams reproduce
-  larger floors (pitch 12, 5–9 tile rooms, 6 rooms on floors 1–3 growing by two rooms at
+  larger floors (pitch 12, a shuffled mix of 5, 7 and 9 tile sides,
+  6 rooms on floors 1–3 growing by two rooms at
   floors 4, 7 and 10), corridors, landmarks, solid room cover (pillars and crates from
   floor 3), doors, hazards, pickups and enemy placements. A normal turn grants two action
   points (shown as lightning icons on the HUD): 1-tile moves, 1–2 tile short moves, turns
@@ -48,7 +49,8 @@ details.
   on-screen buttons all route through InputMap actions. Multi-tile moves resolve pickups, elevator
   entry and active hazards step by step. Blocked steps are free and enemies stay still
   while idle. Each sector has a palette and HUD icon. Wordless hints introduce tap-to-move,
-  swipe-to-turn and melee controls on floor 1. Wait/interact lights up near usable targets.
+  swipe-to-turn, melee, AP depletion and ranged aim on floor 1.
+  Wait/interact lights up near usable targets.
 - **Doors and noise.** About a third of eligible doorways start closed; doors into the
   start, altar, upgrade-table and beacon rooms always start open. Facing an empty door and
   pressing wait/interact opens or closes it for free and makes a small noise. Closed doors
@@ -68,7 +70,9 @@ details.
   fills a single carried slot that persists across floors; pressing the potion button or
   `H` heals 1 whole heart as a free interact action). Eligible floors can also roll an
   optional single-entrance side room marked with a currency icon on its door and guarded
-  by a Warden-style currency miniboss paying bonus kill currency.
+  by a Warden-style currency miniboss paying bonus kill currency. The default chance
+  rises from 50% to 75% if savings plus expected floor earnings fall short of the cheapest
+  reachable upgrade, and to 100% if the shortfall exceeds half its price.
 - **Combat and enemies.** Melee sweeps three front cells (plus both flanks with Wide
   Sweep). Pressing the ranged action toggles aim mode for free and highlights unblocked
   cells in a 5-tile, 45° forward cone (blocked by walls, closed doors and cover); tapping
@@ -76,7 +80,11 @@ details.
   Shot) and emits a noise bubble. A blue plasma ball bursts at each hit.
   Shove pushes an enemy one cell for 1 AP and can cancel a
   warning. Spotters spread aggro one step to allies in line of sight. Basic demons pursue
-  and herd the knight toward an awake visible ranged ally's firing lane.
+  and herd the knight toward an awake visible ranged ally's firing lane. A tunable
+  detour limit defaults to uncapped. Elites and ranged units patrol near the closest
+  reachable tile when a noise is inaccessible. A one-turn `!` marks enemies waking
+  through sight, noise or an ally. Ordinary pursuit avoids damaging floor hazards live
+  now or next turn and waits if blocked. Jumps, forced movement and room bosses are exempt.
   Swarms start awake in separate groups of three, favoring rooms with shooters, then
   other demons. They escort reachable shooters while the knight is out of sight,
   preferring awake allies. With both targets visible, they cut off escape routes away
@@ -92,8 +100,8 @@ details.
   follow-up after being shoved. The Warden and final boss flash crimson on hits,
   show partial HP in each melee-hit pip and turn toward
   heard noise without leaving their rooms or canceling active telegraphs.
-- Move, then act (#240): an enemy that chases 1 tile and ends able to attack, fire or
-  start its telegraph does so in the same turn (melee demons, swarms and rush crawlers
+- **Move, then act.** An enemy that can attack or start a warning after a chase step
+  does so in the same turn (melee demons, swarms and rush crawlers
   hit; crawlers can also crouch; ranged, diagonal, grenadier, elite, carrier, Warden and
   boss start their 1-turn warning; slow swipes swing). Swarms move up to two
   tiles per turn and stop to hit as soon as adjacent. Other enemies keep their one-tile
@@ -105,7 +113,9 @@ details.
   every crawler pair and some basic pairs. Old saves retain their current floor layout.
 - **Upgrades.** Defeating the Warden unlocks that floor's upgrade table. Switch between
   the list and tree, then confirm the basket to spend kill currency once per floor.
-  Blade, Gun and Spirit use prerequisites. Wide Sweep adds both flanks, Piercing Shot
+  Each run shuffles skills within their branch and tier. Prerequisites follow the
+  slots. Brass bands on the sword and pistol show distinct weapon upgrades.
+  Wide Sweep adds both flanks, Piercing Shot
   reaches a second target, Dash keeps Shove equipped while passively discounting a 3–5 tile
   dash to 1 AP on a 4-turn cooldown, and Run and Gun reduces full-AP attacks to 1 AP while
   limiting the remaining point to moving or turning. Previously purchased upgrades stay
@@ -124,35 +134,27 @@ details.
   renders a 720x960 mission-debrief PNG (seed, streak difficulty, kills, sanctified floors,
   damage taken and outcome) for web download or local export.
 - **Pause and feedback.** Pause to resume, inspect the skill tree, check the active run
-  seed, toggle sound/vibration/screen shake or restart. Restart opens a popup with a check
-  to confirm and an X to cancel. Sound effects have visual cues, and settings persist
-  separately from saves.
-- **Development.** F3 shows debug information. F4 opens the tunables table in debug builds.
-  `scripts/tools/balance_sim.gd` simulates seeded runs and writes a per-floor report to
-  `build/balance_report.txt`. See the [test commands](../README.md#run-and-test).
+  seed, toggle sound, music, vibration or screen shake, or restart. Restart asks for
+  confirmation. Settings persist separately from saves. Placeholder sounds accompany
+  potion use, doors, grenade blasts, chests, hazard hits and aim toggles. The exploration
+  drone gains percussion for awake enemies and choir in guarded boss rooms. Sanctifying
+  briefly swells the choir.
+- **Development.** F3 shows debug information. Open the placeholder gallery with F5
+  at slot selection or `?gallery=1` on web. F4 opens debug tuning. On web, `?tune=1`
+  adds Tune to the pause menu. Changes last for the session. Tuned gameplay cannot
+  overwrite slot saves or progress.
+  `scripts/tools/balance_sim.gd` models AP movement, streak difficulty, door-damped
+  noise, hazards and pickups. Seed regression tests compare all ten floors at two
+  difficulties against saved layouts. See the [test commands](../README.md#run-and-test).
 - **Deployment.** Pushes to main publish the single-threaded [web build](https://aurellianenterprises.github.io/space-gothic-crawler/).
   Failed Pages deployments retry the same upload after 5, 20 and 60 seconds.
 
 ## Partially implemented
 
-- Enemies do not yet avoid active floor hazards when pathfinding (#203), and a hazard may
-  still sit on a room's path to the elevator.
-- Basic-demon herding has no detour cap (#207), and elites or shooters left farther than
-  two tiles from an unreachable noise wait awake indefinitely (#208).
-- Enemy wake and ally-alert events do not yet show a `!` visual indicator (#204), and
-  first-floor control hints do not yet introduce tile movement, action points or ranged
-  aim mode (#205).
-- The optional currency miniboss room uses a flat 50% roll rather than an adaptive
-  director weighted by whether the knight can afford an upgrade (#199).
-- The balance simulation (`scripts/tools/simulated_floor.gd`) does not yet model streak
-  difficulty, noise or door damping, cycling floor hazards, or full action-point movement
-  tactics (#196).
-- [Art](ART_DIRECTION.md) and [sound](SOUND_DIRECTION.md) still use placeholders: dynamic
-  music layers (#200), dedicated placeholder sounds for potions, doors, grenades, chests
-  and hazards (#201), and equipment-tier visuals (#202) are not built yet. Placeholder art
-  (including cover, hazards, pickups, new enemies, corruption, explosion and AP/aim
-  highlights) has not been checked by eye on a phone (#206).
-- Touch controls have not been checked on a physical Android phone.
+- Art and sound remain placeholders. The gallery supports phone checks, but on-device
+  readability still needs verification.
+- The share card and saves lack active play time (#247). Enemy wake and hazard phase
+  cues are visual only (#248), and music does not yet respond to corruption (#249).
 
 ## Known issues
 
@@ -160,6 +162,5 @@ details.
 
 ## Next recommended task
 
-Updating the balance simulation to cover action points, streak difficulty and noise (#196)
-is the oldest unclaimed `agent-ready` task, followed by the ten-floor seed regression test
-(#197), per-run skill tree shuffle (#198) and the adaptive currency miniboss (#199).
+Start with #247, recording active play time across saves and displaying it on the
+mission debrief. See the [roadmap](ROADMAP.md) for the rest of the December 21 batch.
