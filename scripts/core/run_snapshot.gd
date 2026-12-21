@@ -136,6 +136,8 @@ static func capture(main: Node) -> Dictionary:
 		"enemies_killed": int(main.enemies_killed),
 		"play_time_seconds": _json_number(float(main.play_time_seconds)),
 	}
+	if main._player_input.charging:
+		snapshot.charging = true
 	if main.offer_resolved:
 		snapshot.offer_resolved = true
 		snapshot.offer_accepted = main.offer_accepted
@@ -447,6 +449,10 @@ static func _parse_with_defaults(data: Variant) -> Dictionary:
 		"play_time_seconds": play_time_seconds,
 		"has_potion": has_potion,
 	}
+	# Optional: a held Charged Shot. Older saves have no charge.
+	if not dict.get("charging", false) is bool:
+		return _fail()
+	state["charging"] = dict.get("charging", false) and upgrades_levels.has(&"charged_shot")
 	for key in ["offer_accepted", "offer_resolved", "offer_pending"]:
 		if not dict.get(key, false) is bool:
 			return _fail()

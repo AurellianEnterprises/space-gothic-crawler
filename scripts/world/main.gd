@@ -164,6 +164,7 @@ func _ready() -> void:
 	_player_input.pause_requested.connect(_open_pause)
 	_player_input.ranged_aiming_changed.connect(_on_ranged_aiming_changed)
 	_player_input.ranged_aiming_toggled.connect(_on_ranged_aiming_toggled)
+	_player_input.charging_changed.connect(_on_charging_changed)
 	_pause_menu.resume_requested.connect(_resume_play)
 	_pause_menu.restart_requested.connect(restart)
 	_pause_menu.tune_requested.connect(_tunables_panel.open)
@@ -357,6 +358,8 @@ func _apply_run_snapshot_with_defaults(state: Dictionary) -> void:
 		for enemy in enemies:
 			if enemy is FinalBoss:
 				_open_offer(enemy)
+	if state.get("charging", false) and not state.run_won:
+		_player_input.set_charging(true)
 	_restoring = false
 	if state.run_won:
 		is_run_won = true
@@ -1570,21 +1573,29 @@ func _on_ranged_aiming_changed(active: bool) -> void:
 	_refresh_movement_ranges()
 
 
+func _on_charging_changed(_active: bool) -> void:
+	_refresh_movement_ranges()
+
+
 func _on_ranged_aiming_toggled(_active: bool) -> void:
 	if not _restoring:
 		sound.play(&"aim_toggle")
 
 
 func _refresh_movement_ranges() -> void:
-	if (
+	var can_show := (
 		movement != null
 		and health != null
 		and health.is_alive()
 		and not is_run_won
 		and not _elevator_popup.visible
 		and not _offer_popup.visible
-		and turns.action_points > 0
-	):
+	)
+	if can_show and _player_input.charging and attacks != null:
+		# A held charge stays visible across turns, even with no AP left.
+		_movement_range_view.show_charge_line(attacks.get_charged_line_cells())
+		_control_hints.clear_tap_target()
+	elif can_show and turns.action_points > 0:
 		if _player_input.ranged_aiming and attacks != null:
 			_movement_range_view.show_aim_cone(attacks.get_ranged_cone_cells())
 			_control_hints.clear_tap_target()
