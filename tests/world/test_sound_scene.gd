@@ -581,7 +581,7 @@ func test_enemy_wake_plays_once_per_turn_including_aggro_spread_and_silent_on_re
 	assert_true(demon_b.awake)
 	assert_eq(main.sound.last_played.count(&"enemy_wake"), 1)
 
-	# Aggro spread on a later turn wakes multiple sleeping allies -> enemy_wake plays once.
+	# Aggro spread on the next real turn wakes multiple sleeping allies -> enemy_wake plays once.
 	# Place walls blocking player sight to demon_c/demon_d while keeping spotter -> ally sight clear.
 	main.floor_data.grid.set_cell(room.position + Vector2i(1, 1), GridMapData.Cell.WALL)
 	main.floor_data.grid.set_cell(room.position + Vector2i(1, 2), GridMapData.Cell.WALL)
@@ -591,11 +591,31 @@ func test_enemy_wake_plays_once_per_turn_including_aggro_spread_and_silent_on_re
 	main.register_enemy(demon_c, DemonView.new(), RewardConfig.Tier.NORMAL)
 	main.register_enemy(demon_d, DemonView.new(), RewardConfig.Tier.NORMAL)
 	main.sound.clear_history()
-	var alerted := AggroSpread.spread(main.enemies, main.floor_data.grid, main.player.cell)
-	assert_true(alerted.has(demon_c))
-	assert_true(alerted.has(demon_d))
+	assert_true(main.turns.submit_action(TurnAction.wait()))
 	assert_true(demon_c.awake)
 	assert_true(demon_d.awake)
+	assert_eq(main.sound.last_played.count(&"enemy_wake"), 1)
+
+	# Across a 2-AP turn, an AP #1 noise wake and an end-of-turn sight wake share one cue,
+	# and a wake on the following turn plays again.
+	_clear_enemies(main)
+	var swarm := SwarmUnit.new(room.position + Vector2i(3, 2), main.floor_data.grid, main.player)
+	swarm.awake = false
+	var demon_e := BasicDemon.new(room.position + Vector2i(2, 0), main.floor_data.grid, main.player)
+	main.register_enemy(swarm, SwarmView.new(), RewardConfig.Tier.NORMAL)
+	main.register_enemy(demon_e, DemonView.new(), RewardConfig.Tier.NORMAL)
+	main.sound.clear_history()
+	main.noise_bus.emit_noise(room.position + Vector2i(3, 2), 1)
+	assert_true(swarm.awake)
+	assert_true(main.turns.submit_action(TurnAction.wait()))
+	assert_true(demon_e.awake)
+	assert_eq(main.sound.last_played.count(&"enemy_wake"), 1)
+
+	var demon_f := BasicDemon.new(room.position + Vector2i(3, 0), main.floor_data.grid, main.player)
+	main.register_enemy(demon_f, DemonView.new(), RewardConfig.Tier.NORMAL)
+	main.sound.clear_history()
+	assert_true(main.turns.submit_action(TurnAction.wait()))
+	assert_true(demon_f.awake)
 	assert_eq(main.sound.last_played.count(&"enemy_wake"), 1)
 
 	# Restoring a save with awake enemies plays no enemy_wake cue.
@@ -668,6 +688,17 @@ func test_hazard_phase_cues_play_once_per_phase_per_turn_and_silent_on_restore()
 	assert_true(main.turns.submit_action(TurnAction.wait()))
 	assert_eq(main.sound.last_played.count(&"hazard_warn"), 1)
 	assert_eq(main.sound.last_played.count(&"hazard_on"), 1)
+
+	# Muted sound blocks enemy_wake, hazard_warn and hazard_on.
+	main.sound.muted = true
+	main.sound.clear_history()
+	main.hazard_field.clear()
+	main.add_hazard(ElectricFloor.new([room.position + Vector2i(2, 0)], off_last))
+	var muted_demon := BasicDemon.new(room.position + Vector2i(2, 1), main.floor_data.grid, main.player)
+	main.register_enemy(muted_demon, DemonView.new(), RewardConfig.Tier.NORMAL)
+	assert_true(main.turns.submit_action(TurnAction.wait()))
+	assert_true(muted_demon.awake)
+	assert_true(main.sound.last_played.is_empty(), "muted wake and hazard phase play nothing")
 
 	# Restoring a floor with cycling hazards plays no phase sounds.
 	var floor2 := _spawn_main(42, 2)

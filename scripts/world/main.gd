@@ -75,7 +75,7 @@ var tune_enabled := false:
 @onready var _elevator_popup := ElevatorConfirmPopup.new()
 var _restoring := false
 var _run_tuned := false
-var _last_wake_sound_turn := -1
+var _wake_sound_played_this_turn := false
 var _player_cell_before_enemies := Vector2i(-1, -1)
 var _pending_resume: Dictionary = {}
 var _enemy_tiers: Dictionary[DamageableEntity, RewardConfig.Tier] = {}
@@ -463,7 +463,7 @@ func _enter_floor(state: Dictionary = {}) -> void:
 	if not _restoring:
 		_mark_tuned_if_active()
 	music.reset_swell()
-	_last_wake_sound_turn = -1
+	_wake_sound_played_this_turn = false
 	hazard_field.clear()
 	telegraph_board.clear()
 	noise_bus.clear()
@@ -1169,6 +1169,7 @@ func _on_turn_ended(_turn: int) -> void:
 	hazard_field.advance(player, enemies, apply_hit_to_player)
 	if health.is_alive() and (player.cell != before_hazards or player.cell != _player_cell_before_enemies):
 		_try_pickup_potion()
+	_wake_sound_played_this_turn = false
 	_refresh()
 
 
@@ -1282,12 +1283,9 @@ func _on_warning_added(_id: int, _cells: Array[Vector2i]) -> void:
 
 
 func _on_enemy_woke_up(_enemy: Variant = null) -> void:
-	if _restoring or turns == null:
+	if _restoring or _wake_sound_played_this_turn:
 		return
-	var wake_turn := turns.get_turn() + (1 if turns.is_waiting_for_player() else 0)
-	if wake_turn == _last_wake_sound_turn:
-		return
-	_last_wake_sound_turn = wake_turn
+	_wake_sound_played_this_turn = true
 	sound.play(&"enemy_wake")
 
 
