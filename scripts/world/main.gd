@@ -504,8 +504,10 @@ func _enter_floor(state: Dictionary = {}) -> void:
 	_spawn_enemies(state)
 	_show_exit()
 	upgrade_table = UpgradeTable.new(upgrades)
+	upgrade_table.respecced.connect(_on_respecced)
 	if not state.is_empty():
 		upgrade_table.state = state.table_state
+		upgrade_table.respec_used = state.respec_used
 	elif is_miniboss_defeated:
 		upgrade_table.unlock()
 	_upgrade_table_view.show_table(_upgrade_table_cell(), upgrade_table.state)
@@ -990,6 +992,14 @@ func _equip_shove() -> void:
 	utility.equip(shove)
 
 
+func _on_respecced() -> void:
+	# Saves cannot carry a Dash cooldown without the corresponding skill.
+	turns.dash.cooldown = 0
+	turns.dash.used_this_turn = false
+	_refresh_upgrade_visuals()
+	autosave()
+
+
 func _on_upgrade_screen_closed() -> void:
 	_mark_tuned_if_active()
 	_refresh()
@@ -1007,9 +1017,13 @@ func _discovered_upgrades() -> Array:
 
 func _on_upgrades_purchased(basket: Array[StringName]) -> void:
 	_mark_tuned_if_active()
-	_knight.show_equipment(upgrades)
+	_refresh_upgrade_visuals()
 	if _is_saving() and not _is_run_tuned() and not save_slots.record_purchase(active_slot, basket):
 		push_warning("Could not persist upgrade discovery for slot %d" % active_slot)
+
+
+func _refresh_upgrade_visuals() -> void:
+	_knight.show_equipment(upgrades)
 	var melee_damage := upgrades.melee_damage()
 	for pips: HealthPips in _enemy_pips.values():
 		pips.set_melee_damage(melee_damage)
@@ -1366,7 +1380,7 @@ func _refresh_music() -> void:
 			choir = choir or floor_data.upgrade_table_room.has_point(player.cell)
 		elif enemy is FinalBoss:
 			choir = choir or BossSpawner.beacon_room(floor_data).has_point(player.cell)
-	music.update_layers(combat, choir)
+	music.update_layers(combat, choir, streak_difficulty)
 
 
 func _refresh_action_points() -> void:

@@ -305,6 +305,55 @@ func test_music_tracks_exploration_awake_enemies_and_guarded_rooms() -> void:
 	assert_gt(last.music._targets[MusicPlayer.Layer.CHOIR], 0.0)
 
 
+func test_corruption_layer_is_silent_at_zero_and_grows_to_a_capped_max() -> void:
+	var cap := MusicPlayer.CORRUPTION_MAX_GAIN
+	assert_eq(MusicPlayer.corruption_gain(0), 0.0)
+	var previous := 0.0
+	for level in range(1, CombatConfig.MAX_STREAK_DIFFICULTY + 1):
+		var gain := MusicPlayer.corruption_gain(level)
+		assert_gt(gain, previous, "difficulty %d is louder than %d" % [level, level - 1])
+		previous = gain
+	assert_almost_eq(MusicPlayer.corruption_gain(CombatConfig.MAX_STREAK_DIFFICULTY), cap, 0.0001)
+	assert_almost_eq(MusicPlayer.corruption_gain(99), cap, 0.0001, "clamped above max")
+	assert_eq(MusicPlayer.corruption_gain(-3), 0.0, "clamped below zero")
+	# Stays under the quietest sound-effect peak and every other music layer.
+	var quietest_sfx := 1.0
+	for spec: Variant in SoundConfig._DEFINITIONS.values():
+		if spec is Dictionary:
+			quietest_sfx = minf(quietest_sfx, float(spec.get("gain", 0.35)))
+	assert_lt(cap, quietest_sfx)
+	assert_lt(cap, 0.14, "quieter than the choir bed")
+
+
+func test_music_corruption_layer_follows_streak_difficulty() -> void:
+	main.music.set_enabled(true)
+	assert_eq(main.streak_difficulty, 0)
+	assert_eq(main.music._targets[MusicPlayer.Layer.CORRUPTION], 0.0, "no corruption at difficulty 0")
+
+	var corrupted := load(MAIN_SCENE).instantiate() as Node2D
+	corrupted.run_seed = 42
+	corrupted.floor_index = 1
+	corrupted.streak_difficulty = CombatConfig.MAX_STREAK_DIFFICULTY
+	viewport.add_child(corrupted)
+	var music: MusicPlayer = corrupted.music
+	music.set_enabled(true)
+	assert_almost_eq(
+		music._targets[MusicPlayer.Layer.CORRUPTION], MusicPlayer.CORRUPTION_MAX_GAIN, 0.0001
+	)
+	# Combat and choir still mix on top of the corruption layer.
+	var demon := _first_demon(corrupted)
+	demon.awake = true
+	corrupted._refresh()
+	assert_gt(music._targets[MusicPlayer.Layer.PERCUSSION], 0.0)
+	assert_almost_eq(
+		music._targets[MusicPlayer.Layer.CORRUPTION], MusicPlayer.CORRUPTION_MAX_GAIN, 0.0001
+	)
+	# Turning music off silences the corruption layer too.
+	music.set_enabled(false)
+	assert_eq(music._targets[MusicPlayer.Layer.CORRUPTION], 0.0)
+	assert_false(music._players[MusicPlayer.Layer.CORRUPTION].playing)
+
+
 func test_sanctification_swell_fades_back_to_exploration() -> void:
 	var music: MusicPlayer = main.music
 	music.set_enabled(true)

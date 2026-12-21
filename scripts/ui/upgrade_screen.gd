@@ -39,6 +39,7 @@ var _basket_total_label: Label
 var _currency_total_label: Label
 var _toggle_button: TextureButton
 var _confirm_button: TextureButton
+var _respec_button: TextureButton
 var _close_button: TextureButton
 var _row_widgets: Dictionary[StringName, Dictionary] = {}
 var _showing_tree := false
@@ -180,6 +181,10 @@ func _ready() -> void:
 	_confirm_button = _make_touch_button("ConfirmButton", _confirm_texture)
 	_confirm_button.pressed.connect(_on_confirm_pressed)
 	buttons.add_child(_confirm_button)
+
+	_respec_button = _make_touch_button("RespecButton", load(WorldConfig.RESTART_TEXTURE))
+	_respec_button.pressed.connect(_on_respec_pressed)
+	buttons.add_child(_respec_button)
 
 
 func is_showing_tree() -> bool:
@@ -325,7 +330,10 @@ func _refresh() -> void:
 		_set_button_enabled(widgets["minus_button"], row["can_remove"])
 		_set_button_enabled(widgets["plus_button"], row["can_add"])
 
-	var basket_total := _table.total_cost()
+	var respec := _table.offers_respec()
+	_respec_button.visible = respec
+	_confirm_button.visible = not respec
+	var basket_total := _table.respec_cost() if respec else _table.total_cost()
 	var available := _currency.total
 	_basket_total_label.text = str(maxi(basket_total, 0))
 	_currency_total_label.text = str(available)
@@ -334,6 +342,7 @@ func _refresh() -> void:
 		&"font_color", _NUMBER_COLOR if affordable else _UNAFFORDABLE_COLOR
 	)
 	_set_button_enabled(_confirm_button, _table.can_confirm(available))
+	_set_button_enabled(_respec_button, respec and affordable)
 	_tree_view.refresh()
 
 
@@ -365,6 +374,11 @@ func _on_close_pressed() -> void:
 		_tree_view.refresh()
 	hide()
 	closed.emit()
+
+
+func _on_respec_pressed() -> void:
+	if _table.respec(_currency):
+		_refresh()
 
 
 func _on_confirm_pressed() -> void:

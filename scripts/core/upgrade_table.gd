@@ -3,7 +3,11 @@ extends RefCounted
 
 enum State { LOCKED, OPEN, USED }
 
+signal respecced
+
 var state := State.LOCKED
+var respec_used := false
+var _confirming := false
 var _upgrades: RunUpgrades
 var _basket: Array[StringName] = []
 
@@ -19,9 +23,30 @@ func unlock() -> bool:
 	return true
 
 
-## An open table can be used from its own cell or the cell facing it.
+func offers_respec() -> bool:
+	return state == State.USED and not respec_used and not _confirming
+
+
+func respec_cost() -> int:
+	return UpgradeConfig.RESPEC_COST
+
+
+func respec(currency: RunCurrency) -> bool:
+	if not offers_respec():
+		return false
+	# Reserve this floor's use before spend emits total_changed.
+	respec_used = true
+	if not currency.spend(respec_cost()):
+		respec_used = false
+		return false
+	_upgrades.clear_purchases()
+	state = State.OPEN
+	respecced.emit()
+	return true
+
+
 func can_open(player_cell: Vector2i, facing: Facing.Dir, table_cell: Vector2i) -> bool:
-	if state != State.OPEN:
+	if state != State.OPEN and not offers_respec():
 		return false
 	return player_cell == table_cell or Facing.cell_front(player_cell, facing) == table_cell
 
@@ -116,10 +141,13 @@ func confirm(currency: RunCurrency) -> bool:
 	if state != State.OPEN or price <= 0:
 		return false
 	# Close before spend emits total_changed so listeners cannot confirm twice.
+	_confirming = true
 	state = State.USED
 	if not currency.spend(price):
+		_confirming = false
 		state = State.OPEN
 		return false
 	_upgrades.apply_purchase(_basket)
 	_basket.clear()
+	_confirming = false
 	return true

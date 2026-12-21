@@ -3,6 +3,7 @@ extends RefCounted
 ## The one place for skill tree data: picks, prices, levels and prerequisites (v0, tune later).
 
 static var COST_STEP_PER_PURCHASE: int = 3
+static var RESPEC_COST: int = 3
 
 const EXTRA_HEART_ICON := "res://assets/placeholder/heart_full_placeholder.svg"
 const KEEN_EDGE_ICON := "res://assets/placeholder/upgrade_keen_edge_placeholder.svg"
