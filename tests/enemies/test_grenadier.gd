@@ -531,7 +531,7 @@ func test_midfloor_save_and_reload_keeps_pending_grenade_cooldown_and_acid() -> 
 	grenadier.awake = true
 	for other in source.enemies:
 		if other != grenadier:
-			other.awake = false
+			other.awake = other is SwarmUnit
 
 	# Turn 1: throws acid grenade, enters 5-turn cooldown.
 	assert_true(source.turns.submit_action(TurnAction.wait()))

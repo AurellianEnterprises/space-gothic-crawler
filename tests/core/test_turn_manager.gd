@@ -395,3 +395,41 @@ func test_action_payload_is_defensively_copied() -> void:
 	var action := TurnAction.move(data)
 	data["dir"] = Vector2i.RIGHT
 	assert_eq(action.payload["dir"], Vector2i.LEFT)
+
+
+func test_multiple_swarm_hits_renew_but_never_stack_even_without_damage() -> void:
+	var manager := TurnManager.new()
+	var grid := GridMapData.new(Vector2i(5, 5), GridMapData.Cell.FLOOR)
+	var player := PlayerState.new(Vector2i(2, 2))
+	var original := CombatConfig.SWARM_UNIT_DAMAGE_HALF_HEARTS
+	CombatConfig.SWARM_UNIT_DAMAGE_HALF_HEARTS = 0
+	for side in [Vector2i.LEFT, Vector2i.RIGHT]:
+		SwarmUnit.new(player.cell + side, grid, player).register_with(manager)
+	for action in [TurnAction.wait(), TurnAction.turn(), TurnAction.melee(), TurnAction.utility({&"ability": &"shove"})]:
+		assert_true(manager.submit_action(action))
+		assert_true(manager.pinned)
+		assert_eq(manager.action_points, 1)
+	CombatConfig.SWARM_UNIT_DAMAGE_HALF_HEARTS = original
+	for actor in manager.get_actors():
+		manager.unregister_actor(actor)
+	assert_true(manager.submit_action(TurnAction.move()))
+	assert_false(manager.pinned)
+	assert_eq(manager.action_points, 2)
+
+
+func test_pin_limits_normal_range_but_allows_discounted_dash() -> void:
+	var manager := TurnManager.new()
+	manager.upgrades = RunUpgrades.new(PlayerHealth.new())
+	var grid := GridMapData.new(Vector2i(10, 1), GridMapData.Cell.FLOOR)
+	var player := PlayerState.new(Vector2i.ZERO)
+	var moves := PlayerMovement.new(grid, player, manager)
+	manager.action_points = 1
+	manager.pinned = true
+	var far := Vector2i(CombatConfig.PLAYER_DASH_RANGE, 0)
+	assert_true(moves.can_move_to(Vector2i.RIGHT))
+	assert_false(moves.reachable_cells().has(far))
+	manager.upgrades.apply_purchase([&"dash"])
+	assert_true(moves.try_move_to(far))
+	assert_eq(manager.get_turn(), 1)
+	assert_false(manager.pinned)
+	assert_eq(manager.action_points, 2)

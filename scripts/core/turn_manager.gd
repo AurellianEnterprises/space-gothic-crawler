@@ -25,6 +25,7 @@ var action_points := CombatConfig.PLAYER_ACTION_POINTS
 var upgrades: RunUpgrades
 var dash := DashAbility.new()
 var attacked_this_turn := false
+var pinned := false
 var paused := false
 var _turn: int = 0
 var _is_resolving: bool = false
@@ -41,6 +42,7 @@ func set_turn(turn: int, points: int = CombatConfig.PLAYER_ACTION_POINTS) -> boo
 	if _is_resolving or turn < 0 or points < 1 or points > CombatConfig.PLAYER_ACTION_POINTS:
 		return false
 	_turn = turn
+	pinned = false
 	action_points = points
 	return true
 
@@ -95,11 +97,12 @@ func submit_action(action: TurnAction) -> bool:
 			cost = 1
 	action_points -= cost
 	if action_points == 0:
+		pinned = false
 		_turn += 1
 		turn_started.emit(_turn)
 		player_acted.emit(action)
 		_run_actor_turns(_turn)
-		action_points = CombatConfig.PLAYER_ACTION_POINTS
+		action_points = 1 if pinned else CombatConfig.PLAYER_ACTION_POINTS
 		attacked_this_turn = false
 		dash.end_turn()
 		turn_ended.emit(_turn)
@@ -115,6 +118,7 @@ func reset() -> bool:
 	if _is_resolving:
 		return false
 	_turn = 0
+	pinned = false
 	action_points = CombatConfig.PLAYER_ACTION_POINTS
 	dash = DashAbility.new()
 	attacked_this_turn = false

@@ -109,3 +109,47 @@ func _find_non_start_room(floor_data: FloorData, cell: Vector2i) -> int:
 		if floor_data.rooms[room_idx].has_point(cell):
 			return room_idx
 	return -1
+
+
+func test_prefers_full_shooter_then_basic_then_empty_rooms() -> void:
+	var data := FloorData.new()
+	data.grid = GridMapData.new(Vector2i(16, 4), GridMapData.Cell.FLOOR)
+	data.rooms = [Rect2i(0, 0, 2, 2), Rect2i(4, 0, 2, 2), Rect2i(8, 0, 2, 2), Rect2i(12, 0, 2, 2)]
+	var player := PlayerState.new(Vector2i.ZERO)
+	var basic := BasicDemon.new(Vector2i(8, 0), data.grid, player)
+	var board := TelegraphBoard.new()
+	var pos := Vector2i(12, 0)
+	for shooter in [RangedUnit.new(pos, data.grid, player, board), Grenadier.new(pos, data.grid, player, board)]:
+		var groups := SwarmSpawner.choose_spawn_groups(data, 42, 8, [], [basic, shooter])
+		assert_eq(groups.size(), 3)
+		for i in 3:
+			assert_eq(groups[i].size(), 3)
+			for tile in groups[i]:
+				assert_ne(tile, pos)
+				assert_ne(tile, basic.cell)
+				assert_true(data.rooms[3 - i].has_point(tile))
+	data.grid.set_cell(Vector2i(12, 1), GridMapData.Cell.DOOR_CLOSED)
+	var placed := [basic, Grenadier.new(pos, data.grid, player, board)]
+	var fallback := SwarmSpawner.choose_spawn_groups(data, 42, 2, [], placed)
+	assert_true(data.rooms[2].has_point(fallback[0][0]))
+
+
+func test_mixed_pack_cells_unchanged_and_swarm_placement_replays() -> void:
+	for depth in [2, 5, 8]:
+		var data := FloorGenerator.generate(42, depth)
+		var player := PlayerState.new(data.start_cell)
+		var board := TelegraphBoard.new()
+		var plan := EnemySpawner.composition_plan(42, depth)
+		var packs := EnemySpawner._spawn_packs(data, 42, depth, player, board, plan.packs)
+		var roster := EnemySpawner.initial_roster(data, 42, depth, player, board)
+		for i in packs.size():
+			assert_eq(roster[i].cell, packs[i].cell)
+			assert_eq(roster[i].get_script(), packs[i].get_script())
+		var index := packs.size()
+		for group in SwarmSpawner.choose_spawn_groups(data, 42, depth, [], packs):
+			assert_eq(group.size(), 3)
+			for tile in group:
+				assert_true(roster[index] is SwarmUnit)
+				assert_true(roster[index].awake)
+				assert_eq(roster[index].cell, tile)
+				index += 1

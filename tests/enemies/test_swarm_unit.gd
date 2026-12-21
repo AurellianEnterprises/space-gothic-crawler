@@ -59,43 +59,25 @@ func test_swarm_unit_has_one_hp_and_dies_to_one_melee_or_ranged_hit() -> void:
 	assert_false(ranged_target.blocks_cell(ranged_target.cell))
 
 
-func test_sleeping_group_stays_put_and_one_sighting_wakes_all_three() -> void:
-	# Wall hides all three initially; only the middle slot at (5, 4) will open later,
-	# giving only unit_a line of sight while unit_b and unit_c remain behind walls.
-	for y in range(0, 9):
+func test_awake_even_on_legacy_restore_and_breaking_a_door_ends_turn() -> void:
+	for y in 9:
 		grid.set_cell(Vector2i(5, y), GridMapData.Cell.WALL)
-	var unit_a := _make_unit(Vector2i(7, 4), false)
-	var unit_b := _make_unit(Vector2i(7, 1), false)
-	var unit_c := _make_unit(Vector2i(7, 7), false)
-	var group: Array[SwarmUnit] = [unit_a, unit_b, unit_c]
-	for member in group:
-		member.set_group(group)
-
-	for _i in 4:
-		turns.submit_action(TurnAction.wait())
-	for member in group:
-		assert_false(member.awake)
-	assert_eq(unit_a.cell, Vector2i(7, 4))
-	assert_eq(unit_b.cell, Vector2i(7, 1))
-	assert_eq(unit_c.cell, Vector2i(7, 7))
-
-	# Closed door also keeps them asleep.
 	grid.set_cell(Vector2i(5, 4), GridMapData.Cell.DOOR_CLOSED)
-	turns.submit_action(TurnAction.wait())
-	for member in group:
-		assert_false(member.awake)
-
-	# Open only (5, 4): unit_a sees the player while unit_b and unit_c still lack LOS,
-	# yet all three wake together.
-	grid.set_cell(Vector2i(5, 4), GridMapData.Cell.DOOR_OPEN)
-	assert_true(BasicDemon.has_line_of_sight(grid, unit_a.cell, player.cell))
-	assert_false(BasicDemon.has_line_of_sight(grid, unit_b.cell, player.cell))
-	assert_false(BasicDemon.has_line_of_sight(grid, unit_c.cell, player.cell))
-
-	turns.submit_action(TurnAction.wait())
-	for member in group:
-		assert_true(member.awake, "whole group wakes when one member sees the knight")
-	assert_eq(unit_a.cell, Vector2i(6, 4))
+	var unit := SwarmUnit.new(Vector2i(7, 4), grid, player, turns)
+	assert_true(unit.awake)
+	var legacy := unit.to_dict()
+	legacy.awake = false
+	legacy.interrupted = true
+	unit.restore_state(legacy, 0)
+	assert_true(unit.awake)
+	watch_signals(unit)
+	unit.take_turn(1)
+	assert_eq(unit.cell, Vector2i(6, 4))
+	assert_eq(grid.get_cell(Vector2i(5, 4)), GridMapData.Cell.DOOR_BROKEN)
+	assert_signal_not_emitted(unit, "attacked_player")
+	unit.take_turn(2)
+	assert_eq(unit.cell, Vector2i(5, 4))
+	assert_signal_emit_count(unit, "attacked_player", 1)
 
 
 func test_wake_method_wakes_living_peers_and_skips_dead_ones() -> void:
@@ -196,7 +178,7 @@ func test_never_enters_blocked_cells_and_blocks_knight_until_dead() -> void:
 	turns.submit_action(TurnAction.wait())
 	assert_eq(demon.cell, Vector2i(2, 1))
 	assert_eq(swarm_a.cell, Vector2i(3, 1))
-	assert_eq(swarm_b.cell, Vector2i(5, 1))
+	assert_eq(swarm_b.cell, Vector2i(4, 1))
 
 	turns.submit_action(TurnAction.wait())
 	assert_eq(demon.cell, Vector2i(2, 1))
@@ -258,10 +240,12 @@ func test_main_scene_spawns_draws_and_kills_swarm_units_through_enemy_path() -> 
 
 	# Adjacent awake swarm hits knight for 1 half-heart via Main.apply_hit_to_player.
 	first_swarm.cell = Facing.cell_front(main_f2.player.cell, Facing.Dir.NORTH)
-	first_swarm.awake = true
+	assert_true(first_swarm.awake)
 	var hp_before: int = main_f2.health.half_hearts
 	main_f2.turns.submit_action(TurnAction.wait())
 	assert_eq(main_f2.health.half_hearts, hp_before - CombatConfig.SWARM_UNIT_DAMAGE_HALF_HEARTS)
+	assert_true(main_f2.turns.pinned)
+	assert_true(main_f2._knight.snare.visible)
 
 	# One ranged shot kills the swarm unit and removes it from enemies, turns, attacks, and World/Enemies.
 	var count_before: int = main_f2.enemies.size()
@@ -308,3 +292,84 @@ func test_same_seed_and_actions_produce_identical_swarm_and_demon_positions() ->
 	var first := _simulate_floor(42, 5, actions)
 	var second := _simulate_floor(42, 5, actions)
 	assert_eq(first, second)
+
+
+func test_visible_shooters_draw_swarm_to_far_side_and_sleepers_do_not() -> void:
+	var west := Vector2i(0, 4)
+	var board := TelegraphBoard.new()
+	for ally in [RangedUnit.new(west, grid, player, board), DiagonalShooter.new(west, grid, player, board), Grenadier.new(west, grid, player, board)]:
+		turns.reset()
+		ally.register_with(turns)
+		var unit := _make_unit(Vector2i(4, 1), true)
+		unit.take_turn(1)
+		assert_eq(unit.cell, Vector2i(4, 3))
+		assert_true(turns.pinned)
+		ally.awake = true
+		unit.cell = Vector2i(4, 1)
+		unit.take_turn(2)
+		assert_eq(unit.cell, Vector2i(5, 2))
+		unit.take_turn(3)
+		assert_eq(unit.cell, Vector2i(5, 4))
+		unit.cell = Vector2i(4, 1)
+		unit.herd_max_extra_steps = 0
+		unit.take_turn(4)
+		assert_eq(unit.cell, Vector2i(4, 3))
+
+
+func test_occupied_flank_sends_second_unit_to_other_far_side() -> void:
+	var ally := Grenadier.new(Vector2i(0, 8), grid, player, TelegraphBoard.new())
+	ally.awake = true
+	ally.register_with(turns)
+	var first := _make_unit(Vector2i(4, 1), true)
+	var second := _make_unit(Vector2i(6, 3), true)
+	first.take_turn(1)
+	second.take_turn(1)
+	assert_eq(first.cell, Vector2i(4, 3))
+	assert_eq(second.cell, Vector2i(5, 4))
+
+
+func test_escort_prefers_awake_then_sleeping_then_chases_when_both_die() -> void:
+	player.cell = Vector2i(8, 4)
+	for y in 8:
+		grid.set_cell(Vector2i(6, y), GridMapData.Cell.WALL)
+	var board := TelegraphBoard.new()
+	var sleeper := RangedUnit.new(Vector2i(1, 6), grid, player, board)
+	var active := DiagonalShooter.new(Vector2i(1, 0), grid, player, board)
+	sleeper.register_with(turns)
+	active.register_with(turns)
+	active.awake = true
+	var unit := SwarmUnit.new(Vector2i(1, 4), grid, player, turns)
+	unit.take_turn(1)
+	assert_eq(unit.cell, Vector2i(1, 2))
+	unit.take_turn(2)
+	assert_eq(unit.cell, Vector2i(1, 2))
+	active.take_damage(active.hp)
+	unit.take_turn(3)
+	assert_eq(unit.cell, Vector2i(1, 4))
+	sleeper.take_damage(sleeper.hp)
+	unit.take_turn(4)
+	assert_eq(unit.cell, Vector2i(3, 4))
+
+
+func test_escort_never_breaks_door_and_uses_nearest_reachable_shooter() -> void:
+	player.cell = Vector2i(8, 8)
+	for x in 9:
+		grid.set_cell(Vector2i(x, 3), GridMapData.Cell.WALL)
+	grid.set_cell(Vector2i(4, 3), GridMapData.Cell.DOOR_CLOSED)
+	var board := TelegraphBoard.new()
+	for tile in [Vector2i(4, 4), Vector2i(0, 0), Vector2i(8, 2)]:
+		var ally := Grenadier.new(tile, grid, player, board)
+		ally.register_with(turns)
+	var unit := SwarmUnit.new(Vector2i(4, 2), grid, player, turns)
+	unit.take_turn(1)
+	assert_eq(unit.cell, Vector2i(6, 2))
+	assert_eq(grid.get_cell(Vector2i(4, 3)), GridMapData.Cell.DOOR_CLOSED)
+
+
+func test_hidden_knight_without_allies_uses_open_detour_before_door() -> void:
+	var unit := SwarmUnit.new(Vector2i(4, 1), grid, player, turns)
+	var door := Vector2i(4, 2)
+	grid.set_cell(door, GridMapData.Cell.DOOR_CLOSED)
+	unit.take_turn(1)
+	assert_eq(grid.get_cell(door), GridMapData.Cell.DOOR_CLOSED)
+	assert_eq(unit.cell, Vector2i(5, 2))

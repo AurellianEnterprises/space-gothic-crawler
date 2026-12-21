@@ -80,7 +80,9 @@ func test_swarm_group_wakes_within_range_and_stays_asleep_outside_range() -> voi
 
 	# Group A: unit_a1 is at Manhattan distance 8 (5 east + 3 south); unit_a2 is at distance 10.
 	var unit_a1 := SwarmUnit.new(Vector2i(8, 8), grid, player, turns)
+	unit_a1.awake = false # Isolate the wake hook.
 	var unit_a2 := SwarmUnit.new(Vector2i(10, 8), grid, player, turns)
+	unit_a2.awake = false # Isolate the wake hook.
 	var group_a: Array[SwarmUnit] = [unit_a1, unit_a2]
 	for u in group_a:
 		u.set_group(group_a)
@@ -89,7 +91,9 @@ func test_swarm_group_wakes_within_range_and_stays_asleep_outside_range() -> voi
 
 	# Group B: closest unit is at Manhattan distance 9 (RANGED_NOISE_LOUDNESS + 1).
 	var unit_b1 := SwarmUnit.new(Vector2i(12, 5), grid, player, turns)
+	unit_b1.awake = false # Isolate the wake hook.
 	var unit_b2 := SwarmUnit.new(Vector2i(13, 5), grid, player, turns)
+	unit_b2.awake = false # Isolate the wake hook.
 	var group_b: Array[SwarmUnit] = [unit_b1, unit_b2]
 	for u in group_b:
 		u.set_group(group_b)
@@ -118,7 +122,9 @@ func test_dead_swarm_unit_does_not_hear_noise_or_wake_peers() -> void:
 	var bus := NoiseBus.new()
 
 	var dead_near := SwarmUnit.new(Vector2i(4, 5), grid, player, turns)
+	dead_near.awake = false # Isolate the wake hook.
 	var alive_far := SwarmUnit.new(Vector2i(15, 5), grid, player, turns)
+	alive_far.awake = false # Isolate the wake hook.
 	var group: Array[SwarmUnit] = [dead_near, alive_far]
 	for u in group:
 		u.set_group(group)
@@ -170,6 +176,7 @@ func test_closed_door_limits_swarm_wake_but_preserves_bubble() -> void:
 	bus.grid = _open_grid()
 	var player := PlayerState.new(Vector2i(3, 5), Facing.Dir.EAST)
 	var swarm := SwarmUnit.new(Vector2i(7, 5), bus.grid, player, TurnManager.new())
+	swarm.awake = false # Isolate the wake hook.
 	bus.grid.set_cell(Vector2i(5, 5), GridMapData.Cell.DOOR_CLOSED)
 	bus.register_listener(swarm)
 	watch_signals(bus)

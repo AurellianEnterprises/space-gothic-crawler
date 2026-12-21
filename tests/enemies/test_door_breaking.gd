@@ -22,10 +22,13 @@ func _chase(kind: String) -> Array:
 		"boss": actor = FinalBoss.new(start, grid, player, board, room, room.get_center())
 	var events := []
 	grid.door_broken.connect(func(tile: Vector2i): events.append(tile))
-	actor.take_turn(1)
-	assert_false(actor.awake, kind)
-	assert_eq(grid.get_cell(DOOR), GridMapData.Cell.DOOR_CLOSED, kind)
-	actor.awake = true
+	if kind == "swarm":
+		assert_true(actor.awake)
+	else:
+		actor.take_turn(1)
+		assert_false(actor.awake, kind)
+		assert_eq(grid.get_cell(DOOR), GridMapData.Cell.DOOR_CLOSED, kind)
+		actor.awake = true
 	actor.take_turn(2)
 	assert_eq(actor.cell, start, kind)
 	assert_eq(grid.get_cell(DOOR), GridMapData.Cell.DOOR_BROKEN, kind)
@@ -33,7 +36,9 @@ func _chase(kind: String) -> Array:
 	assert_true(BasicDemon.has_line_of_sight(grid, start, player.cell), kind)
 	actor.take_turn(3)
 	assert_eq(events, [DOOR], kind)
-	if kind in ["demon", "swarm", "rush"]:
+	if kind == "swarm":
+		assert_eq(actor.cell, Vector2i(2, 0))
+	elif kind in ["demon", "rush"]:
 		assert_eq(actor.cell, DOOR, kind)
 	return [events, actor.cell, actor.facing]
 

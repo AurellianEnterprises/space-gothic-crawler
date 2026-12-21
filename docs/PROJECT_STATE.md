@@ -35,10 +35,13 @@ details.
 - **Action points, tile movement and exploration.** Independent seeded streams reproduce
   larger floors (pitch 12, 5–9 tile rooms, 6 rooms on floors 1–3 growing by two rooms at
   floors 4, 7 and 10), corridors, landmarks, solid room cover (pillars and crates from
-  floor 3), doors, hazards, pickups and enemy placements. Each turn grants two action
+  floor 3), doors, hazards, pickups and enemy placements. A normal turn grants two action
   points (shown as lightning icons on the HUD): 1-tile moves, 1–2 tile short moves, turns
   and Shove spend 1 AP, while 3–5 tile free dashes, attacks and waiting spend all remaining
-  AP (unless discounted by Spirit upgrades). Unspent AP carries across elevators. Reachable
+  AP (unless discounted by Spirit upgrades). Swarm hits pin for one turn, leaving 1 AP
+  even after multiple hits. A green snare and slashed second pip show the effect. Another
+  hit renews it. Stepping onto the elevator spends that last point and clears the pin.
+  Unspent AP carries across elevators. Reachable
   short-move and dash tiles highlight on the grid in two distinct non-red, non-blue colors;
   keys, taps/clicks on tiles (the only touch way to move), swipes anywhere on the field and
   taps on the knight's own tile (both turn in place for 1 AP; a swipe never moves), and
@@ -73,8 +76,12 @@ details.
   Shot) and emits a noise bubble. A blue plasma ball bursts at each hit.
   Shove pushes an enemy one cell for 1 AP and can cancel a
   warning. Spotters spread aggro one step to allies in line of sight. Basic demons pursue
-  and herd the knight toward an awake visible ranged ally's firing lane; swarms wake in
-  groups from nearby noise; ranged enemies (floors 2+) mark cardinal firing lanes and
+  and herd the knight toward an awake visible ranged ally's firing lane.
+  Swarms start awake in separate groups of three, favoring rooms with shooters, then
+  other demons. They escort reachable shooters while the knight is out of sight,
+  preferring awake allies. With both targets visible, they cut off escape routes away
+  from awake shooters, including diagonal shooters and grenadiers. Without support
+  they chase directly. Ranged enemies (floors 2+) mark cardinal firing lanes and
   patrol near investigated noises; diagonal shooters (floors 6+) mark violet diagonal lanes
   and recheck blockers at impact; rush crawlers (floors 3+) telegraph jumps; elites
   (floors 4+, or earlier at higher streak difficulty) telegraph close strikes and patrol
@@ -88,9 +95,10 @@ details.
 - Move, then act (#240): an enemy that chases 1 tile and ends able to attack, fire or
   start its telegraph does so in the same turn (melee demons, swarms and rush crawlers
   hit; crawlers can also crouch; ranged, diagonal, grenadier, elite, carrier, Warden and
-  boss start their 1-turn warning; slow swipes swing). No enemy moves more than 1 tile
-  per turn or moves after acting; door breaks, patrols, investigations, retreats, facing
-  turns and cadence waits get no follow-up. The knight keeps 2 AP.
+  boss start their 1-turn warning; slow swipes swing). Swarms move up to two
+  tiles per turn and stop to hit as soon as adjacent. Other enemies keep their one-tile
+  chase limit. Nobody moves after acting. A door break ends the turn. Patrols, investigations, retreats, facing
+  turns and cadence waits get no follow-up. The knight normally gets 2 AP.
 - Demons spawn in connected packs in separate non-start rooms when possible. Floors
   1-10 have 2, 2, 3, 3, 4, 4, 5, 5, 6 and 6 packs before streak bonuses. Each pack
   has two basic demons or two rush crawlers. A ranged unit or grenadier accompanies

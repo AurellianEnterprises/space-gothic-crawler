@@ -223,7 +223,7 @@ static func initial_roster(
 	for demon in demons:
 		occupied.append(demon.cell)
 		result.append(demon)
-	for unit in SwarmSpawner.spawn_swarm_groups(floor_data, run_seed, floor_index, player, null, occupied):
+	for unit in SwarmSpawner.spawn_swarm_groups(floor_data, run_seed, floor_index, player, null, occupied, demons):
 		occupied.append(unit.cell)
 		result.append(unit)
 	if legacy:

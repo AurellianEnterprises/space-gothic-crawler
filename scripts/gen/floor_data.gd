@@ -14,6 +14,8 @@ var currency_door := Vector2i(-1, -1)
 var room_mix := true
 ## Preserve original hazard placement when resuming a pre-pack floor.
 var demon_packs := true
+## Replay pre-244 hazard placement when restoring an older floor.
+var swarm_rooms := true
 
 
 ## Print with print(FloorGenerator.generate(42, 1).to_ascii()).

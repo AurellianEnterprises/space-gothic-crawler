@@ -129,7 +129,9 @@ func test_ranged_patrol_ends_when_alerted() -> void:
 
 func test_swarm_ally_wakes_its_group() -> void:
 	var a := SwarmUnit.new(ALLY, grid, player)
+	a.awake = false # Isolate the wake hook.
 	var b := SwarmUnit.new(FAR_ALLY, grid, player)
+	b.awake = false # Isolate the wake hook.
 	var group: Array[SwarmUnit] = [a, b]
 	a.set_group(group)
 	b.set_group(group)
