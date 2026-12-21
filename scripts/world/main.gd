@@ -79,6 +79,7 @@ var _restoring := false
 var _run_tuned := false
 var _app_paused := false
 var _window_unfocused := false
+var _wake_sound_played_this_turn := false
 var _player_cell_before_enemies := Vector2i(-1, -1)
 var _pending_resume: Dictionary = {}
 var _enemy_tiers: Dictionary[DamageableEntity, RewardConfig.Tier] = {}
@@ -130,6 +131,7 @@ func _ready() -> void:
 	_currency_marker.scale = Vector2.ONE * 0.625
 	_floor_view.add_child(_currency_marker)
 	$World/HazardView.setup(hazard_field)
+	hazard_field.phase_entered.connect(_on_hazard_phase_entered)
 	telegraph_board.warning_added.connect(_on_warning_added)
 	noise_bus.noise.connect(_on_noise_emitted)
 	_world.scale = Vector2.ONE * WorldConfig.PIXEL_SCALE
@@ -499,6 +501,7 @@ func _enter_floor(state: Dictionary = {}) -> void:
 	if not _restoring:
 		_mark_tuned_if_active()
 	music.reset_swell()
+	_wake_sound_played_this_turn = false
 	hazard_field.clear()
 	telegraph_board.clear()
 	noise_bus.clear()
@@ -539,8 +542,10 @@ func _enter_floor(state: Dictionary = {}) -> void:
 	_spawn_enemies(state)
 	_show_exit()
 	upgrade_table = UpgradeTable.new(upgrades)
+	upgrade_table.respecced.connect(_on_respecced)
 	if not state.is_empty():
 		upgrade_table.state = state.table_state
+		upgrade_table.respec_used = state.respec_used
 	elif is_miniboss_defeated:
 		upgrade_table.unlock()
 	_upgrade_table_view.show_table(_upgrade_table_cell(), upgrade_table.state)
@@ -764,6 +769,8 @@ func register_enemy(
 	enemy.damaged.connect(_on_enemy_damaged)
 	enemy.died.connect(_on_enemy_died)
 	enemy.died.connect(_remove_dead_enemies)
+	if enemy.has_signal(&"woke_up"):
+		enemy.connect(&"woke_up", _on_enemy_woke_up)
 	if enemy is Carrier:
 		enemy.died.connect(_leave_acid.bind(weakref(enemy)))
 	elif enemy is Grenadier:
@@ -1023,6 +1030,14 @@ func _equip_shove() -> void:
 	utility.equip(shove)
 
 
+func _on_respecced() -> void:
+	# Saves cannot carry a Dash cooldown without the corresponding skill.
+	turns.dash.cooldown = 0
+	turns.dash.used_this_turn = false
+	_refresh_upgrade_visuals()
+	autosave()
+
+
 func _on_upgrade_screen_closed() -> void:
 	_mark_tuned_if_active()
 	_refresh()
@@ -1040,9 +1055,13 @@ func _discovered_upgrades() -> Array:
 
 func _on_upgrades_purchased(basket: Array[StringName]) -> void:
 	_mark_tuned_if_active()
-	_knight.show_equipment(upgrades)
+	_refresh_upgrade_visuals()
 	if _is_saving() and not _is_run_tuned() and not save_slots.record_purchase(active_slot, basket):
 		push_warning("Could not persist upgrade discovery for slot %d" % active_slot)
+
+
+func _refresh_upgrade_visuals() -> void:
+	_knight.show_equipment(upgrades)
 	var melee_damage := upgrades.melee_damage()
 	for pips: HealthPips in _enemy_pips.values():
 		pips.set_melee_damage(melee_damage)
@@ -1188,6 +1207,7 @@ func _on_turn_ended(_turn: int) -> void:
 	hazard_field.advance(player, enemies, apply_hit_to_player)
 	if health.is_alive() and (player.cell != before_hazards or player.cell != _player_cell_before_enemies):
 		_try_pickup_potion()
+	_wake_sound_played_this_turn = false
 	_refresh()
 
 
@@ -1300,6 +1320,22 @@ func _on_warning_added(_id: int, _cells: Array[Vector2i]) -> void:
 		sound.play(&"warning")
 
 
+func _on_enemy_woke_up(_enemy: Variant = null) -> void:
+	if _restoring or _wake_sound_played_this_turn:
+		return
+	_wake_sound_played_this_turn = true
+	sound.play(&"enemy_wake")
+
+
+func _on_hazard_phase_entered(phase: Hazard.Phase) -> void:
+	if _restoring:
+		return
+	if phase == Hazard.Phase.WARN:
+		sound.play(&"hazard_warn")
+	elif phase == Hazard.Phase.ON:
+		sound.play(&"hazard_on")
+
+
 func _on_grenade_landed(grenade_type: Grenadier.Type, cells: Array[Vector2i]) -> void:
 	_attack_effects.show_grenade(grenade_type, cells)
 	sound.play(&"grenade_blast")
@@ -1353,6 +1389,8 @@ func _on_boss_died() -> void:
 
 ## Drops an enemy from the floor's list, the knight's targets and the screen.
 func _remove_enemy(enemy: DamageableEntity) -> void:
+	if enemy.has_signal(&"woke_up") and enemy.is_connected(&"woke_up", _on_enemy_woke_up):
+		enemy.disconnect(&"woke_up", _on_enemy_woke_up)
 	enemies.erase(enemy)
 	_enemy_tiers.erase(enemy)
 	_enemy_pips.erase(enemy)
@@ -1378,7 +1416,7 @@ func _refresh_music() -> void:
 			choir = choir or floor_data.upgrade_table_room.has_point(player.cell)
 		elif enemy is FinalBoss:
 			choir = choir or BossSpawner.beacon_room(floor_data).has_point(player.cell)
-	music.update_layers(combat, choir)
+	music.update_layers(combat, choir, streak_difficulty)
 
 
 func _refresh_action_points() -> void:

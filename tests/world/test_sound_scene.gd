@@ -305,6 +305,55 @@ func test_music_tracks_exploration_awake_enemies_and_guarded_rooms() -> void:
 	assert_gt(last.music._targets[MusicPlayer.Layer.CHOIR], 0.0)
 
 
+func test_corruption_layer_is_silent_at_zero_and_grows_to_a_capped_max() -> void:
+	var cap := MusicPlayer.CORRUPTION_MAX_GAIN
+	assert_eq(MusicPlayer.corruption_gain(0), 0.0)
+	var previous := 0.0
+	for level in range(1, CombatConfig.MAX_STREAK_DIFFICULTY + 1):
+		var gain := MusicPlayer.corruption_gain(level)
+		assert_gt(gain, previous, "difficulty %d is louder than %d" % [level, level - 1])
+		previous = gain
+	assert_almost_eq(MusicPlayer.corruption_gain(CombatConfig.MAX_STREAK_DIFFICULTY), cap, 0.0001)
+	assert_almost_eq(MusicPlayer.corruption_gain(99), cap, 0.0001, "clamped above max")
+	assert_eq(MusicPlayer.corruption_gain(-3), 0.0, "clamped below zero")
+	# Stays under the quietest sound-effect peak and every other music layer.
+	var quietest_sfx := 1.0
+	for spec: Variant in SoundConfig._DEFINITIONS.values():
+		if spec is Dictionary:
+			quietest_sfx = minf(quietest_sfx, float(spec.get("gain", 0.35)))
+	assert_lt(cap, quietest_sfx)
+	assert_lt(cap, 0.14, "quieter than the choir bed")
+
+
+func test_music_corruption_layer_follows_streak_difficulty() -> void:
+	main.music.set_enabled(true)
+	assert_eq(main.streak_difficulty, 0)
+	assert_eq(main.music._targets[MusicPlayer.Layer.CORRUPTION], 0.0, "no corruption at difficulty 0")
+
+	var corrupted := load(MAIN_SCENE).instantiate() as Node2D
+	corrupted.run_seed = 42
+	corrupted.floor_index = 1
+	corrupted.streak_difficulty = CombatConfig.MAX_STREAK_DIFFICULTY
+	viewport.add_child(corrupted)
+	var music: MusicPlayer = corrupted.music
+	music.set_enabled(true)
+	assert_almost_eq(
+		music._targets[MusicPlayer.Layer.CORRUPTION], MusicPlayer.CORRUPTION_MAX_GAIN, 0.0001
+	)
+	# Combat and choir still mix on top of the corruption layer.
+	var demon := _first_demon(corrupted)
+	demon.awake = true
+	corrupted._refresh()
+	assert_gt(music._targets[MusicPlayer.Layer.PERCUSSION], 0.0)
+	assert_almost_eq(
+		music._targets[MusicPlayer.Layer.CORRUPTION], MusicPlayer.CORRUPTION_MAX_GAIN, 0.0001
+	)
+	# Turning music off silences the corruption layer too.
+	music.set_enabled(false)
+	assert_eq(music._targets[MusicPlayer.Layer.CORRUPTION], 0.0)
+	assert_false(music._players[MusicPlayer.Layer.CORRUPTION].playing)
+
+
 func test_sanctification_swell_fades_back_to_exploration() -> void:
 	var music: MusicPlayer = main.music
 	music.set_enabled(true)
@@ -514,3 +563,149 @@ func test_new_placeholder_sounds_stay_silent_when_muted() -> void:
 	grenadier.take_turn(turn + CombatConfig.DEFAULT_WARNING_TURNS)
 
 	assert_true(main.sound.last_played.is_empty(), "muted sound plays none of the new cues")
+
+
+func test_enemy_wake_plays_once_per_turn_including_aggro_spread_and_silent_on_restore() -> void:
+	_clear_enemies(main)
+	var room: Rect2i = main.floor_data.rooms[0]
+	main.player.cell = room.position
+	var demon_a := BasicDemon.new(room.position + Vector2i(2, 0), main.floor_data.grid, main.player)
+	var demon_b := BasicDemon.new(room.position + Vector2i(3, 0), main.floor_data.grid, main.player)
+	main.register_enemy(demon_a, DemonView.new(), RewardConfig.Tier.NORMAL)
+	main.register_enemy(demon_b, DemonView.new(), RewardConfig.Tier.NORMAL)
+
+	# Both demons wake on sight during the same turn -> enemy_wake plays once.
+	main.sound.clear_history()
+	assert_true(main.turns.submit_action(TurnAction.wait()))
+	assert_true(demon_a.awake)
+	assert_true(demon_b.awake)
+	assert_eq(main.sound.last_played.count(&"enemy_wake"), 1)
+
+	# Aggro spread on the next real turn wakes multiple sleeping allies -> enemy_wake plays once.
+	# Place walls blocking player sight to demon_c/demon_d while keeping spotter -> ally sight clear.
+	main.floor_data.grid.set_cell(room.position + Vector2i(1, 1), GridMapData.Cell.WALL)
+	main.floor_data.grid.set_cell(room.position + Vector2i(1, 2), GridMapData.Cell.WALL)
+	demon_a.cell = room.position + Vector2i(2, 0)
+	var demon_c := BasicDemon.new(room.position + Vector2i(2, 2), main.floor_data.grid, main.player)
+	var demon_d := BasicDemon.new(room.position + Vector2i(2, 3), main.floor_data.grid, main.player)
+	main.register_enemy(demon_c, DemonView.new(), RewardConfig.Tier.NORMAL)
+	main.register_enemy(demon_d, DemonView.new(), RewardConfig.Tier.NORMAL)
+	main.sound.clear_history()
+	assert_true(main.turns.submit_action(TurnAction.wait()))
+	assert_true(demon_c.awake)
+	assert_true(demon_d.awake)
+	assert_eq(main.sound.last_played.count(&"enemy_wake"), 1)
+
+	# Across a 2-AP turn, an AP #1 noise wake and an end-of-turn sight wake share one cue,
+	# and a wake on the following turn plays again.
+	_clear_enemies(main)
+	var swarm := SwarmUnit.new(room.position + Vector2i(3, 2), main.floor_data.grid, main.player)
+	swarm.awake = false
+	var demon_e := BasicDemon.new(room.position + Vector2i(2, 0), main.floor_data.grid, main.player)
+	main.register_enemy(swarm, SwarmView.new(), RewardConfig.Tier.NORMAL)
+	main.register_enemy(demon_e, DemonView.new(), RewardConfig.Tier.NORMAL)
+	main.sound.clear_history()
+	main.noise_bus.emit_noise(room.position + Vector2i(3, 2), 1)
+	assert_true(swarm.awake)
+	assert_true(main.turns.submit_action(TurnAction.wait()))
+	assert_true(demon_e.awake)
+	assert_eq(main.sound.last_played.count(&"enemy_wake"), 1)
+
+	var demon_f := BasicDemon.new(room.position + Vector2i(3, 0), main.floor_data.grid, main.player)
+	main.register_enemy(demon_f, DemonView.new(), RewardConfig.Tier.NORMAL)
+	main.sound.clear_history()
+	assert_true(main.turns.submit_action(TurnAction.wait()))
+	assert_true(demon_f.awake)
+	assert_eq(main.sound.last_played.count(&"enemy_wake"), 1)
+
+	# Restoring a save with awake enemies plays no enemy_wake cue.
+	var live := _spawn_main(42, 1)
+	var live_demon := _first_demon(live)
+	assert_not_null(live_demon)
+	live_demon.awake = true
+	var snap := RunSnapshot.capture(live)
+	var restored: Node2D = load(MAIN_SCENE).instantiate()
+	assert_eq(restored.resume_from(snap), OK)
+	viewport.add_child(restored)
+	assert_true(restored.sound.last_played.is_empty(), "restoring awake enemies plays no sound")
+	restored.free()
+	live.free()
+
+
+func test_hazard_phase_cues_play_once_per_phase_per_turn_and_silent_on_restore() -> void:
+	_clear_enemies(main)
+	main.hazard_field.clear()
+	var room: Rect2i = main.floor_data.rooms[0]
+	main.player.cell = room.position
+	var off_last := CombatConfig.HAZARD_OFF_TURNS - 1
+	var strip_a := ElectricFloor.new([room.position + Vector2i(2, 0)], off_last)
+	var strip_b := ElectricFloor.new([room.position + Vector2i(2, 1)], off_last)
+	var vent := FireVent.new(room.position + Vector2i(2, 2), off_last)
+	var spikes := SpikeTrap.new(room.position + Vector2i(3, 0))
+	var acid := AcidPool.new(room.position + Vector2i(3, 1))
+	main.add_hazard(strip_a)
+	main.add_hazard(strip_b)
+	main.add_hazard(vent)
+	main.add_hazard(spikes)
+	main.add_hazard(acid)
+
+	# All three cycling hazards enter WARN on the same turn -> hazard_warn plays once.
+	main.sound.clear_history()
+	assert_true(main.turns.submit_action(TurnAction.wait()))
+	assert_eq(strip_a.phase(), Hazard.Phase.WARN)
+	assert_eq(strip_b.phase(), Hazard.Phase.WARN)
+	assert_eq(vent.phase(), Hazard.Phase.WARN)
+	assert_eq(main.sound.last_played, [&"hazard_warn"] as Array[StringName])
+
+	# Advance to ON -> all three enter ON on the same turn -> hazard_on plays once.
+	for _i in range(CombatConfig.HAZARD_WARN_TURNS - 1):
+		assert_true(main.turns.submit_action(TurnAction.wait()))
+	main.sound.clear_history()
+	assert_true(main.turns.submit_action(TurnAction.wait()))
+	assert_eq(strip_a.phase(), Hazard.Phase.ON)
+	assert_eq(strip_b.phase(), Hazard.Phase.ON)
+	assert_eq(vent.phase(), Hazard.Phase.ON)
+	assert_eq(main.sound.last_played, [&"hazard_on"] as Array[StringName])
+
+	# Entering OFF plays neither hazard_warn nor hazard_on (and spikes/acid stay silent).
+	for _i in range(CombatConfig.HAZARD_ON_TURNS - 1):
+		assert_true(main.turns.submit_action(TurnAction.wait()))
+	main.sound.clear_history()
+	assert_true(main.turns.submit_action(TurnAction.wait()))
+	assert_eq(strip_a.phase(), Hazard.Phase.OFF)
+	assert_true(main.sound.last_played.is_empty())
+
+	# One hazard entering WARN and another entering ON on the same turn play once each.
+	main.hazard_field.clear()
+	var warn_bound := ElectricFloor.new([room.position + Vector2i(2, 0)], off_last)
+	var on_bound := VacuumBreach.new(
+		room.position + Vector2i(2, 2),
+		CombatConfig.HAZARD_OFF_TURNS + CombatConfig.HAZARD_WARN_TURNS - 1
+	)
+	main.add_hazard(warn_bound)
+	main.add_hazard(on_bound)
+	main.sound.clear_history()
+	assert_true(main.turns.submit_action(TurnAction.wait()))
+	assert_eq(main.sound.last_played.count(&"hazard_warn"), 1)
+	assert_eq(main.sound.last_played.count(&"hazard_on"), 1)
+
+	# Muted sound blocks enemy_wake, hazard_warn and hazard_on.
+	main.sound.muted = true
+	main.sound.clear_history()
+	main.hazard_field.clear()
+	main.add_hazard(ElectricFloor.new([room.position + Vector2i(2, 0)], off_last))
+	var muted_demon := BasicDemon.new(room.position + Vector2i(2, 1), main.floor_data.grid, main.player)
+	main.register_enemy(muted_demon, DemonView.new(), RewardConfig.Tier.NORMAL)
+	assert_true(main.turns.submit_action(TurnAction.wait()))
+	assert_true(muted_demon.awake)
+	assert_true(main.sound.last_played.is_empty(), "muted wake and hazard phase play nothing")
+
+	# Restoring a floor with cycling hazards plays no phase sounds.
+	var floor2 := _spawn_main(42, 2)
+	var snap := RunSnapshot.capture(floor2)
+	var restored: Node2D = load(MAIN_SCENE).instantiate()
+	assert_eq(restored.resume_from(snap), OK)
+	viewport.add_child(restored)
+	assert_true(restored.sound.last_played.is_empty(), "restoring floor hazards plays no sound")
+	restored.free()
+	floor2.free()

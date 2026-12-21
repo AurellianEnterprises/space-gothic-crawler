@@ -34,6 +34,9 @@ without changing gameplay hooks.
 | `boss_defeated` | Final boss on floor 10 dies | Four-note ascending fanfare | Boss sprite removed + floor 10 beacon brightens to lit |
 | `victory` | Floor 10 beacon lit | Bright four-note major arpeggio | `EndingScreen` emblem and 10 sanctification pips |
 | `game_over` | Knight dies | Descending four-note minor cadence | `GameOverScreen` overlay + empty `HeartsHud` |
+| `enemy_wake` | Enemy wakes or is alerted by an ally (at most once per turn) | Short rising triangle chirp | `WakeMarker` bone `!` above the waking enemy |
+| `hazard_warn` | Cycling floor hazard enters WARN phase (at most once per turn) | Two-step rising sine hum | `HazardView` warning plate art |
+| `hazard_on` | Cycling floor hazard enters ON phase (at most once per turn) | Two-step descending square crackle | `HazardView` active live plate art |
 
 ## Web autoplay handling
 
@@ -42,11 +45,27 @@ Browsers suspend Web Audio until the first user gesture. On Web builds
 first touch, mouse press, or key press arrives in `_input`, and `Main` plays no sounds on
 scene start or snapshot restore.
 
+## Placeholder music layers
+
+`MusicPlayer` (`scripts/audio/music_player.gd`) plays four synthesized four-second loops
+in phase and fades each layer's gain over one second when the mix changes. `Main._refresh_music`
+picks the mix each turn.
+
+| Layer | When it plays | Gain | Visual twin already in the game |
+|---|---|---|---|
+| `DRONE` | Always while music is on | 0.18 | n/a (ambience) |
+| `PERCUSSION` | Any living enemy is awake | 0.22 | Awake enemy sprites and telegraphs |
+| `CHOIR` | Knight is in a living Warden's or the Final Boss's room; swells to 0.32 for 1.4 s on sanctify | 0.14 | Guarded room / boss on screen; altar sanctified sprite |
+| `CORRUPTION` | Scales with streak difficulty: silent at 0, rising evenly to the cap at 7 | 0 to `CORRUPTION_MAX_GAIN` (0.12) | `CorruptionView` station corruption overlay |
+
+The corruption layer is a detuned, soft-clipped low pair beating against the drone. Its cap
+stays below every sound-effect peak and below the choir bed, so it never masks gameplay cues.
+
 ## Planned (not yet in v1)
 
 - Music philosophy and ambient space-gothic drone/layers (minimal, tension-supporting, never drowning cues)
-- Additional enemy cues (aggro / `woke_up`, charge release, door destruction)
-- Hazard activation cues (electric floor phase transitions, acid pools)
+- Additional enemy cues (charge release)
+- Additional hazard cues (acid pool placement/expiry)
 - Corruption / sanctification ambient contrast and boss phase audio
 - Settings toggle in the pause menu (tracked separately)
 - Final authored SFX replacing placeholder tones in `SoundConfig`

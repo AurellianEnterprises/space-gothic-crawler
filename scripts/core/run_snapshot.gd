@@ -84,6 +84,7 @@ static func capture(main: Node) -> Dictionary:
 		"cell": [main.player.cell.x, main.player.cell.y],
 		"facing": main.player.facing,
 		"table_state": main.upgrade_table.state,
+		"respec_used": main.upgrade_table.respec_used,
 		"miniboss_defeated": main.is_miniboss_defeated,
 		"currency_reward_granted": main.currency_reward_granted,
 		"currency_chance": main.floor_currency_chance,
@@ -447,6 +448,9 @@ static func _parse_with_defaults(data: Variant) -> Dictionary:
 		return _fail()
 	if dict.miniboss_defeated != (int(dict.table_state) != UpgradeTable.State.LOCKED):
 		return _fail()
+	var respec_used: Variant = dict.get("respec_used", false)
+	if not respec_used is bool or (respec_used and not dict.miniboss_defeated):
+		return _fail()
 	if (dict.run_won and not dict.boss_defeated) or (dict.boss_defeated and floor_index != CombatConfig.BOSS_FLOOR):
 		return _fail()
 
@@ -560,6 +564,7 @@ static func _parse_with_defaults(data: Variant) -> Dictionary:
 		"cell": cell,
 		"facing": int(dict.facing),
 		"table_state": int(dict.table_state),
+		"respec_used": respec_used,
 		"miniboss_defeated": dict.miniboss_defeated,
 		"currency_reward_granted": paid,
 		"enemies": dict.enemies.duplicate(true),
@@ -654,6 +659,10 @@ static func _valid_roster(
 			elites += 1
 			tier = RewardConfig.Tier.ELITE
 			if sanctified or elites > 1 or not CombatConfig.can_spawn_elite(int(data.floor_index), difficulty):
+				return false
+			# Optional for saves from before #251; missing means rank 1.
+			var rank: Variant = row.get("rank", 1)
+			if not _is_int(rank) or int(rank) < 1 or int(rank) > Elite.MAX_RANK:
 				return false
 			var target: Variant = row.get("investigate")
 			if not target is Array or not row.get("patrolling", false) is bool:
