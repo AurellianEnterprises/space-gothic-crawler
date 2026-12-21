@@ -11,8 +11,14 @@ signal pause_requested
 signal ranged_aiming_changed(active: bool)
 ## Emitted when ranged aim mode is explicitly toggled by the player (not cleared automatically).
 signal ranged_aiming_toggled(active: bool)
+## Emitted whenever a Charged Shot starts or stops being held.
+signal charging_changed(active: bool)
 
 var ranged_aiming := false
+## True while the knight holds a Charged Shot (needs the charged_shot upgrade). While held,
+## turning costs AP as usual and keeps the charge, waiting keeps it, and movement, melee,
+## utility, potion and interaction presses are refused without spending AP.
+var charging := false
 var _tap_moving := false
 
 var _player: PlayerState
@@ -38,6 +44,21 @@ func set_ranged_aiming(active: bool, silent: bool = false) -> void:
 		ranged_aiming_toggled.emit(ranged_aiming)
 
 
+func set_charging(active: bool) -> void:
+	if charging == active:
+		return
+	charging = active
+	charging_changed.emit(charging)
+
+
+## Whether the ranged button charges instead of opening aim mode.
+func has_charged_shot() -> bool:
+	return (
+		_attacks != null and _turns != null and _turns.upgrades != null
+		and _turns.upgrades.level(&"charged_shot") > 0
+	)
+
+
 ## Connects to the current floor. Until this is called, only pause works.
 func setup(
 	player: PlayerState,
@@ -50,6 +71,7 @@ func setup(
 	_turns = turns
 	_attacks = attacks
 	set_ranged_aiming(false, true)
+	set_charging(false)
 
 
 ## Sets what wait/interact tries before waiting. The handler takes no arguments and
@@ -66,6 +88,8 @@ func set_potion_handler(handler: Callable) -> void:
 ## Handles a grid tile tap or click translated by TouchGestures (gameplay never reads touch events).
 func try_tap_cell(cell: Vector2i) -> bool:
 	if not is_processing_unhandled_input() or _turns == null:
+		return false
+	if charging:
 		return false
 	if cell == _player.cell and own_tile_handler.is_valid() and _turns.is_waiting_for_player():
 		if own_tile_handler.call():
@@ -102,6 +126,8 @@ func _unhandled_input(event: InputEvent) -> void:
 func _submit(event: InputEvent) -> bool:
 	for action: StringName in GameActions.MOVES:
 		if event.is_action_pressed(action):
+			if charging:
+				return true
 			set_ranged_aiming(false, true)
 			_movement.try_move(GameActions.MOVES[action])
 			return true
@@ -116,6 +142,12 @@ func _submit(event: InputEvent) -> bool:
 	elif event.is_action_pressed(GameActions.TURN_RIGHT):
 		set_ranged_aiming(false, true)
 		_movement.try_turn(Facing.turned_right(_player.facing))
+	elif charging and (
+		event.is_action_pressed(GameActions.MELEE)
+		or event.is_action_pressed(GameActions.UTILITY)
+		or event.is_action_pressed(GameActions.DRINK_POTION)
+	):
+		return true
 	elif event.is_action_pressed(GameActions.MELEE):
 		set_ranged_aiming(false, true)
 		if _attacks != null:
@@ -123,7 +155,9 @@ func _submit(event: InputEvent) -> bool:
 		else:
 			_turns.submit_action(TurnAction.melee())
 	elif event.is_action_pressed(GameActions.RANGED):
-		if _attacks != null:
+		if has_charged_shot():
+			_press_charged_shot()
+		elif _attacks != null:
 			if ranged_aiming:
 				set_ranged_aiming(false)
 			elif not _turns.attacked_this_turn and _turns.is_waiting_for_player():
@@ -140,7 +174,9 @@ func _submit(event: InputEvent) -> bool:
 		if _turns.attacked_this_turn:
 			return true
 		set_ranged_aiming(false, true)
-		if not (_interaction_handler.is_valid() and _interaction_handler.call()):
+		if charging:
+			_turns.submit_action(TurnAction.wait())
+		elif not (_interaction_handler.is_valid() and _interaction_handler.call()):
 			_turns.submit_action(TurnAction.wait())
 	elif event.is_action_pressed(GameActions.DRINK_POTION):
 		if _turns.attacked_this_turn:
@@ -151,3 +187,15 @@ func _submit(event: InputEvent) -> bool:
 	else:
 		return false
 	return true
+
+
+## First press starts the charge for free; the next press releases it along the facing.
+func _press_charged_shot() -> void:
+	if _turns.attacked_this_turn or not _turns.is_waiting_for_player():
+		return
+	set_ranged_aiming(false, true)
+	if not charging:
+		set_charging(true)
+		return
+	set_charging(false)
+	_attacks.try_charged_release()

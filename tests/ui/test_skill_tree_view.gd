@@ -126,6 +126,7 @@ func test_tree_draws_three_branches_positions_edges_and_fits_portrait_width() ->
 	for pair: Array in [
 		[&"keen_edge", &"wide_sweep"],
 		[&"true_aim", &"piercing_shot"],
+		[&"piercing_shot", &"charged_shot"],
 		[&"extra_heart", &"steadfast"],
 		[&"quick_shove", &"dash"],
 		[&"dash", &"freeze"],

@@ -267,6 +267,60 @@ func _fire_ranged_along_delta(delta: Vector2i) -> bool:
 	)
 
 
+## Cells a held Charged Shot travels through along the knight's facing: every open cell up to
+## and including the first live enemy, stopping before the first blocking cell or the grid edge.
+func get_charged_line_cells() -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	var step := Facing.offset(_player.facing)
+	var probe := _player.cell + step
+	while _grid.is_in_bounds(probe) and not _is_blocking_cell(probe):
+		cells.append(probe)
+		if _first_alive_target_at(probe) != null:
+			break
+		probe += step
+	return cells
+
+
+## Releases a held Charged Shot straight along facing with no range limit. Hits only the first
+## live enemy for CHARGED_SHOT_DAMAGE, makes the normal shot noise and spends all remaining AP.
+## Returns false if called mid-turn or after attacking this turn.
+func try_charged_release() -> bool:
+	if _turns.attacked_this_turn or not _turns.is_waiting_for_player():
+		return false
+	var damage := CombatConfig.CHARGED_SHOT_DAMAGE
+	var path := get_charged_line_cells()
+	var hit_targets: Array[DamageableEntity] = []
+	var stop_cell := _player.cell
+	var stop_reason := RangedStop.NONE
+	if not path.is_empty():
+		stop_cell = path.back()
+		var target := _first_alive_target_at(stop_cell)
+		if target != null:
+			hit_targets.append(target)
+			stop_reason = RangedStop.ENTITY
+	var beyond := stop_cell + Facing.offset(_player.facing)
+	if stop_reason == RangedStop.NONE and _grid.is_in_bounds(beyond) and _is_blocking_cell(beyond):
+		stop_cell = beyond
+		stop_reason = RangedStop.BLOCKING_CELL
+	for hit in hit_targets:
+		hit.take_damage(damage)
+		ranged_hit.emit(hit)
+	var hit_target: DamageableEntity = hit_targets.front() if not hit_targets.is_empty() else null
+	noise_emitted.emit(_player.cell, CombatConfig.RANGED_NOISE_LOUDNESS)
+	ranged_resolved.emit(path, stop_cell, stop_reason, hit_target, damage)
+	return _turns.submit_action(
+		TurnAction.ranged(
+			{
+				CELLS: path,
+				STOP_CELL: stop_cell,
+				STOP_REASON: stop_reason,
+				TARGETS: hit_targets,
+				DAMAGE: damage,
+			}
+		)
+	)
+
+
 func _has_clear_shot(from: Vector2i, to: Vector2i) -> bool:
 	var x0 := from.x
 	var y0 := from.y
