@@ -361,7 +361,7 @@ func test_bad_data_is_rejected_without_side_effects() -> void:
 	for key: String in baseline.keys():
 		if key in [
 			"pinned", "swarm_rooms", "doors", "chests", "potions", "has_potion", "electric_phases", "fire_vent_phases", "breach_phases", "spike_cells",
-			"currency_reward_granted", "currency_chance", "difficulty", "action_points", "damage_taken", "enemies_killed", "skill_layout", "respec_used",
+			"currency_reward_granted", "currency_chance", "difficulty", "action_points", "damage_taken", "enemies_killed", "play_time_seconds", "skill_layout", "respec_used",
 		]:
 			continue
 		var d := baseline.duplicate(true)
@@ -436,6 +436,12 @@ func test_bad_data_is_rejected_without_side_effects() -> void:
 		["enemies_killed", "3"],
 		["enemies_killed", 1.5],
 		["enemies_killed", true],
+		["play_time_seconds", -1],
+		["play_time_seconds", -0.5],
+		["play_time_seconds", "12"],
+		["play_time_seconds", true],
+		["play_time_seconds", NAN],
+		["play_time_seconds", INF],
 		["skill_layout", "bad"],
 		["respec_used", 1],
 		["skill_layout", {}],

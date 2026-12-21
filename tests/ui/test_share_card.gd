@@ -80,6 +80,7 @@ func test_victory_screen_offers_share_button_and_exports_call_of_aid_png() -> vo
 	main.share_exporter = func(png: PackedByteArray, filename: String, record: Dictionary) -> void:
 		exported.append({"png": png, "filename": filename, "record": record})
 
+	main._process(125.0)
 	main.apply_hit_to_player(3, main.player.cell + Vector2i.UP)
 	# Kill one regular enemy plus the Final Boss.
 	for enemy: DamageableEntity in main.enemies.duplicate():
@@ -116,6 +117,7 @@ func test_victory_screen_offers_share_button_and_exports_call_of_aid_png() -> vo
 	assert_eq(record["enemies_killed"], 2)
 	assert_eq(record["floors_sanctified"], 4)
 	assert_eq(record["damage_taken"], 3)
+	assert_almost_eq(record["play_time_seconds"], 125.0, 0.001)
 	assert_true(record["won"])
 	assert_eq(record["ending"], EndingRules.Kind.CALL_OF_AID)
 	_assert_valid_png(exported[0]["png"])
@@ -197,12 +199,14 @@ func test_rendered_png_reflects_every_debrief_field_and_is_deterministic() -> vo
 		"floors_sanctified": 6,
 		"sanctified_floors": [1, 2, 3, 4, 5, 6],
 		"damage_taken": 5,
+		"play_time_seconds": 125.0,
 		"won": true,
 		"ending": EndingRules.Kind.CALL_OF_AID,
 	}
 	var fields := ShareCard.describe_fields(base)
 	assert_eq(fields["seed"], "123456")
 	assert_eq(fields["difficulty"], "2/7")
+	assert_eq(fields["play_time"], "2:05")
 	assert_eq(fields["enemies_killed"], "14")
 	assert_eq(fields["floors_sanctified"], "6/10")
 	assert_eq(fields["damage_taken"], "2.5")
@@ -215,6 +219,7 @@ func test_rendered_png_reflects_every_debrief_field_and_is_deterministic() -> vo
 	var variants := [
 		{"seed": 654321},
 		{"difficulty": 6},
+		{"play_time_seconds": 3661.0},
 		{"enemies_killed": 29},
 		{"floors_sanctified": 9, "sanctified_floors": [1, 2, 3, 4, 5, 6, 7, 8, 9]},
 		{"damage_taken": 8},
@@ -313,3 +318,185 @@ func test_desktop_export_writes_valid_png_file() -> void:
 	assert_eq(saved_path, _temp_dir.path_join(filename))
 	assert_true(FileAccess.file_exists(saved_path))
 	assert_eq(FileAccess.get_file_as_bytes(saved_path), png)
+
+
+func test_play_time_formatting_and_time_row_render() -> void:
+	assert_eq(ShareCard.format_play_time(0.0), "0:00")
+	assert_eq(ShareCard.format_play_time(5.0), "0:05")
+	assert_eq(ShareCard.format_play_time(59.9), "0:59")
+	assert_eq(ShareCard.format_play_time(60.0), "1:00")
+	assert_eq(ShareCard.format_play_time(125.0), "2:05")
+	assert_eq(ShareCard.format_play_time(3599.0), "59:59")
+	assert_eq(ShareCard.format_play_time(3600.0), "1:00:00")
+	assert_eq(ShareCard.format_play_time(3661.0), "1:01:01")
+	assert_eq(ShareCard.format_play_time(-12.0), "0:00")
+	assert_eq(ShareCard.format_play_time(NAN), "0:00")
+
+	var base := {
+		"seed": 42,
+		"difficulty": 0,
+		"enemies_killed": 3,
+		"floors_sanctified": 2,
+		"damage_taken": 1,
+		"won": true,
+		"ending": EndingRules.Kind.CALL_OF_AID,
+	}
+	assert_eq(ShareCard.describe_fields(base)["play_time"], "0:00")
+	assert_eq(
+		ShareCard.describe_fields(base.merged({"play_time_seconds": 3661}, true))["play_time"],
+		"1:01:01"
+	)
+
+	var img_zero := ShareCard.render_image(base)
+	var img_hour := ShareCard.render_image(base.merged({"play_time_seconds": 3661.0}, true))
+	# Row 2 (TIME) value sits around y = 534..562 on the right side of the ledger plate.
+	var diff_in_time_row := 0
+	for y in range(530, 566):
+		for x in range(360, 592):
+			if img_zero.get_pixel(x, y) != img_hour.get_pixel(x, y):
+				diff_in_time_row += 1
+	assert_gt(diff_in_time_row, 0, "TIME row value must render inside the ledger plate")
+
+	# Footer band (y = 876..900) must remain completely untouched by the 6-row ledger.
+	var diff_in_footer := 0
+	for y in range(876, 900):
+		for x in range(76, 616):
+			if img_zero.get_pixel(x, y) != img_hour.get_pixel(x, y):
+				diff_in_footer += 1
+	assert_eq(diff_in_footer, 0, "ledger rows must not overlap the footer")
+
+
+func test_active_play_time_counts_only_while_playing_floor() -> void:
+	var main := _spawn_main(515, 1, 0)
+	assert_almost_eq(main.play_time_seconds, 0.0, 0.0001)
+
+	# Active play advances play_time_seconds both via _process and real frames.
+	main._process(2.5)
+	assert_almost_eq(main.play_time_seconds, 2.5, 0.0001)
+	var before_frames: float = main.play_time_seconds
+	await wait_process_frames(2)
+	assert_gt(main.play_time_seconds, before_frames)
+
+	# Pause menu stops counting until resumed.
+	var frozen: float = main.play_time_seconds
+	main._open_pause()
+	assert_true(main.turns.paused)
+	main._process(10.0)
+	assert_almost_eq(main.play_time_seconds, frozen, 0.0001)
+	main._resume_play()
+	main._process(1.0)
+	assert_almost_eq(main.play_time_seconds, frozen + 1.0, 0.0001)
+
+	# Backgrounding the app stops counting until resumed.
+	frozen = main.play_time_seconds
+	main.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	main._process(10.0)
+	assert_almost_eq(main.play_time_seconds, frozen, 0.0001)
+	main.notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	main._process(1.0)
+	assert_almost_eq(main.play_time_seconds, frozen + 1.0, 0.0001)
+
+	# App and window focus loss stop counting until refocused.
+	frozen = main.play_time_seconds
+	main.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	main._process(10.0)
+	assert_almost_eq(main.play_time_seconds, frozen, 0.0001)
+	main.notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+	main._process(1.0)
+	assert_almost_eq(main.play_time_seconds, frozen + 1.0, 0.0001)
+
+	frozen = main.play_time_seconds
+	main.notification(Node.NOTIFICATION_WM_WINDOW_FOCUS_OUT)
+	main._process(10.0)
+	assert_almost_eq(main.play_time_seconds, frozen, 0.0001)
+	main.notification(Node.NOTIFICATION_WM_WINDOW_FOCUS_IN)
+	main._process(1.0)
+	assert_almost_eq(main.play_time_seconds, frozen + 1.0, 0.0001)
+
+	# Upgrade screen stops counting until closed.
+	frozen = main.play_time_seconds
+	main.upgrade_table.unlock()
+	var upgrade_screen: UpgradeScreen = main.get_node("Hud/UpgradeScreen")
+	upgrade_screen.open(main.upgrade_table, main.currency, [])
+	assert_true(upgrade_screen.visible)
+	main._process(10.0)
+	assert_almost_eq(main.play_time_seconds, frozen, 0.0001)
+	upgrade_screen._on_close_pressed()
+	main._process(1.0)
+	assert_almost_eq(main.play_time_seconds, frozen + 1.0, 0.0001)
+
+	# Death / game-over screen stops counting.
+	frozen = main.play_time_seconds
+	main.apply_hit_to_player(main.health.half_hearts, main.player.cell + Vector2i.UP)
+	assert_true(main.get_node("Hud/GameOver").visible)
+	main._process(10.0)
+	assert_almost_eq(main.play_time_seconds, frozen, 0.0001)
+
+	# Victory / ending screen stops counting.
+	var win_main := _spawn_main(616, 10, 0)
+	win_main._process(4.25)
+	_kill_boss(win_main)
+	win_main.player.cell = win_main.floor_data.elevator_cell
+	assert_true(win_main._try_interact())
+	assert_true(win_main.is_run_won)
+	assert_true(win_main.get_node("Hud/Ending").visible)
+	win_main._process(10.0)
+	assert_almost_eq(win_main.play_time_seconds, 4.25, 0.0001)
+
+
+func test_play_time_saves_restores_carries_across_elevator_resets_and_isolates_challenge() -> void:
+	var source := _spawn_main(707, 1, 1)
+	source._process(73.5)
+	assert_almost_eq(source.play_time_seconds, 73.5, 0.0001)
+
+	# Carrying across an elevator keeps accumulated play time.
+	source._descend()
+	assert_eq(source.floor_index, 2)
+	assert_almost_eq(source.play_time_seconds, 73.5, 0.0001)
+
+	# Mid-floor snapshot saves and restores play_time_seconds across JSON.
+	var snap := RunSnapshot.capture(source)
+	assert_almost_eq(snap["play_time_seconds"], 73.5, 0.0001)
+	source.free()
+
+	var decoded: Variant = JSON.parse_string(JSON.stringify(snap))
+	var target := _spawn_main(1, 1, 0)
+	assert_eq(RunSnapshot.restore(target, decoded), OK)
+	assert_almost_eq(target.play_time_seconds, 73.5, 0.0001)
+
+	# Legacy snapshots without play_time_seconds load cleanly with 0.0.
+	var legacy := snap.duplicate(true)
+	legacy.erase("play_time_seconds")
+	assert_eq(RunSnapshot.restore(target, legacy), OK)
+	assert_almost_eq(target.play_time_seconds, 0.0, 0.0001)
+
+	# Restart resets play_time_seconds to 0.0.
+	target._process(30.0)
+	assert_almost_eq(target.play_time_seconds, 30.0, 0.0001)
+	target.restart()
+	assert_almost_eq(target.play_time_seconds, 0.0, 0.0001)
+	target.free()
+
+	# Challenge runs save, restore and reset their own play time separately from normal slots.
+	var normal_slots := SaveSlots.new(_temp_dir, false)
+	var challenge_slots := SaveSlots.new(_temp_dir, true)
+	var normal_run := _spawn_main(808, 1, 0)
+	normal_run.save_slots = normal_slots
+	normal_run.active_slot = 1
+	normal_run._process(40.0)
+	assert_true(normal_run.autosave())
+	normal_run.free()
+
+	var challenge_run := _spawn_main(808, 1, 0)
+	challenge_run.save_slots = challenge_slots
+	challenge_run.active_slot = 1
+	challenge_run._process(12.5)
+	assert_true(challenge_run.autosave())
+	var challenge_seed: int = challenge_run.run_seed
+	challenge_run.restart()
+	assert_eq(challenge_run.run_seed, challenge_seed)
+	assert_almost_eq(challenge_run.play_time_seconds, 0.0, 0.0001)
+	challenge_run.free()
+
+	assert_almost_eq(float(normal_slots.read(1)["snapshot"]["play_time_seconds"]), 40.0, 0.0001)
+	assert_almost_eq(float(challenge_slots.read(1)["snapshot"]["play_time_seconds"]), 0.0, 0.0001)
