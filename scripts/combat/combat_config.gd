@@ -97,6 +97,9 @@ static var RANGED_DAMAGE_DIVISOR: int = 4
 @warning_ignore("integer_division")
 static var RANGED_DAMAGE: int = MELEE_DAMAGE / RANGED_DAMAGE_DIVISOR
 
+## A released Charged Shot (Gun-branch upgrade) hits as hard as a melee swing.
+static var CHARGED_SHOT_DAMAGE: int = MELEE_DAMAGE
+
 ## Maximum range (in grid cells) and half-angle (degrees) of the ranged aiming cone.
 static var RANGED_CONE_RANGE: int = 5
 static var RANGED_CONE_HALF_ANGLE_DEG: int = 45

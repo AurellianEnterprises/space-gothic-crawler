@@ -45,6 +45,7 @@ func test_tree_matches_the_approved_picks() -> void:
 		&"wide_sweep": [blade, [&"keen_edge"], 1, 10],
 		&"true_aim": [gun, [], 2, 4],
 		&"piercing_shot": [gun, [&"true_aim"], 1, 10],
+		&"charged_shot": [gun, [&"piercing_shot"], 1, 12],
 		&"extra_heart": [spirit, [], 3, 6],
 		&"steadfast": [spirit, [&"extra_heart"], 1, 10],
 		&"quick_shove": [spirit, [], 2, 5],
@@ -59,7 +60,13 @@ func test_tree_matches_the_approved_picks() -> void:
 		assert_eq(def.id, id)
 		assert_eq([def.branch, Array(def.requires), def.max_level, def.base_cost], expected[id], id)
 		assert_true(def.implemented, id)
-		assert_eq(def.tree_position.y, 2 if id == &"freeze" else (0 if def.requires.is_empty() else 1), id)
+		# Each prerequisite sits one row above the pick that needs it.
+		var depth := 0
+		var cursor := def
+		while not cursor.requires.is_empty():
+			depth += 1
+			cursor = UpgradeConfig.definitions[cursor.requires[0]]
+		assert_eq(def.tree_position.y, depth, id)
 		positions[def.tree_position] = true
 	assert_eq(positions.size(), expected.size(), "no two picks share a position")
 

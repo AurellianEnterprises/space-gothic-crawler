@@ -164,6 +164,7 @@ func _ready() -> void:
 	_player_input.pause_requested.connect(_open_pause)
 	_player_input.ranged_aiming_changed.connect(_on_ranged_aiming_changed)
 	_player_input.ranged_aiming_toggled.connect(_on_ranged_aiming_toggled)
+	_player_input.charging_changed.connect(_on_charging_changed)
 	_pause_menu.resume_requested.connect(_resume_play)
 	_pause_menu.restart_requested.connect(restart)
 	_pause_menu.tune_requested.connect(_tunables_panel.open)
@@ -357,6 +358,8 @@ func _apply_run_snapshot_with_defaults(state: Dictionary) -> void:
 		for enemy in enemies:
 			if enemy is FinalBoss:
 				_open_offer(enemy)
+	if state.get("charging", false) and not state.run_won:
+		_player_input.set_charging(true)
 	_restoring = false
 	if state.run_won:
 		is_run_won = true
@@ -858,7 +861,7 @@ func _show_exit() -> void:
 ## Returns true when pressing wait/interact right now would perform an interaction
 ## (plant the cross, open the upgrade table, light the beacon, open a chest, or toggle a door) rather than waiting.
 func can_interact() -> bool:
-	if turns.attacked_this_turn:
+	if turns.attacked_this_turn or _player_input.charging:
 		return false
 	return (
 		_can_plant_cross()
@@ -927,7 +930,7 @@ func _try_pickup_potion() -> bool:
 
 
 func _can_drink_potion() -> bool:
-	if turns.attacked_this_turn:
+	if turns.attacked_this_turn or _player_input.charging:
 		return false
 	return (
 		has_potion
@@ -1520,7 +1523,7 @@ func _refresh_action_points() -> void:
 
 
 func _refresh() -> void:
-	_gestures.tap_own_tile = floor_index < LAST_FLOOR and player.cell == floor_data.elevator_cell
+	_refresh_tap_own_tile()
 	_refresh_music()
 	_refresh_tuned_badge()
 	_refresh_action_points()
@@ -1570,21 +1573,43 @@ func _on_ranged_aiming_changed(active: bool) -> void:
 	_refresh_movement_ranges()
 
 
+## Tapping the knight's own tile opens the elevator only when standing on it without a held
+## charge; while charged the tap turns the knight like any other face action.
+func _refresh_tap_own_tile() -> void:
+	_gestures.tap_own_tile = (
+		floor_index < LAST_FLOOR
+		and player.cell == floor_data.elevator_cell
+		and not _player_input.charging
+	)
+
+
+func _on_charging_changed(_active: bool) -> void:
+	if player != null and floor_data != null:
+		_refresh_tap_own_tile()
+	_action_buttons.set_interact_available(can_interact())
+	_potion_button.set_available(_can_drink_potion())
+	_refresh_movement_ranges()
+
+
 func _on_ranged_aiming_toggled(_active: bool) -> void:
 	if not _restoring:
 		sound.play(&"aim_toggle")
 
 
 func _refresh_movement_ranges() -> void:
-	if (
+	var can_show := (
 		movement != null
 		and health != null
 		and health.is_alive()
 		and not is_run_won
 		and not _elevator_popup.visible
 		and not _offer_popup.visible
-		and turns.action_points > 0
-	):
+	)
+	if can_show and _player_input.charging and attacks != null:
+		# A held charge stays visible across turns, even with no AP left.
+		_movement_range_view.show_charge_line(attacks.get_charged_line_cells())
+		_control_hints.clear_tap_target()
+	elif can_show and turns.action_points > 0:
 		if _player_input.ranged_aiming and attacks != null:
 			_movement_range_view.show_aim_cone(attacks.get_ranged_cone_cells())
 			_control_hints.clear_tap_target()

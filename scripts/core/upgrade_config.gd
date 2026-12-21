@@ -35,6 +35,11 @@ static var definitions: Dictionary[StringName, UpgradeDef] = {
 		UpgradeDef.Effect.PIERCING_SHOT, 1, 1, 10,
 		"res://assets/placeholder/upgrade_piercing_shot_placeholder.svg", [&"true_aim"]
 	),
+	&"charged_shot": UpgradeDef.new(
+		&"charged_shot", "Charged Shot", UpgradeDef.Branch.GUN, Vector2i(1, 2),
+		UpgradeDef.Effect.CHARGED_SHOT, 1, 1, 12,
+		"res://assets/placeholder/upgrade_charged_shot_placeholder.svg", [&"piercing_shot"]
+	),
 	# Spirit
 	&"extra_heart": UpgradeDef.new(
 		&"extra_heart", "Extra Heart", UpgradeDef.Branch.SPIRIT, Vector2i(2, 0),

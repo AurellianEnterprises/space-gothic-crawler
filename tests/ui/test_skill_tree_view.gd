@@ -85,7 +85,7 @@ func test_shuffled_layouts_draw_each_prerequisite_directly_above_its_pick() -> v
 		var tree := _mount_standalone_tree()
 		tree.show_owned({})
 		await wait_process_frames(2)
-		assert_eq(tree.get_edges().size(), 5)
+		assert_eq(tree.get_edges().size(), 6)
 		for edge in tree.get_edges():
 			var top_rect := tree.get_node_control(edge["from"]).get_global_rect()
 			var bot_rect := tree.get_node_control(edge["to"]).get_global_rect()
@@ -126,6 +126,7 @@ func test_tree_draws_three_branches_positions_edges_and_fits_portrait_width() ->
 	for pair: Array in [
 		[&"keen_edge", &"wide_sweep"],
 		[&"true_aim", &"piercing_shot"],
+		[&"piercing_shot", &"charged_shot"],
 		[&"extra_heart", &"steadfast"],
 		[&"quick_shove", &"dash"],
 		[&"dash", &"freeze"],
@@ -139,8 +140,8 @@ func test_tree_draws_three_branches_positions_edges_and_fits_portrait_width() ->
 		tree.get_node_control(&"quick_shove").get_global_rect().position.x
 	)
 
-	# Five prerequisite edges exist, all dimmed when nothing is owned.
-	assert_eq(tree.get_edges().size(), 5)
+	# Six prerequisite edges exist, all dimmed when nothing is owned.
+	assert_eq(tree.get_edges().size(), 6)
 	for edge in tree.get_edges():
 		assert_true(edge["dimmed"], "%s -> %s" % [edge["from"], edge["to"]])
 

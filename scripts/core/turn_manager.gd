@@ -93,7 +93,8 @@ func submit_action(action: TurnAction) -> bool:
 	var cost := action.points_spent(action_points)
 	if action.type in [TurnAction.Type.MELEE, TurnAction.Type.RANGED] and cost > 0:
 		attacked_this_turn = true
-		if upgrades != null and upgrades.level(&"run_and_gun") > 0:
+		var ends_turn: bool = action.payload.get(TurnAction.ENDS_TURN, false)
+		if not ends_turn and upgrades != null and upgrades.level(&"run_and_gun") > 0:
 			cost = 1
 	action_points -= cost
 	if action_points == 0:

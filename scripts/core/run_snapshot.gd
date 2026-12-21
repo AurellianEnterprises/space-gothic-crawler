@@ -8,6 +8,9 @@ extends RefCounted
 const FORMAT_VERSION := 2
 const _MAX_JSON_SAFE_INT := 9007199254740992.0
 const _VALID_UTILITIES: Array[StringName] = [&"shove", &"dash", &"freeze"]
+## Skill tree picks added after `skill_layout` started being saved. Older saves lack them,
+## so they load at their default slot instead of failing validation.
+const PICKS_ADDED_AFTER_LAYOUT: Array[StringName] = [&"freeze", &"charged_shot"]
 
 
 ## Returns a plain JSON-safe Dictionary describing the active run in `main`.
@@ -133,6 +136,8 @@ static func capture(main: Node) -> Dictionary:
 		"enemies_killed": int(main.enemies_killed),
 		"play_time_seconds": _json_number(float(main.play_time_seconds)),
 	}
+	if main._player_input.charging:
+		snapshot.charging = true
 	if main.offer_resolved:
 		snapshot.offer_resolved = true
 		snapshot.offer_accepted = main.offer_accepted
@@ -325,9 +330,11 @@ static func _parse_with_defaults(data: Variant) -> Dictionary:
 	var skill_layout: Dictionary[StringName, Vector2i] = {}
 	if dict.has("skill_layout"):
 		skill_layout = _layout_from_dict(dict["skill_layout"])
-		# Pre-Freeze layouts lack the new single-pick Spirit row.
-		if not skill_layout.has(&"freeze") and not upgrades_levels.has(&"freeze"):
-			skill_layout[&"freeze"] = UpgradeConfig.definitions[&"freeze"].tree_position
+		# Picks added after layouts were first saved take their default slot in older saves.
+		# An owned pick missing from the layout still fails validation below.
+		for id: StringName in PICKS_ADDED_AFTER_LAYOUT:
+			if not skill_layout.has(id) and not upgrades_levels.has(id):
+				skill_layout[id] = UpgradeConfig.definitions[id].tree_position
 		if not SkillLayout.is_valid(skill_layout):
 			return _fail()
 
@@ -442,6 +449,10 @@ static func _parse_with_defaults(data: Variant) -> Dictionary:
 		"play_time_seconds": play_time_seconds,
 		"has_potion": has_potion,
 	}
+	# Optional: a held Charged Shot. Older saves have no charge.
+	if not dict.get("charging", false) is bool:
+		return _fail()
+	state["charging"] = dict.get("charging", false) and upgrades_levels.has(&"charged_shot")
 	for key in ["offer_accepted", "offer_resolved", "offer_pending"]:
 		if not dict.get(key, false) is bool:
 			return _fail()
