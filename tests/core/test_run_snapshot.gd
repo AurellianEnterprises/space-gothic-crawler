@@ -357,12 +357,11 @@ func test_bad_data_is_rejected_without_side_effects() -> void:
 		d["format_version"] = bad_ver
 		invalid_payloads.append(d)
 
-	# Missing every required top-level key ("doors", "chests", "potions", "has_potion", "electric_phases", "fire_vent_phases", "breach_phases", "spike_cells",
-	# "currency_reward_granted", "currency_chance", "difficulty", "action_points", "damage_taken", "enemies_killed" and "skill_layout" are optional for older v2 saves).
+	# Remove each required top-level key in turn, excluding optional fields for older saves.
 	for key: String in baseline.keys():
 		if key in [
 			"pinned", "swarm_rooms", "doors", "chests", "potions", "has_potion", "electric_phases", "fire_vent_phases", "breach_phases", "spike_cells",
-			"currency_reward_granted", "currency_chance", "difficulty", "action_points", "damage_taken", "enemies_killed", "skill_layout",
+			"currency_reward_granted", "currency_chance", "difficulty", "action_points", "damage_taken", "enemies_killed", "skill_layout", "respec_used",
 		]:
 			continue
 		var d := baseline.duplicate(true)
@@ -438,6 +437,7 @@ func test_bad_data_is_rejected_without_side_effects() -> void:
 		["enemies_killed", 1.5],
 		["enemies_killed", true],
 		["skill_layout", "bad"],
+		["respec_used", 1],
 		["skill_layout", {}],
 		["skill_layout", {"keen_edge": [0, 0]}],
 	]
@@ -578,6 +578,35 @@ func test_open_basket_used_table_and_sanctified_empty_floor() -> void:
 	assert_eq(resumed.upgrade_table.state, UpgradeTable.State.USED)
 	assert_true(resumed.enemies.is_empty())
 	assert_eq(resumed.demonstration.state, DemonstrationDemon.State.DUST)
+
+
+func test_respec_survives_reload_and_resets_next_floor() -> void:
+	var source := _spawn_main(42, 5)
+	for enemy in source.enemies.duplicate():
+		if enemy is Miniboss:
+			enemy.take_damage(enemy.hp)
+	source.currency.set_total(100)
+	assert_true(source.upgrade_table.add(&"extra_heart"))
+	assert_true(source.upgrade_table.confirm(source.currency))
+	var legacy := RunSnapshot.capture(source)
+	legacy.erase("respec_used")
+	assert_eq(source.resume_from(legacy), OK)
+	assert_true(source.upgrade_table.offers_respec())
+	_buy(source, [&"dash", &"keen_edge"])
+	assert_true(source._knight.get_node("keen_edge").visible)
+	source.turns.dash.cooldown = 1
+	assert_true(source.upgrade_table.respec(source.currency))
+	assert_eq(source.turns.dash.cooldown, 0)
+	assert_false(source._knight.get_node("keen_edge").visible)
+	var reopened := _round_trip(source)
+	assert_true(reopened.upgrade_table.add(&"extra_heart"))
+	assert_true(reopened.upgrade_table.confirm(reopened.currency))
+	var resumed := _round_trip(reopened)
+	assert_true(resumed.upgrade_table.respec_used)
+	assert_false(resumed.upgrade_table.respec(resumed.currency))
+	assert_false(resumed.upgrade_table.offers_respec())
+	resumed._descend()
+	assert_false(resumed.upgrade_table.respec_used)
 
 
 func test_invalid_actor_or_warning_does_not_replace_live_scene() -> void:

@@ -150,15 +150,25 @@ func test_upgrade_table_lights_button_only_when_open_and_unused() -> void:
 	assert_true(main.can_interact())
 	assert_eq(button.self_modulate, InputConfig.INTERACT_ACTIVE_TINT)
 
-	# Confirming a purchase marks the table USED and turns the button off on close.
+	# The first purchase leaves the respec interaction available.
 	main.currency.set_total(100)
 	_key(KEY_SPACE)
 	assert_true(main.upgrade_table.add(&"extra_heart"))
 	screen._confirm_button.pressed.emit()
 	assert_false(screen.visible)
 	assert_eq(main.upgrade_table.state, UpgradeTable.State.USED)
+	assert_true(main.can_interact())
+	assert_eq(button.self_modulate, InputConfig.INTERACT_ACTIVE_TINT)
+	_key(KEY_SPACE)
+	screen._respec_button.pressed.emit()
+	assert_true(main.upgrade_table.add(&"extra_heart"))
+	screen._confirm_button.pressed.emit()
 	assert_false(main.can_interact())
 	assert_eq(button.self_modulate, Color.WHITE)
+	var turn_before: int = main.turns.get_turn()
+	_key(KEY_SPACE)
+	assert_false(screen.visible)
+	assert_eq(main.turns.get_turn(), turn_before + 1, "exhausted table falls back to wait")
 
 
 func test_floor_ten_beacon_lights_button_after_boss_defeat_and_clears_on_win_or_restart() -> void:
@@ -298,6 +308,7 @@ func test_can_interact_and_try_interact_agree_across_every_setup() -> void:
 			"table_used":
 				_kill_kind(main, Miniboss)
 				main.upgrade_table.state = UpgradeTable.State.USED
+				main.upgrade_table.respec_used = true
 				main.player.cell = table
 				expected = false
 			"beacon_dim":
