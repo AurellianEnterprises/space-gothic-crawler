@@ -32,6 +32,9 @@ const IDS: Array[StringName] = [
 	&"chest_open",
 	&"hazard_hit",
 	&"aim_toggle",
+	&"enemy_wake",
+	&"hazard_warn",
+	&"hazard_on",
 ]
 
 ## Tone specs for each placeholder sound.
@@ -159,6 +162,21 @@ const _DEFINITIONS: Dictionary[StringName, Variant] = {
 		"wave": &"sine",
 		"gain": 0.28,
 		"notes": [[740.0, 880.0, 0.04]],
+	},
+	&"enemy_wake": {
+		"wave": &"triangle",
+		"gain": 0.36,
+		"notes": [[380.0, 680.0, 0.07]],
+	},
+	&"hazard_warn": {
+		"wave": &"sine",
+		"gain": 0.30,
+		"notes": [[320.0, 440.0, 0.05], [440.0, 560.0, 0.05]],
+	},
+	&"hazard_on": {
+		"wave": &"square",
+		"gain": 0.32,
+		"notes": [[540.0, 360.0, 0.05], [360.0, 240.0, 0.07]],
 	},
 }
 
