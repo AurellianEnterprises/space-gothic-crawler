@@ -38,7 +38,8 @@ Godot 4.8, GDScript, Mobile renderer. Portrait 1080x1920 base size, stretch mode
 
 - `start_run(run_seed)` sets the run seed and restarts every stream.
 - `stream(name)` returns the `RandomNumberGenerator` for a named stream, such as `dungeon`,
-  `enemies` or `skill_tree`.
+  `enemies` or `skill_shuffle`. `SkillLayout` shuffles picks within branch and tier while
+  preserving slot prerequisites.
 - A stream's seed is the first 8 bytes (little-endian) of SHA-256 of `"<run_seed>:<name>"`.
   Streams are therefore independent: drawing from one never changes another.
 - Renaming a stream or changing the derivation changes what every existing seed produces.
@@ -157,7 +158,8 @@ about a third) of non-special doorways without affecting room layouts or enemy p
 touching the start room, altar room, upgrade-table room or (on floor 10) beacon room stay open.
 Floors can still be generated in any order without changing the active run.
 
-Each row has two connected rooms. One vertical corridor joins each pair of consecutive rows.
+Rooms draw 5, 7 and 9 tile sides from shuffled bags and avoid matching the size pair
+of their left and upper neighbors. Each row has two connected rooms. One vertical corridor joins each pair of consecutive rows.
 The grid grows by one row of rooms at sectors 4, 7 and 10.
 
 `FloorData.grid` is a `GridMapData`. The `rooms` array holds interior rectangles in row order.
@@ -172,8 +174,7 @@ Pure logic in `scripts/combat/`, all plain `RefCounted` classes.
 
 - `CombatConfig` is the single config place for starting v0 balance numbers: `MELEE_DAMAGE = 4`,
   `RANGED_DAMAGE = 1` (25% of melee), `RANGED_NOISE_LOUDNESS = 8`, `DUMMY_HP = 8`, plus player
-  health, sanctify healing, enemy damage and basic demon numbers, and an owner-approved constant for
-  upcoming elite damage.
+  health, sanctify healing, enemy damage and basic demon numbers, and elite damage.
 - `RewardConfig` (`scripts/combat/reward_config.gd`) is the single config place for kill-currency
   values by `Tier` (`NORMAL = 1`, plus placeholder values for `ELITE = 3`, `MINIBOSS = 5`,
   `BOSS = 10`) read via `RewardConfig.value_for(tier)`.
@@ -220,9 +221,8 @@ Pure logic in `scripts/combat/`, all plain `RefCounted` classes.
   - Damage and combat signals resolve before `TurnManager.submit_action()`, so turn signals and
     actors see post-attack target state.
 - `NoiseBus` (`scripts/core/noise_bus.gd`) routes noise events (`emit_noise(cell, loudness)`) to
-  registered listeners within Manhattan distance `<= loudness` (ignoring walls in v1), emitting
-  `noise(cell, loudness)` and returning the reached listeners. `Main` connects
-  `PlayerAttacks.noise_emitted` to `NoiseBus` so doors and future sources (hazards) share it.
+  registered listeners. Each closed door on a shortest Manhattan route reduces loudness
+  by two. Ties favor fewer closed doors.
 
 ## Enemies
 
@@ -233,72 +233,31 @@ Pure logic in `scripts/enemies/`, all plain `RefCounted` classes.
   so dying immediately unregisters it from the turn order without creating reference cycles.
 - Live demons implement `blocks_cell(cell)`, preventing the player and other demons from stepping
   onto occupied cells; dead demons stop blocking immediately and do nothing on turns.
-- **Awake rule:** demons start asleep and stay put until `BasicDemon.has_line_of_sight()` finds a
-  clear Bresenham straight line to the player with no `WALL` or `DOOR_CLOSED` cell in between. Once
-  awake, a demon stays awake.
-- **Turn rule:** on `take_turn(turn)` (after the player acts), an awake demon cardinally adjacent
-  to the player faces the player and emits `attacked_player(demon, damage_half_hearts, from_cell, from_direction)`
-  with `CombatConfig.NORMAL_DEMON_DAMAGE_HALF_HEARTS` (1) without moving. Otherwise it steps one
-  cell along a shortest BFS path (visiting neighbors in N, E, S, W order), routing around live
-  demons when possible and queuing behind them in narrow corridors without ever entering walls,
-  closed doors, the player's cell or another live demon's cell.
-- `EnemySpawner` deterministically picks spawn cells on walkable cells in non-start rooms (excluding
-  `start_cell`, `elevator_cell`, and the altar and upgrade-table room centers) using a private
-  `RngService` instance seeded from `(run_seed, floor_index)` on the `enemies` stream. Demon count
-  comes from `CombatConfig.basic_demon_count_for_floor(floor_index)` (`2 + (floor_index - 1) / 2`,
-  clamped to available valid cells).
-- `RangedUnitSpawner` samples remaining room cells after demons and swarms using a private
-  `ranged` stream per seed and floor. Floors 3, 6 and 9 each add one ranged enemy.
-- `RangedUnit` wakes on sight. A clear cardinal lane takes priority over movement.
-  It locks up to five cells for one turn and spends the next turn resolving the warning.
-  Otherwise it retreats inside three cells or follows a shortest path while respecting
-  that minimum distance. Death cancels its warning through `TelegraphedAttack`.
-- `SwarmUnit` extends `DamageableEntity` with `CombatConfig.SWARM_UNIT_HP` (1) and deals
-  `CombatConfig.SWARM_UNIT_DAMAGE_HALF_HEARTS` (1) through the same `attacked_player` signal shape,
-  `blocks_cell`, line-of-sight wake check (`BasicDemon.has_line_of_sight`), and one-action-per-turn
-  BFS movement/attack rule as `BasicDemon` (no telegraphs). Members of a group link via weak
-  references (`set_group`); calling `wake()` (on sight or via `on_noise` from `NoiseBus`) wakes every
-  living member of that group. Other enemy types ignore noise in v1.
-- `SwarmSpawner` places groups of `CombatConfig.SWARM_GROUP_SIZE` (3) starting on floor 2 using
-  `CombatConfig.swarm_group_count_for_floor(floor_index)` (`0` on floor 1; `1 + (floor_index - 2) / 3`
-  from floor 2) and a private `RngService` instance seeded from `(run_seed, floor_index)` on the
-  `swarm` stream so demon spawns are never altered. Each group picks a distinct non-start room when
-  available and expands breadth-first (N, E, S, W) from a random free cell, avoiding landmarks and
-  already-occupied enemy cells and clamping if fewer cells fit.
-- `Miniboss` (the Warden) guards `FloorData.upgrade_table_room`. It wakes on sight and never leaves
-  the room or enters its center cell. Each turn it does one thing, in this order: resolve its slam,
-  warn the three cells of `PlayerAttacks.melee_cells_for` if the knight is in them, turn to face a
-  cardinally adjacent knight, or step along a shortest path. It steps at most once every
-  `CombatConfig.MINIBOSS_MOVE_EVERY_N_TURNS` turns. It is `shove_immune`.
-- `MinibossSpawner` picks a free cell of that room on a private `miniboss` stream. It
-  returns `NO_CELL` before `MINIBOSS_FIRST_FLOOR` or if the room is full.
-- `FinalBoss` guards the beacon room (`BossSpawner.beacon_room`, the room holding
-  `FloorData.elevator_cell`) on `CombatConfig.BOSS_FLOOR` only. It wakes on sight, never leaves the
-  room or stands on the beacon cell, and is `shove_immune`. Each turn it does one thing, in this
-  order: resolve its warning, warn its front arc (like the Warden), warn a clear straight lane when
-  the knight is `BOSS_LANE_MIN_RANGE`..`BOSS_LANE_RANGE` cells away (like the ranged unit), turn to
-  face a cardinally adjacent knight, or step along a shortest path (every turn).
-- `BossSpawner` runs after `MinibossSpawner` and picks a free cell of the beacon room on a private
-  `boss` stream. It returns `NO_CELL` on every other floor or if the room is full.
-- `RushCrawler` extends `DamageableEntity` with `CombatConfig.RUSH_CRAWLER_HP` (1) and wakes on
-  clear line of sight (`BasicDemon.has_line_of_sight`). Awake, it takes one action per turn:
-  cardinally adjacent attacks normally via `attacked_player` (cancelling any pause); if paused
-  from last turn, it jumps along the remembered line to the 2nd gap tile and hits if the knight is
-  still on the remembered cell (staying paused if another enemy occupies the landing tile, and
-  never entering the knight's cell); if lined up cardinally with `CombatConfig.RUSH_JUMP_GAP` (2)
-  empty walkable tiles between them, it pauses in place and marks the two gap tiles plus the
-  knight's cell red on `TelegraphBoard`; otherwise it steps one cell along a shortest BFS path
-  toward a tile where adjacent attack or jump setup applies. Killing, shoving, dusting or moving
-  the crawler cancels an active pause. `RunSnapshot` persists `paused` and the remembered jump line.
-- `RushCrawlerSpawner` runs after `BossSpawner` on a private `rush` stream (never altering earlier
-  enemy placements) and spawns one pack of `CombatConfig.RUSH_PACK_SIZE` (4) starting on
-  `CombatConfig.RUSH_FIRST_FLOOR` (4), avoiding the start, altar, upgrade-table and elevator/beacon
-  rooms and any occupied cells. `RushView` draws the crawler with idle and crouched placeholder
-  SVGs.
+- `EnemySpawner.initial_roster` builds connected packs using
+  `CombatConfig.demon_pack_count_for_floor`. A basic pair may get a shooter or
+  grenadier. Crawler pairs always get one. Older saves keep their existing floor layout.
+- A chase step can lead directly into an attack or warning. Door breaks, investigations,
+  retreats and patrols get no follow-up. Ordinary pursuit avoids floor hazards that hurt
+  enemies now or next turn. `CombatConfig.HERD_MAX_EXTRA_STEPS` limits basic demon
+  detours toward allied firing lanes. The default of -1 leaves them uncapped.
+- `RangedUnit` locks a clear cardinal lane for one turn before firing. Ranged units and
+  elites patrol around the closest reachable cell when a noise source is blocked.
+  Sight, noise and ally alerts can trigger a one-turn wake marker.
+- `SwarmSpawner` favors rooms with shooters for groups of three. `SwarmUnit` starts
+  awake, escorts shooters and cuts off escape routes. It can chase two cells, stopping
+  to strike as soon as adjacent. Hits set `TurnManager.pinned`, limiting the next
+  refill to 1 AP. Repeated hits renew the effect without stacking.
+- `Miniboss` guards the upgrade table and `FinalBoss` guards the beacon. Both stay in
+  their rooms and resist Shove. The Warden warns its front arc and the final boss
+  can also warn a straight lane.
+- `MinibossSpawner.currency_room_chance` compares savings plus floor earnings with
+  the cheapest reachable upgrade. `RewardConfig` sets the three probability levels.
+- `RushCrawler` marks two gap tiles and the knight's cell before jumping. Shove
+  cancels its crouch. `RunSnapshot` preserves the pending jump line.
 
 ### Carrier
 
-From floor 5, EnemySpawner appends one Carrier after the rush pack using the private
+From floor 5, EnemySpawner appends one Carrier using the private
 carrier stream. Start, altar, table and elevator or beacon rooms are excluded.
 The balance simulator uses the same initial roster as Main. Carrier inherits BasicDemon
 pursuit and moves every other turn. Cardinal adjacency takes priority over movement
@@ -327,8 +286,8 @@ the board changes. `RangedUnit`, `Miniboss`, `FinalBoss` and `Carrier` use this 
 
 `Main.add_hazard(ElectricFloor.new(cells, offset))` registers walkable plates for the
 current floor. Entering a floor (new run, restart, descent or resume) clears the field.
-On a fresh floor `Main._place_electric_floors` asks `HazardPlacer.place` (`scripts/gen/`)
-for the floor's strips, after enemies and the demonstration demon are placed.
+On a fresh floor `Main._place_floor_hazards` uses `HazardPlacer` to place electric
+strips, fire vents, vacuum breaches and spikes after enemies and the demonstration demon.
 `HazardPlacer` draws from its own `&"hazards"` stream, so terrain, doors and spawns stay
 the same for a seed. It picks `HazardConfig.hazards_for_floor(floor)` straight 2-3 cell strips
 inside rooms other than the start, altar, upgrade-table and (floor 10) beacon rooms, never
@@ -364,11 +323,15 @@ connects `PlayerInput` and `TouchGestures`.
 Main
 |- World (scaled by WorldConfig.PIXEL_SCALE, nearest-neighbor filtering)
 |  |- FloorView
+|  |- CorruptionView
 |  |- Elevator
 |  |- Altar
 |  |- UpgradeTable (UpgradeTableView)
+|  |- Chests
+|  |- Potions
 |  |- DemonstrationDemon (DemonstrationDemonView)
 |  |- HazardView
+|  |- MovementRangeView
 |  |- TelegraphView
 |  |- Enemies (DemonView, SwarmView, RangedView, MinibossView, BossView and RushView)
 |  |- Knight
@@ -380,12 +343,15 @@ Main
 |- SoundService
 `- Hud (CanvasLayer)
    |- ActionButtons
+   |- PotionButton
    |- Hearts
+   |- ActionPoints
    |- FloorCounter
    |  `- Number
    |     `- SectorIcon
    |- ControlHints
    |- CurrencyCounter
+   |- TunedBadge
    |- DebugOverlay
    |- PauseMenu
    |- PauseCorner
@@ -399,13 +365,15 @@ Main
   `PlayerInput.pause_requested`, disables gameplay input and sets `TurnManager.paused`
   so even direct submissions fail. The dimmed `PauseMenu` handles pause again while
   PlayerInput is off. Resume restores input, the tree shows a read-only snapshot of
-  run upgrades, and Restart opens a dimmed `RestartPopup` with the confirm check and the
+  run upgrades, and Restart opens a dimmed `ConfirmPopup` with the confirm check and the
   close X side by side. The check calls `Main.restart()`, while the X, the tree, Resume or
   leaving the menu close the popup without restarting. The overlay leaves
   the scene tree running so UI and visual effects can finish.
 - **Control hints** (`scripts/ui/control_hints.gd`, `ControlHints`; tunables in `HintConfig`) — a
   wordless ghost hand on floor 1: a tap on a highlighted tile until the first tile-tap `MOVE`, then
-  a looping swipe until the first `TURN`. The melee button (`ActionButtons.get_button`) pulses its `self_modulate` while
+  a looping swipe until the first `TURN`. The AP row pulses on first depletion.
+  The ranged button pulses for a target in the cone until aim mode is learned.
+  The melee button (`ActionButtons.get_button`) pulses its `self_modulate` while
   `Main` reports an awake enemy orthogonally next to the knight, until the first `MELEE`. It learns
   from `TurnManager.player_acted` (`watch(turns)` each run); `Main` calls `set_floor` on floor entry
   and `set_enemy_adjacent` from `_refresh`. What's learned is a static, session-wide set, so a
@@ -441,8 +409,8 @@ Main
   seen (awake or in line of sight) or damaged, update on `DamageableEntity.damaged`, `died`, and
   `RunUpgrades.purchased` (never in `_process`), and vanish on death.
 - **Hit feedback.** `FeedbackConfig` (`scripts/core/feedback_config.gd`) holds the shake strengths,
-  durations, pulse lengths and the `reduce_motion` / `haptics_enabled` defaults (shake and vibration
-  both on). A hit that costs health also calls `Main.haptics.pulse(ms)` (`Haptics`,
+  durations, pulse lengths and the `REDUCE_MOTION_DEFAULT` and `HAPTICS_ENABLED_DEFAULT`
+  defaults (shake and vibration both on). A hit that costs health also calls `Main.haptics.pulse(ms)` (`Haptics`,
   `scripts/core/haptics.gd`, a wrapper around `Input.vibrate_handheld` with an `enabled` flag that is
   a no-op on desktop) and shakes `World/Knight/Camera` (`ScreenShake`, `scripts/world/screen_shake.gd`).
   A hit of a whole heart or more uses the stronger shake and longer pulse. A killing hit vibrates but
@@ -461,21 +429,20 @@ Main
 - **Player combat:** Each floor creates one `PlayerAttacks` bound to the floor's grid, `player`,
   `turns` and spawned enemies, and hands it to `PlayerInput`. `melee_resolved` and
   `ranged_resolved` trigger brief placeholder visuals on `AttackEffects` (three-cell arc flash for
-  melee; shot line along the path for ranged, including misses into walls) and `DemonView.flash_hit()`
-  on surviving hit enemies. `noise_emitted` routes through `NoiseBus`, waking in-range `SwarmUnit`
-  groups and spawning a fading neutral `NoiseBubble` (`scripts/world/noise_bubble.gd`) under
+  melee and plasma bursts on ranged hits). `noise_emitted` routes through `NoiseBus`,
+  alerting listeners and spawning a fading neutral `NoiseBubble` (`scripts/world/noise_bubble.gd`) under
   `World/NoiseEffects`. On `died`, dead enemies are removed from `enemies`, `PlayerAttacks`,
   `TurnManager`, `NoiseBus` and `World/Enemies` before enemy turns run.
 - **Altar tutorial.** After normal enemies spawn, `DemonstrationDemon.place` takes the first
   unoccupied altar-room corner in a private seeded `tutorial` stream order. Four occupied corners
   leave the room without a cage. The cage sets `GridMapData.movement_blocker` for pathfinding and
   movement. Shots use terrain alone. The demonstration stays outside turn order, targets and rewards.
-  Main updates its posture when the live list changes, ignoring enemies above `NORMAL` tier. Planting hides it, frees its cell and
+  Main updates its posture when the live list changes, counting normal and elite enemies. Planting hides it, frees its cell and
   adds a puff to AttackEffects. Each floor gets a fresh placement.
 - **Sanctifying:** The altar is the walkable center cell of `FloorData.altar_room`, drawn by
   `AltarView`. Main's interaction handler plants the cross when `Sanctification.can_plant()` allows it
   (knight on the altar, or facing it from the next cell). It marks the floor, heals the knight and
-  removes every `NORMAL`-tier enemy without `died` (the Warden stays): each is unregistered, unwatched by `RunCurrency`,
+  removes normal and elite enemies without `died` (the Warden stays). Each is unregistered, unwatched by `RunCurrency`,
   has its warning cancelled and leaves a `DustEffect` under `AttackEffects`. Only then does it submit
   the free `INTERACT` action, so no enemy acts. `Sanctification` survives the elevator and is
   replaced on restart.
@@ -494,14 +461,14 @@ Main
   scrolling area above a fixed footer (default view), and toggles to `SkillTreeView` via the
   footer's tree/list button without losing the basket. `SkillTreeView` (`scripts/ui/skill_tree_view.gd`)
   is a reusable `MarginContainer` that lays out implemented picks across the three branches using
-  each pick's `tree_position`, draws prerequisite edges, and distinguishes owned, reachable and
+  `SkillLayout.position_of(def.id)`, draws prerequisite edges, and distinguishes owned, reachable and
   locked states; in interactive table mode tapping a reachable pick toggles it in the shared
   basket, and in read-only mode (`show_owned`/`show_upgrades`) it renders state with no table or
   purchasing. `UpgradeScreen` confirms purchases (updating `HeartsHud`, `CurrencyCounter` and
   `SkillTreeView`, and marking the table `USED`), or cancels on Close and re-enables input.
-- **Elevator travel:** On floors 1–9 a move onto the elevator unregisters the old demons during
-  `player_acted`. If unspent AP remain, Main descends immediately so those points carry to the next
-  floor; on the last AP, it sets `_descending` and calls `_descend()` at `turn_ended`. Descending
+- **Elevator travel:** On floors 1–9 entering the elevator opens a confirmation popup.
+  Cancel to stay, then tap the occupied tile to reopen for free. The popup is transient.
+  Confirming carries unused AP forward. `Main._confirm_elevator` initiates descent, which
   advances the floor number and calls `_enter_floor()`, rebuilding the grid, player position and
   facing, movement and combat bindings, and enemies, clearing active attack effects, moving the
   elevator sprite and updating the HUD number. The seed, health, turn manager and `RunCurrency`
@@ -510,7 +477,7 @@ Main
   After altar and table checks, interacting on or facing the lit beacon is free. Main disables
   gameplay input and emits `run_won(kind, sanctified_count)` once. `EndingRules` selects Shepherd
   for all ten sanctified floors and Call of Aid otherwise. `EndingScreen` shows the corresponding
-  emblem and one pip per floor, then routes share and restart to Main. No result is persisted.
+  emblem and one pip per floor, then routes share and restart to Main. Normal victories update slot progress.
 - **Death:** Main unregisters every demon, which also stops those that haven't acted yet this turn,
   turns off `PlayerInput`'s input handling, and shows `GameOverScreen`, which catches all touches
   and routes share and restart to Main.
@@ -523,7 +490,7 @@ Main
   `JavaScriptBridge.download_buffer` on Web (`image/png`) and writes under `user://share_cards/`
   off-web.
 - **Restart:** `Main.restart()` takes a new seed from the system clock and begins a fresh run on floor 1.
-  This is the only place a seed comes from outside the run.
+  Challenge restarts reuse their seed.
 - **Run snapshot** — `RunSnapshot.capture(main)` writes a JSON-safe version 2 dictionary between
   turns. It stores the seed, depth, turn, health, currency, sanctification, upgrades, utility,
   knight pose, table state, defeat and victory flags, run counters (`damage_taken`, `enemies_killed`,
@@ -588,18 +555,18 @@ Main
   Broken frames stay walkable and cannot be toggled. Snapshot v2 stores them as open with
   an optional `broken: true` flag. Older rows without the flag remain intact doors.
 - **Audio** (`scripts/audio/sound_config.gd`, `scripts/audio/sound_service.gd`) — `SoundConfig`
-  maps the 13 v1 cue ids (`melee`, `shot`, `shove`, `player_hit`, `enemy_hit`, `enemy_death`,
-  `warning`, `sanctify`, `upgrade_bought`, `elevator`, `boss_defeated`, `victory`, `game_over`)
+  maps combat, progression, potion, door, grenade, chest, hazard hit and aim cues
   to cached deterministic `AudioStreamWAV` placeholder tones (replaceable later with audio asset
   paths). `SoundService` is a child node of `Main` (`Main.sound`) using a small pool of
   `AudioStreamPlayer`s, a `muted` flag, linear `volume` (default `0.7`), `last_played` history for
   tests, and a Web first-gesture unlock gate (`_input`) so browsers do not log autoplay errors
   before the first tap. `Main` hooks existing combat, health, upgrade, telegraph, elevator, boss,
   and ending signals into `sound.play()` without changing gameplay rules (and suppresses `warning`
-  during `apply_run_snapshot`). Every cue has a visual twin listed in `docs/SOUND_DIRECTION.md`.
+  during `apply_run_snapshot`). Each sound has a visual cue.
   `MusicPlayer` (`scripts/audio/music_player.gd`) shares the Web unlock gate. Main updates
-  the drone, percussion and choir mix on floor and turn refreshes. Sanctification adds a
-  timed choir swell. Music has independent players and a separate mute preference.
+  the drone, percussion and choir mix via `MusicPlayer.update_layers`. Awake enemies
+  add percussion. Entering a living Warden's or final boss's room adds choir.
+  Sanctification adds a timed choir swell. Music has independent players and a separate mute preference.
 - **Settings** (`scripts/core/settings.gd`, `Settings`) — plain `RefCounted` preferences store
   holding `sound_on`, `music_on`, `vibration_on`, and `shake_on` (all defaulting to on), persisted via
   `ConfigFile` to `user://settings.cfg` (separate from `SaveSlots`, with `Main.settings_path`
@@ -612,16 +579,20 @@ Main
 
 ## Balance tools
 
-For tuning by feel. Both only read the numbers, which stay in their config classes.
-
-- `Tunables.entries()` (`scripts/combat/tunables.gd`) lists every number in `CombatConfig`,
-  `RewardConfig` and `UpgradeConfig` with its value and the file and constant to edit. A test fails
-  if a config constant isn't listed. `TunablesPanel` shows the list in debug builds with the
-  `toggle_tunables` action (F4).
+- `SlotScreen` opens `PlaceholderGallery` via F5 or `?gallery=1` without starting a run.
+- `Tunables` (`scripts/combat/tunables.gd`) exposes session edits through
+  `TunablesPanel` (debug F4 or Pause → Tune with `?tune=1`). The HUD and share card
+  flag changed values. Main blocks slot and progression writes for runs played with
+  edits even after reset. `Tunables.with_defaults()` isolates snapshot validation and
+  restoration from live tuning.
 - `scripts/tools/balance_sim.gd` is a headless command that plays many seeds with a simple bot and
   reports each floor's enemies, turns, hearts lost, deaths and earned currency. Its header has the usage.
   `SimulatedFloor` plays one floor with the real spawners, enemies and `TurnManager` but no scene.
-  Both Main and the simulator use `EnemySpawner.initial_roster` to build the enemy list.
+  Both Main and the simulator use `EnemySpawner.initial_roster`. The simulator handles
+  AP movement, hazards, pickups and door-damped noise. Use `--difficulty=N` for streaks 0–7.
+- `tests/gen/test_seed_regression.gd` compares all ten floors from Main for three seeds
+  at difficulties 0 and 7 with `tests/gen/seed_fingerprints.json`. Fingerprints include
+  geometry, doors, cover, hazards, pickups and enemy types and positions.
 
 ## Not built yet
 
