@@ -1340,7 +1340,7 @@ func _refresh_music() -> void:
 			choir = choir or floor_data.upgrade_table_room.has_point(player.cell)
 		elif enemy is FinalBoss:
 			choir = choir or BossSpawner.beacon_room(floor_data).has_point(player.cell)
-	music.update_layers(combat, choir)
+	music.update_layers(combat, choir, streak_difficulty)
 
 
 func _refresh_action_points() -> void:

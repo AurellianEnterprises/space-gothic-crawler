@@ -2,15 +2,20 @@ class_name MusicPlayer
 extends Node
 ## Phase-aligned placeholder loops. Only mix changes create tweens.
 
-enum Layer { DRONE, PERCUSSION, CHOIR }
+enum Layer { DRONE, PERCUSSION, CHOIR, CORRUPTION }
+
+## Corruption layer gain at the highest streak difficulty. Kept well under the
+## sound-effect peaks so the detuned bed never masks gameplay cues.
+const CORRUPTION_MAX_GAIN := 0.12
 
 static var _loops: Array[AudioStreamWAV] = []
 var _players: Array[AudioStreamPlayer] = []
 var _fades: Dictionary[int, Tween] = {}
-var _targets := [0.0, 0.0, 0.0]
+var _targets := [0.0, 0.0, 0.0, 0.0]
 var _swell := Timer.new()
 var _combat := false
 var _choir := false
+var _difficulty := 0
 var _enabled := false
 
 
@@ -48,10 +53,18 @@ func set_enabled(enabled: bool) -> void:
 	_mix()
 
 
-func update_layers(combat: bool, choir: bool) -> void:
+func update_layers(combat: bool, choir: bool, difficulty: int = 0) -> void:
 	_combat = combat
 	_choir = choir
+	_difficulty = clampi(difficulty, 0, CombatConfig.MAX_STREAK_DIFFICULTY)
 	_mix()
+
+
+## Linear gain of the corruption layer for a streak difficulty: silent at 0, rising
+## evenly to `CORRUPTION_MAX_GAIN` at the maximum difficulty.
+static func corruption_gain(difficulty: int) -> float:
+	var level := clampi(difficulty, 0, CombatConfig.MAX_STREAK_DIFFICULTY)
+	return CORRUPTION_MAX_GAIN * float(level) / float(CombatConfig.MAX_STREAK_DIFFICULTY)
 
 
 func sanctify() -> void:
@@ -72,6 +85,7 @@ func _mix() -> void:
 	_fade(Layer.PERCUSSION, 0.22 if _combat else 0.0)
 	var choir_gain := 0.14 if _choir else 0.0
 	_fade(Layer.CHOIR, choir_gain if _swell.is_stopped() else 0.32)
+	_fade(Layer.CORRUPTION, corruption_gain(_difficulty))
 
 
 func _fade(layer: int, gain: float) -> void:
@@ -106,6 +120,12 @@ static func _make_loop(layer: int) -> AudioStreamWAV:
 			Layer.CHOIR:
 				var chord := sin(220 * phase) + sin(261.5 * phase) + sin(330 * phase)
 				sample = chord * (0.18 + 0.05 * sin(phase / 4))
+			Layer.CORRUPTION:
+				# Detuned pair beating against the drone, soft-clipped into a fuzz.
+				# Every partial completes whole cycles in four seconds, so the loop is seamless.
+				var detuned := sin(57.25 * phase) + sin(58.5 * phase) + 0.5 * sin(116.75 * phase)
+				var wobble := 0.75 + 0.25 * sin(phase / 2)
+				sample = 0.3 * tanh(1.8 * detuned) * wobble
 		data.encode_s16(2 * i, int(sample * 32767))
 	var stream := AudioStreamWAV.new()
 	stream.format = AudioStreamWAV.FORMAT_16_BITS
