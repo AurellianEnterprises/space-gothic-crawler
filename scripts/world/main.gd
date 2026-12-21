@@ -51,6 +51,10 @@ var floor_currency_chance: float = RewardConfig.CURRENCY_MINIBOSS_BASE_CHANCE
 var _currency_marker := Sprite2D.new()
 ## True once the final boss is dead. False on every floor before the boss floor.
 var is_boss_defeated := false
+var offer_accepted := false
+var offer_resolved := false
+var _offer_popup: ConfirmPopup
+var _offering_boss: FinalBoss
 ## True once the knight has activated the floor-10 beacon to end the run.
 var is_run_won := false
 ## Half-hearts lost to damage during this run.
@@ -141,6 +145,14 @@ func _ready() -> void:
 	$Hud.add_child(_elevator_popup)
 	_elevator_popup.confirmed.connect(_confirm_elevator)
 	_elevator_popup.cancelled.connect(_cancel_elevator)
+	var emblem := TextureRect.new()
+	emblem.texture = load(WorldConfig.BOSS_TEXTURE)
+	emblem.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	emblem.custom_minimum_size = Vector2.ONE * InputConfig.BUTTON_SIZE
+	_offer_popup = ConfirmPopup.new("Surrender", emblem)
+	$Hud.add_child(_offer_popup)
+	_offer_popup.confirmed.connect(_resolve_offer.bind(true))
+	_offer_popup.cancelled.connect(_resolve_offer.bind(false))
 	_player_input.own_tile_handler = _try_open_elevator
 	currency.total_changed.connect(_currency_counter.show_total)
 	_control_hints.set_melee_button(_action_buttons.get_button(GameActions.MELEE))
@@ -214,6 +226,7 @@ func is_counting_play_time() -> bool:
 		or _ending.visible
 		or _game_over.visible
 		or _elevator_popup.visible
+		or _offer_popup.visible
 	):
 		return false
 	return true
@@ -334,11 +347,16 @@ func _apply_run_snapshot_with_defaults(state: Dictionary) -> void:
 	damage_taken = state["damage_taken"]
 	enemies_killed = state["enemies_killed"]
 	play_time_seconds = state["play_time_seconds"]
+	_reset_offer(state)
 	_elevator_popup.hide()
 
 	_connect_run_systems()
 	_restoring = true
 	_enter_floor(state if state.has("floor") else {})
+	if state.offer_pending:
+		for enemy in enemies:
+			if enemy is FinalBoss:
+				_open_offer(enemy)
 	_restoring = false
 	if state.run_won:
 		is_run_won = true
@@ -397,6 +415,7 @@ func _start_run() -> void:
 	damage_taken = 0
 	enemies_killed = 0
 	play_time_seconds = 0.0
+	_reset_offer({})
 	_elevator_popup.hide()
 
 	_connect_run_systems()
@@ -720,6 +739,9 @@ func _register_floor_enemy(enemy: DamageableEntity, tier: RewardConfig.Tier) -> 
 		else:
 			enemy.died.connect(_on_miniboss_died)
 	elif enemy is FinalBoss:
+		enemy.passive = offer_accepted
+		enemy.offer_on_sight = not offer_resolved and not enemy.awake
+		enemy.surrender_offered.connect(_open_offer)
 		register_enemy(enemy, BossView.new(), tier)
 		enemy.died.connect(_on_boss_died)
 	elif enemy is DiagonalShooter:
@@ -829,7 +851,8 @@ func _upgrade_table_cell() -> Vector2i:
 func _show_exit() -> void:
 	var beacon := floor_index == LAST_FLOOR
 	_elevator.texture = load(WorldConfig.BEACON_TEXTURE if beacon else WorldConfig.ELEVATOR_TEXTURE)
-	_elevator.modulate = Color(0.45, 0.45, 0.55) if beacon and not is_boss_defeated else Color.WHITE
+	var locked := beacon and not (is_boss_defeated or offer_accepted)
+	_elevator.modulate = Color(0.45, 0.45, 0.55) if locked else Color.WHITE
 
 
 ## Returns true when pressing wait/interact right now would perform an interaction
@@ -977,8 +1000,39 @@ func _try_toggle_door() -> bool:
 	return ok
 
 
+func _reset_offer(state: Dictionary) -> void:
+	offer_accepted = state.get("offer_accepted", false)
+	offer_resolved = state.get("offer_resolved", false)
+	_offering_boss = null
+	_offer_popup.hide()
+
+
+func _open_offer(boss: FinalBoss) -> void:
+	_offering_boss = boss
+	turns.paused = true
+	_player_input.set_process_unhandled_input(false)
+	_offer_popup.show()
+
+
+func _resolve_offer(accepted: bool) -> void:
+	offer_resolved = true
+	offer_accepted = accepted
+	var boss := _offering_boss
+	_offering_boss = null
+	boss.offer_on_sight = false
+	boss.passive = accepted
+	if not accepted:
+		# Finish the interrupted wake turn without charging another player action.
+		boss.take_turn(turns.get_turn())
+	turns.paused = false
+	_player_input.set_process_unhandled_input(true)
+	_show_exit()
+	_refresh()
+	autosave()
+
+
 func _can_light_beacon() -> bool:
-	if floor_index != LAST_FLOOR or not is_boss_defeated or is_run_won:
+	if floor_index != LAST_FLOOR or not (is_boss_defeated or offer_accepted) or is_run_won:
 		return false
 	var beacon := floor_data.elevator_cell
 	return player.cell == beacon or Facing.cell_front(player.cell, player.facing) == beacon
@@ -1237,6 +1291,8 @@ func _on_enemy_attacked_player(
 
 
 func _on_player_died() -> void:
+	_offer_popup.hide()
+	_offering_boss = null
 	# The knight usually dies mid-turn. Leaving the turn order also stops the enemies
 	# that haven't acted yet this turn.
 	_unregister_enemies()
@@ -1380,6 +1436,11 @@ func _on_miniboss_died() -> void:
 
 func _on_boss_died() -> void:
 	is_boss_defeated = true
+	if _offering_boss != null:
+		_offering_boss = null
+		_offer_popup.hide()
+		turns.paused = false
+		_player_input.set_process_unhandled_input(true)
 	_show_exit()
 	_action_buttons.set_interact_available(can_interact())
 	_big_kill_shake()
@@ -1502,6 +1563,7 @@ func _refresh_movement_ranges() -> void:
 		and health.is_alive()
 		and not is_run_won
 		and not _elevator_popup.visible
+		and not _offer_popup.visible
 		and turns.action_points > 0
 	):
 		if _player_input.ranged_aiming and attacks != null:
