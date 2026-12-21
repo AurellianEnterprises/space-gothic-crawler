@@ -48,7 +48,7 @@ func test_descent_keeps_run_state_and_matches_seed_through_floor_ten() -> void:
 		assert_eq(main.health.half_hearts, 5)
 		assert_eq(main.turns.get_actors(), main.enemies)
 		for enemy in main.enemies:
-			assert_false(enemy.awake)
+			assert_eq(enemy.awake, enemy is SwarmUnit)
 		_step_onto_elevator()
 		assert_eq(main.floor_index, floor_number)
 		assert_eq(popup.visible, floor_number < 10)
@@ -179,3 +179,33 @@ func test_counter_fits_below_hearts_and_clear_of_debug_text() -> void:
 	assert_false(rect.intersects(Rect2(debug.global_position, debug.get_minimum_size())))
 	for heart: TextureRect in main.get_node("Hud/Hearts/Row").get_children():
 		assert_gte(rect.position.y, heart.get_global_rect().end.y)
+
+
+func test_reopening_while_pinned_clears_pin_only_on_descent() -> void:
+	_step_onto_elevator()
+	popup.find_child("CancelElevator", true, false).pressed.emit()
+	main.turns.pinned = true
+	main.turns.action_points = 1
+	var input: PlayerInput = main.get_node("PlayerInput")
+	assert_true(input.try_tap_cell(main.player.cell))
+	assert_true(main.turns.pinned)
+	assert_eq(main.turns.action_points, 1)
+	popup.find_child("ConfirmElevator", true, false).pressed.emit()
+	assert_eq(main.floor_index, 2)
+	assert_false(main.turns.pinned)
+	assert_false(main._knight.snare.visible)
+	assert_eq(main.turns.action_points, 2)
+
+
+func test_pinned_last_step_refills_before_either_popup_choice() -> void:
+	for button in ["CancelElevator", "ConfirmElevator"]:
+		main.turns.action_points = 1
+		main.turns.pinned = true
+		_step_onto_elevator()
+		assert_true(popup.visible)
+		assert_false(main.turns.pinned)
+		assert_eq(main.turns.action_points, 2)
+		popup.find_child(button, true, false).pressed.emit()
+		assert_eq(main.turns.action_points, 2)
+		assert_false(main.turns.pinned)
+	assert_eq(main.floor_index, 2)

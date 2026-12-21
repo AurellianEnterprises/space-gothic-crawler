@@ -10,14 +10,15 @@ const RngServiceScript := preload("res://scripts/core/rng_service.gd")
 
 
 ## Returns an array of groups (each an Array[Vector2i] of up to SWARM_GROUP_SIZE
-## distinct walkable cells inside one non-start room). Uses a different room per
-## group whenever one with free cells exists. Never uses the start room,
+## distinct walkable cells inside one non-start room). Prefers ranged rooms, then other demon
+## rooms, spreading groups within each tier. Never uses the start room,
 ## landmarks, or any cell in occupied_cells.
 static func choose_spawn_groups(
 	floor_data: FloorData,
 	run_seed: int,
 	floor_index: int,
-	occupied_cells: Array[Vector2i] = []
+	occupied_cells: Array[Vector2i] = [],
+	placed: Array = []
 ) -> Array[Array]:
 	var desired_groups := CombatConfig.swarm_group_count_for_floor(floor_index)
 	if desired_groups <= 0 or floor_data == null or floor_data.grid == null or floor_data.rooms.size() <= 1:
@@ -30,27 +31,32 @@ static func choose_spawn_groups(
 	var rng := service.stream(&"swarm")
 	service.free()
 
-	var unused_rooms: Array[int] = []
-	for room_idx in range(1, floor_data.rooms.size()):
-		if not _free_cells_in_room(floor_data, floor_data.rooms[room_idx], forbidden).is_empty():
-			unused_rooms.append(room_idx)
-	var used_rooms: Array[int] = []
-
+	var used_rooms := {}
 	var groups: Array[Array] = []
+	for enemy in placed:
+		forbidden[enemy.cell] = true
 	for _g in desired_groups:
-		unused_rooms = _filter_available_rooms(floor_data, unused_rooms, forbidden)
-		var room_idx := -1
-		if not unused_rooms.is_empty():
-			var pick := rng.randi_range(0, unused_rooms.size() - 1)
-			room_idx = unused_rooms[pick]
-			unused_rooms.remove_at(pick)
-			used_rooms.append(room_idx)
-		else:
-			var fallback_rooms := _filter_available_rooms(floor_data, used_rooms, forbidden)
-			if fallback_rooms.is_empty():
-				break
-			room_idx = fallback_rooms[rng.randi_range(0, fallback_rooms.size() - 1)]
-
+		var candidates: Array[int] = []
+		var best := 8
+		for index in range(1, floor_data.rooms.size()):
+			var candidate := floor_data.rooms[index]
+			var count := _free_cells_in_room(floor_data, candidate, forbidden).size()
+			if count == 0:
+				continue
+			# Full groups first. Prefer unused rooms only within a tier.
+			var tier := 3
+			if floor_data.swarm_rooms and count >= CombatConfig.SWARM_GROUP_SIZE:
+				tier = _room_tier(candidate, placed)
+			var rank := 2 * tier + int(used_rooms.has(index))
+			if rank < best:
+				candidates.clear()
+				best = rank
+			if rank == best:
+				candidates.append(index)
+		if candidates.is_empty():
+			break
+		var room_idx := candidates[rng.randi_range(0, candidates.size() - 1)]
+		used_rooms[room_idx] = true
 		var room := floor_data.rooms[room_idx]
 		var free_cells := _free_cells_in_room(floor_data, room, forbidden)
 		if free_cells.is_empty():
@@ -75,10 +81,11 @@ static func spawn_swarm_groups(
 	floor_index: int,
 	player: PlayerState,
 	turns: TurnManager = null,
-	occupied_cells: Array[Vector2i] = []
+	occupied_cells: Array[Vector2i] = [],
+	placed: Array = []
 ) -> Array[SwarmUnit]:
 	var units: Array[SwarmUnit] = []
-	for group_cells in choose_spawn_groups(floor_data, run_seed, floor_index, occupied_cells):
+	for group_cells in choose_spawn_groups(floor_data, run_seed, floor_index, occupied_cells, placed):
 		var group: Array[SwarmUnit] = []
 		for spawn_cell: Vector2i in group_cells:
 			group.append(SwarmUnit.new(spawn_cell, floor_data.grid, player, turns))
@@ -105,16 +112,14 @@ static func _build_forbidden(
 	return forbidden
 
 
-static func _filter_available_rooms(
-	floor_data: FloorData,
-	room_indices: Array[int],
-	forbidden: Dictionary[Vector2i, bool]
-) -> Array[int]:
-	var available: Array[int] = []
-	for room_idx in room_indices:
-		if not _free_cells_in_room(floor_data, floor_data.rooms[room_idx], forbidden).is_empty():
-			available.append(room_idx)
-	return available
+static func _room_tier(room: Rect2i, placed: Array) -> int:
+	var tier := 2
+	for enemy in placed:
+		if room.has_point(enemy.cell):
+			if enemy is RangedUnit or enemy is Grenadier:
+				return 0
+			tier = 1
+	return tier
 
 
 static func _free_cells_in_room(

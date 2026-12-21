@@ -361,7 +361,7 @@ func test_bad_data_is_rejected_without_side_effects() -> void:
 	# "currency_reward_granted", "currency_chance", "difficulty", "action_points", "damage_taken", "enemies_killed" and "skill_layout" are optional for older v2 saves).
 	for key: String in baseline.keys():
 		if key in [
-			"doors", "chests", "potions", "has_potion", "electric_phases", "fire_vent_phases", "breach_phases", "spike_cells",
+			"pinned", "swarm_rooms", "doors", "chests", "potions", "has_potion", "electric_phases", "fire_vent_phases", "breach_phases", "spike_cells",
 			"currency_reward_granted", "currency_chance", "difficulty", "action_points", "damage_taken", "enemies_killed", "skill_layout",
 		]:
 			continue
@@ -387,6 +387,9 @@ func test_bad_data_is_rejected_without_side_effects() -> void:
 		["floor_index", 0],
 		["floor_index", CombatConfig.BOSS_FLOOR + 1],
 		["floor_index", "3"],
+		["pinned", true],
+		["pinned", 1],
+		["swarm_rooms", 1],
 		["turn", -1],
 		["turn", 2.5],
 		["currency_reward_granted", 1],
@@ -543,6 +546,9 @@ func test_swarm_peers_relinked_after_a_death() -> void:
 	var target := _round_trip(source)
 	for scene in [source, target]:
 		var survivors: Array = scene.enemies.filter(func(e): return e is SwarmUnit)
+		for member in survivors:
+			assert_true(member.awake)
+			member.awake = false # Exercise peer links independently of spawn state.
 		survivors[0].wake()
 		assert_true(survivors[1].awake)
 		assert_false(survivors.back().awake)
@@ -614,7 +620,7 @@ func test_paused_rush_crawler_round_trips_jump_line_and_telegraph() -> void:
 	for other in source.enemies:
 		if other != crawler:
 			occupied[other.cell] = true
-			other.awake = false
+			other.awake = other is SwarmUnit
 	var line_start := Vector2i(-1, -1)
 	var line_step := Vector2i.RIGHT
 	for room: Rect2i in source.floor_data.rooms:
@@ -1014,7 +1020,34 @@ func test_pre_pack_floor_resumes_and_keeps_legacy_placement_on_resave() -> void:
 	assert_eq(main.resume_from(old), OK)
 	var saved := RunSnapshot.capture(main)
 	assert_false(saved.demon_packs)
+	assert_false(saved.swarm_rooms)
+	for row in old.enemies:
+		if row.kind == "swarm":
+			row.awake = true
 	assert_eq(JSON.parse_string(JSON.stringify(saved.enemies)), old.enemies)
 	var copy := _spawn_main()
 	assert_eq(copy.resume_from(saved), OK)
 	assert_eq(RunSnapshot.capture(copy), saved)
+
+
+func test_pin_survives_reload_and_clears_both_marks_after_one_action() -> void:
+	var main := _spawn_main()
+	main.turns.action_points = 1
+	main.turns.pinned = true
+	var snap := RunSnapshot.capture(main)
+	var copy := _spawn_main()
+	assert_eq(copy.resume_from(snap), OK)
+	assert_eq(copy.turns.action_points, 1)
+	assert_true(copy.turns.pinned)
+	var pip := copy.get_node("Hud/ActionPoints/Row").get_child(1)
+	assert_eq(pip.modulate, KnightView.SNARE_COLOR)
+	assert_true(pip.get_node("Slash").visible)
+	assert_true(copy._knight.snare.visible)
+	copy.turns.submit_action(TurnAction.turn())
+	assert_false(copy._knight.snare.visible)
+	assert_false(pip.get_node("Slash").visible)
+	assert_eq(pip.modulate, Color.WHITE)
+	snap.erase("pinned")
+	assert_eq(copy.resume_from(snap), OK)
+	assert_false(copy.turns.pinned)
+	assert_eq(copy.turns.action_points, 1)

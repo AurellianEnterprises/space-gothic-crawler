@@ -91,6 +91,7 @@ func test_marker_appears_on_noise_wake_and_disappears_next_turn() -> void:
 		base + Vector2i(2, 1), main.floor_data.grid, main.player, main.telegraph_board
 	)
 	var swarm := SwarmUnit.new(base + Vector2i(2, 2), main.floor_data.grid, main.player)
+	swarm.awake = false # Exercise the wake marker independently of spawn.
 	main.register_enemy(ranged, RangedView.new())
 	main.register_enemy(elite, DemonView.new())
 	main.register_enemy(swarm, SwarmView.new())

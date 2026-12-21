@@ -117,6 +117,7 @@ func test_interrupted_lane_stays_clear_until_next_turn() -> void:
 
 func test_sleeping_swarm_ignores_peer_wake_only_during_shove() -> void:
 	var target := SwarmUnit.new(FRONT, grid, player)
+	target.awake = false # Simulate a legacy sleeper before save.
 	var peer := SwarmUnit.new(Vector2i(4, 3), grid, player)
 	peer.set_group([target, peer])
 	target.register_with(turns)
@@ -128,7 +129,7 @@ func test_sleeping_swarm_ignores_peer_wake_only_during_shove() -> void:
 	restored.restore_state(target.to_dict(), turns.get_turn())
 	turns.submit_action(TurnAction.wait())
 	restored.take_turn(turns.get_turn())
-	assert_false(restored.awake)
+	assert_true(restored.awake)
 	assert_true(peer.awake)
 	assert_false(target.awake)
 	assert_eq(target.cell, DEST)

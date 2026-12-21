@@ -5,12 +5,20 @@ extends Sprite2D
 const _HIT_TINT := Color(1.0, 0.15, 0.15)
 const _HIT_FLASH_SECONDS := 0.35
 
+const SNARE_COLOR := Color("#baff47")
+var snare := Line2D.new()
 var _flash: Tween
 var _marks: Dictionary[StringName, ColorRect] = {}
 
 
 func _ready() -> void:
 	texture = load(WorldConfig.KNIGHT_TEXTURE)
+	snare.name = "Snare"
+	snare.points = PackedVector2Array([Vector2(-6, 6), Vector2(6, 10), Vector2(6, 6), Vector2(-6, 10), Vector2(-6, 6)])
+	snare.default_color = SNARE_COLOR
+	snare.width = 2
+	snare.hide()
+	add_child(snare)
 	# Pixel coordinates in the north-facing 24x24 placeholder.
 	_add_mark(&"keen_edge", Rect2(19, 8, 2, 1))
 	_add_mark(&"wide_sweep", Rect2(19, 6, 2, 1))

@@ -99,11 +99,13 @@ static func capture(main: Node) -> Dictionary:
 		"with_cover": not main.floor_data.grid.cover.is_empty(),
 		"room_mix": main.floor_data.room_mix,
 		"demon_packs": main.floor_data.demon_packs,
+		"swarm_rooms": main.floor_data.swarm_rooms,
 		"format_version": FORMAT_VERSION,
 		"run_seed": int(main.run_seed),
 		"floor_index": int(main.floor_index),
 		"difficulty": int(main.streak_difficulty),
 		"turn": main.turns.get_turn(),
+		"pinned": main.turns.pinned,
 		"action_points": main.turns.action_points,
 		"attacked_this_turn": main.turns.attacked_this_turn,
 		"dash_cooldown": main.turns.dash.cooldown,
@@ -238,6 +240,9 @@ static func _parse_with_defaults(data: Variant) -> Dictionary:
 	if not _is_int(dict["turn"]):
 		return _fail()
 	var points: Variant = dict.get("action_points", CombatConfig.PLAYER_ACTION_POINTS)
+	var pinned: Variant = dict.get("pinned", false)
+	if typeof(pinned) != TYPE_BOOL or (pinned and points != 1):
+		return _fail()
 	if not _is_int(points) or points < 1 or points > CombatConfig.PLAYER_ACTION_POINTS:
 		return _fail()
 	var turn := int(dict["turn"])
@@ -389,6 +394,7 @@ static func _parse_with_defaults(data: Variant) -> Dictionary:
 		"difficulty": difficulty,
 		"currency_chance": currency_chance,
 		"turn": turn,
+		"pinned": pinned,
 		"action_points": int(points),
 		"attacked_this_turn": attacked,
 		"dash_cooldown": int(cooldown),
@@ -444,6 +450,9 @@ static func _parse_with_defaults(data: Variant) -> Dictionary:
 	if not dict.get("demon_packs", false) is bool:
 		return _fail()
 	terrain.demon_packs = dict.get("demon_packs", false)
+	if not dict.get("swarm_rooms", false) is bool:
+		return _fail()
+	terrain.swarm_rooms = dict.get("swarm_rooms", false)
 	var paid: Variant = dict.get("currency_reward_granted", false)
 	if not paid is bool or (paid and not terrain.currency_room.has_area()):
 		return _fail()

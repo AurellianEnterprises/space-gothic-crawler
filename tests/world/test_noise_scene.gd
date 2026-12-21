@@ -132,6 +132,7 @@ func test_scene_shot_wakes_in_range_swarm_group_only_and_ignores_other_types() -
 	)
 	var far_group: Array[SwarmUnit] = [far_a, far_b]
 	for u in far_group:
+		u.awake = false # Exercise the noise hook independently of spawn.
 		u.set_group(far_group)
 		main.register_enemy(u, SwarmView.new())
 

@@ -196,6 +196,7 @@ func test_hears_two_cells_beyond_loudness_after_door_reduction() -> void:
 	bus.grid = grid
 	bus.register_listener(unit)
 	var swarm := SwarmUnit.new(Vector2i(5, 1), grid, player)
+	swarm.awake = false # Isolate the wake hook.
 	bus.register_listener(swarm)
 	# Both listeners are 4 cells from the source in open space.
 	var source := Vector2i(1, 2)

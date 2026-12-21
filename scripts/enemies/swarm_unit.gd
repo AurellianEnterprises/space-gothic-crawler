@@ -1,13 +1,6 @@
 class_name SwarmUnit
 extends DamageableEntity
-## Weak melee swarm enemy that spawns in groups and rushes the knight.
-##
-## Starts asleep and wakes when it has a clear line of sight to the player
-## (reusing BasicDemon's Bresenham sight rule). Waking one member wakes every
-## living member of its group. Once awake, on each turn it attacks if cardinally
-## adjacent to the player, or otherwise steps one cell closer along a shortest
-## BFS path (N, E, S, W neighbor order). A step that ends next to the knight
-## also attacks in the same turn (#240); it never moves after attacking.
+## Always-awake flanker. Escorts shooters out of sight and pins on contact.
 
 ## Emitted once when this unit wakes up.
 signal woke_up(unit: SwarmUnit)
@@ -26,11 +19,14 @@ signal attacked_player(
 
 var facing: Facing.Dir = Facing.Dir.SOUTH
 var _sleep_through_turn := -1
-var awake: bool = false
+var awake: bool = true
+var herd_max_extra_steps := CombatConfig.HERD_MAX_EXTRA_STEPS
 
 var _grid: GridMapData
 var _player: PlayerState
 var _turns_ref: WeakRef
+## Rebuilt before each step so BFS does not copy the actor list per tile.
+var _occupied: Dictionary[Vector2i, bool] = {}
 var _group_peers: Array[WeakRef] = []
 
 
@@ -113,26 +109,25 @@ func take_turn(turn: int) -> void:
 		return
 	if not is_alive() or _grid == null or _player == null:
 		return
+	# Spawn and restore always set awake. Explicit sleepers still use group wake.
 	if not awake:
 		if not BasicDemon.has_line_of_sight(_grid, cell, _player.cell):
 			return
 		wake()
-
 	if _try_attack():
 		return
-
-	var next_cell := _find_next_step()
-	if next_cell == cell:
-		return
-	var from_cell := cell
-	facing = _dir_from_offset(next_cell - from_cell)
-	if DoorBreaking.try_break(_grid, next_cell):
-		return
-	cell = next_cell
-	moved.emit(self, from_cell, cell)
-	# Move, then act (#240): a step that ends next to the knight also hits this turn.
-	if is_alive():
-		_try_attack()
+	for step in CombatConfig.SWARM_MOVE_TILES:
+		var next_cell := _find_next_step()
+		if next_cell == cell:
+			return
+		var from_cell := cell
+		facing = _dir_from_offset(next_cell - from_cell)
+		if DoorBreaking.try_break(_grid, next_cell):
+			return
+		cell = next_cell
+		moved.emit(self, from_cell, cell)
+		if not is_alive() or _try_attack():
+			return
 
 
 ## Attacks the knight if it is cardinally adjacent. Returns true if it attacked.
@@ -140,6 +135,9 @@ func _try_attack() -> bool:
 	for dir: Facing.Dir in Facing.Dir.values():
 		if cell + Facing.offset(dir) == _player.cell:
 			facing = dir
+			var turns := _get_turn_manager()
+			if turns != null:
+				turns.pinned = true
 			attacked_player.emit(
 				self,
 				CombatConfig.SWARM_UNIT_DAMAGE_HALF_HEARTS,
@@ -158,35 +156,93 @@ static func _dir_from_offset(delta: Vector2i) -> Facing.Dir:
 
 
 func _find_next_step() -> Vector2i:
-	var step := _bfs_next_step(true)
-	if step == cell:
-		step = _bfs_next_step(false)
-	if step == cell or step == _player.cell:
+	var visible := BasicDemon.has_line_of_sight(_grid, cell, _player.cell)
+	var turns := _get_turn_manager()
+	_occupied.clear()
+	var allies: Array[DamageableEntity] = []
+	if turns != null:
+		for actor in turns.get_actors():
+			if actor == self or not actor is DamageableEntity or not actor.is_alive():
+				continue
+			if actor.has_method(&"blocks_cell") and actor.blocks_cell(actor.cell):
+				_occupied[actor.cell] = true
+			if actor is RangedUnit or actor is Grenadier:
+				allies.append(actor)
+	if not visible:
+		var escort := _escort_step(allies)
+		if escort != _player.cell:
+			return escort
+		var open_route := _chase(true, false)
+		if not open_route.is_empty():
+			return open_route[0]
+	else:
+		for ally in allies:
+			if ally.awake and BasicDemon.has_line_of_sight(_grid, cell, ally.cell):
+				var flank := _flank_route(ally.cell)
+				if not flank.is_empty():
+					if herd_max_extra_steps < 0:
+						return flank[0]
+					var direct := _chase(true, true)
+					# Only the chase includes the knight's tile beyond attack range.
+					if direct.is_empty() or flank.size() <= direct.size() - 1 + herd_max_extra_steps:
+						return flank[0]
+				break
+	var route := _chase(true, true)
+	if route.is_empty():
+		route = _chase(false, true)
+	if route.is_empty() or route[0] == _player.cell or _occupied.has(route[0]):
 		return cell
-	if _is_occupied_by_other_actor(step):
-		return cell
-	return step
+	return route[0]
 
 
-func _bfs_next_step(avoid_actors: bool) -> Vector2i:
+func _blocked(tile: Vector2i) -> bool:
+	return tile == _player.cell or _grid.is_hazard_blocked_for_enemy(tile) or _occupied.has(tile)
+
+
+func _flank_route(shooter: Vector2i) -> Array[Vector2i]:
+	var away := _player.cell - shooter
+	for dir: Facing.Dir in Facing.Dir.values():
+		var offset := Facing.offset(dir)
+		var target := _player.cell + offset
+		if offset.x * away.x + offset.y * away.y > 0 and _grid.is_walkable(target) and not _blocked(target):
+			return DoorBreaking.path(_grid, cell, {target: true}, _blocked)
+	return []
+
+
+## One multi-goal BFS per priority tier. The knight's cell signals no escort,
+## while our current cell means we are already guarding a shooter.
+func _escort_step(allies: Array[DamageableEntity]) -> Vector2i:
+	var blocked := func(tile: Vector2i) -> bool:
+		return not _grid.is_walkable(tile) or _blocked(tile)
+	for active in [true, false]:
+		var goals := {}
+		for ally in allies:
+			if ally.awake != active:
+				continue
+			for near in _grid.get_neighbors(ally.cell):
+				if not _grid.is_walkable(near):
+					continue
+				goals[near] = true
+				for outer in _grid.get_neighbors(near):
+					if outer != ally.cell:
+						goals[outer] = true
+		if goals.has(cell):
+			return cell
+		if not goals.is_empty():
+			var path := DoorBreaking.path(_grid, cell, goals, blocked)
+			if not path.is_empty():
+				return path[0]
+	return _player.cell
+
+
+func _chase(avoid_actors: bool, allow_doors: bool) -> Array[Vector2i]:
 	var blocked := func(tile: Vector2i) -> bool:
 		if tile == _player.cell:
 			return false
-		if _grid.is_hazard_blocked_for_enemy(tile):
+		if not allow_doors and not _grid.is_walkable(tile):
 			return true
-		return avoid_actors and _is_occupied_by_other_actor(tile)
-	var route := DoorBreaking.path(_grid, cell, {_player.cell: true}, blocked)
-	return cell if route.is_empty() else route[0]
-
-
-func _is_occupied_by_other_actor(target_cell: Vector2i) -> bool:
-	var turns := _get_turn_manager()
-	if turns == null:
-		return false
-	for actor in turns.get_actors():
-		if actor != self and actor.has_method(&"blocks_cell") and actor.call(&"blocks_cell", target_cell):
-			return true
-	return false
+		return _grid.is_hazard_blocked_for_enemy(tile) or (avoid_actors and _occupied.has(tile))
+	return DoorBreaking.path(_grid, cell, {_player.cell: true}, blocked)
 
 
 func _get_turn_manager() -> TurnManager:
@@ -210,11 +266,11 @@ func to_dict() -> Dictionary:
 	}
 
 
-func restore_state(data: Dictionary, turn: int) -> void:
-	_sleep_through_turn = turn + 1 if data.get("interrupted", false) else -1
+func restore_state(data: Dictionary, _turn: int) -> void:
+	_sleep_through_turn = -1
 	hp = int(data.hp)
 	facing = int(data.facing) as Facing.Dir
-	awake = data.awake
+	awake = true
 
 
 func assign_group_id(ids: Dictionary) -> int:

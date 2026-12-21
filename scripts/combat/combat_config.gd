@@ -176,6 +176,9 @@ static var SWARM_UNIT_HP: int = 1
 ## Swarm unit attack damage, in half-heart units.
 static var SWARM_UNIT_DAMAGE_HALF_HEARTS: int = 1
 
+## Maximum steps before ending a swarm turn.
+static var SWARM_MOVE_TILES: int = 2
+
 ## Number of swarm units spawned together in one group.
 static var SWARM_GROUP_SIZE: int = 3
 

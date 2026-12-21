@@ -120,11 +120,6 @@ var music := MusicPlayer.new()
 
 
 func _ready() -> void:
-	for i in CombatConfig.PLAYER_ACTION_POINTS:
-		var pip := TextureRect.new()
-		pip.texture = load("res://assets/placeholder/action_point_placeholder.svg")
-		pip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_points.add_child(pip)
 	$World/TelegraphView.setup(telegraph_board)
 	_currency_marker.name = "CurrencyDoor"
 	_currency_marker.texture = load(WorldConfig.CURRENCY_ICON_TEXTURE)
@@ -283,6 +278,7 @@ func _apply_run_snapshot_with_defaults(state: Dictionary) -> void:
 	SkillLayout.apply(skill_layout)
 	turns = TurnManager.new()
 	turns.set_turn(state["turn"], state.action_points)
+	turns.pinned = state.pinned
 	turns.attacked_this_turn = state.attacked_this_turn
 	turns.dash.cooldown = state.dash_cooldown
 	turns.dash.used_this_turn = state.dash_used
@@ -1138,6 +1134,10 @@ func _confirm_elevator() -> void:
 
 func _descend() -> void:
 	_mark_tuned_if_active()
+	# Reopening the elevator on the knight's tile costs no AP to clear a pin.
+	if turns.pinned:
+		turns.pinned = false
+		turns.action_points = CombatConfig.PLAYER_ACTION_POINTS
 	floor_index += 1
 	_enter_floor()
 	sound.play(&"elevator")
@@ -1350,10 +1350,27 @@ func _refresh_action_points() -> void:
 		pip.texture = load("res://assets/placeholder/action_point_placeholder.svg")
 		pip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_points.add_child(pip)
+		if _points.get_child_count() == 2:
+			var slash := ColorRect.new()
+			slash.name = "Slash"
+			slash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			slash.color = Color.WHITE
+			pip.add_child(slash)
+			slash.set_anchor(SIDE_LEFT, 0.45)
+			slash.set_anchor(SIDE_RIGHT, 0.55)
+			slash.set_anchor(SIDE_BOTTOM, 1.0)
+			slash.pivot_offset_ratio = Vector2(0.5, 0.5)
+			slash.rotation_degrees = 40
 	for i in _points.get_child_count():
 		var pip := _points.get_child(i) as Control
 		pip.visible = i < pip_count
-		pip.modulate.a = 1.0 if i < turns.action_points else 0.3
+		pip.modulate = Color.WHITE if i < turns.action_points else Color(1, 1, 1, 0.3)
+		if i == 1:
+			var snared := turns.pinned and turns.action_points == 1
+			pip.get_node("Slash").visible = snared
+			if snared:
+				pip.modulate = KnightView.SNARE_COLOR
+	_knight.snare.visible = turns.pinned
 
 
 func _refresh() -> void:

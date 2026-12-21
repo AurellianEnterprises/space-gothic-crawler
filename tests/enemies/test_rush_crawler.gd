@@ -217,7 +217,8 @@ func test_spawner_respects_first_floor_exclusions_determinism_and_existing_place
 			var expected_demons := EnemySpawner.choose_spawn_cells(data, seed_value, depth)
 			occupied.append_array(expected_demons)
 			var expected_swarms: Array[Vector2i] = []
-			for g in SwarmSpawner.choose_spawn_groups(data, seed_value, depth, occupied):
+			var placed := EnemySpawner.spawn_basic_demons(data, seed_value, depth, PlayerState.new(data.start_cell))
+			for g in SwarmSpawner.choose_spawn_groups(data, seed_value, depth, occupied, placed):
 				for c: Vector2i in g:
 					expected_swarms.append(c)
 					occupied.append(c)
