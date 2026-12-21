@@ -7,8 +7,10 @@ signal damaged(amount: int, remaining_hp: int)
 
 ## Emitted once when HP reaches 0.
 signal died
+signal frozen_turn_skipped
 
 var cell: Vector2i
+var frozen_turns := 0
 var shove_immune := false
 var max_hp: int
 var hp: int

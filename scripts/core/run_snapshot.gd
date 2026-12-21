@@ -7,7 +7,7 @@ extends RefCounted
 
 const FORMAT_VERSION := 2
 const _MAX_JSON_SAFE_INT := 9007199254740992.0
-const _VALID_UTILITIES: Array[StringName] = [&"shove", &"dash"]
+const _VALID_UTILITIES: Array[StringName] = [&"shove", &"dash", &"freeze"]
 
 
 ## Returns a plain JSON-safe Dictionary describing the active run in `main`.
@@ -42,6 +42,8 @@ static func capture(main: Node) -> Dictionary:
 		if not enemy.is_alive():
 			continue
 		var row: Dictionary = enemy.call(&"to_dict")
+		if enemy.frozen_turns > 0:
+			row.frozen_turns = enemy.frozen_turns
 		row.tier = main._enemy_tiers[enemy]
 		if main.sanctification.is_sanctified(main.floor_index) and main._is_normal(enemy):
 			continue
@@ -323,6 +325,9 @@ static func _parse_with_defaults(data: Variant) -> Dictionary:
 	var skill_layout: Dictionary[StringName, Vector2i] = {}
 	if dict.has("skill_layout"):
 		skill_layout = _layout_from_dict(dict["skill_layout"])
+		# Pre-Freeze layouts lack the new single-pick Spirit row.
+		if not skill_layout.has(&"freeze") and not upgrades_levels.has(&"freeze"):
+			skill_layout[&"freeze"] = UpgradeConfig.definitions[&"freeze"].tree_position
 		if not SkillLayout.is_valid(skill_layout):
 			return _fail()
 
@@ -335,6 +340,8 @@ static func _parse_with_defaults(data: Variant) -> Dictionary:
 	if typeof(raw_utility_id) != TYPE_STRING and typeof(raw_utility_id) != TYPE_STRING_NAME:
 		return _fail()
 	var utility_id := StringName(raw_utility_id)
+	if (utility_id == &"freeze") != upgrades_levels.has(&"freeze"):
+		return _fail()
 	if not _VALID_UTILITIES.has(utility_id):
 		return _fail()
 	if not _is_int(utility_dict["cooldown"]):
@@ -646,6 +653,11 @@ static func _valid_roster(
 		if not row.get("interrupted", false) is bool:
 			return false
 		if not row.get("kind") is String or not max_hp.has(row.kind):
+			return false
+		var frozen: Variant = row.get("frozen_turns", 0)
+		if not _is_int(frozen) or frozen < 0 or frozen > FreezeAbility.DURATION:
+			return false
+		if frozen > 0 and row.kind in ["boss", "miniboss", "currency_miniboss"]:
 			return false
 		var hp_limit: int = max_hp[row.kind]
 		if row.kind == "elite":

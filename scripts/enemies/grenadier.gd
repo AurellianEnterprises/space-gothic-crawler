@@ -38,6 +38,11 @@ var _has_acid_seed := false
 var _acid_seed := 0
 
 
+func _delay_grenade() -> void:
+	if attack.is_active():
+		_due_turn += 1
+
+
 func _init(
 	start: Vector2i,
 	grid: GridMapData,
@@ -55,6 +60,7 @@ func _init(
 		_has_acid_seed = true
 		_acid_seed = acid_seed
 	attack = TelegraphedAttack.new(board, self)
+	frozen_turn_skipped.connect(_delay_grenade)
 	died.connect(_on_died)
 
 
