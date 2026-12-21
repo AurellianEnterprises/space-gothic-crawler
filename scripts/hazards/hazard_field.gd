@@ -2,6 +2,7 @@ class_name HazardField
 extends RefCounted
 
 signal changed
+signal phase_entered(phase: Hazard.Phase)
 
 var hazards: Array[Hazard] = []
 ## Set to the hazard currently dealing damage inside a hit_player callback, else null.
@@ -81,10 +82,19 @@ func advance(player: PlayerState, enemies: Array[DamageableEntity], hit_player: 
 	_step_hit_cells.clear()
 	if hazards.is_empty():
 		return
+	var entered_warn := false
+	var entered_on := false
 	# A carrier killed by a plate can add acid during this pass.
 	for hazard: Hazard in hazards.duplicate():
+		var before := hazard.phase()
 		hazard.advance()
-		if hazard.phase() != Hazard.Phase.ON:
+		var after := hazard.phase()
+		if after != before:
+			if after == Hazard.Phase.WARN:
+				entered_warn = true
+			elif after == Hazard.Phase.ON:
+				entered_on = true
+		if after != Hazard.Phase.ON:
 			continue
 		if hazard is VacuumBreach:
 			hazard.pull(player, enemies)
@@ -100,6 +110,10 @@ func advance(player: PlayerState, enemies: Array[DamageableEntity], hit_player: 
 		for enemy: DamageableEntity in enemies.duplicate():
 			if hazard.cells.has(enemy.cell):
 				enemy.take_damage(CombatConfig.HAZARD_ENEMY_DAMAGE)
+	if entered_warn:
+		phase_entered.emit(Hazard.Phase.WARN)
+	if entered_on:
+		phase_entered.emit(Hazard.Phase.ON)
 	changed.emit()
 
 
