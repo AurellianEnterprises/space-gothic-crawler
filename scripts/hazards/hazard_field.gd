@@ -102,6 +102,8 @@ func advance(player: PlayerState, enemies: Array[DamageableEntity], hit_player: 
 	var entered_on := false
 	# A carrier killed by a plate can add acid during this pass.
 	for hazard: Hazard in hazards.duplicate():
+		if hazard is BossHazard and hazard.consume_fresh():
+			continue
 		var before := hazard.phase()
 		hazard.advance()
 		var after := hazard.phase()

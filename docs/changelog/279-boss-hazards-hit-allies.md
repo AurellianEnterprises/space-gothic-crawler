@@ -39,7 +39,7 @@ Implements the design doc's "Hazard Faction Rules" exceptions for the Warden and
 ## Tests run
 - `godot_console --headless --path . --import 2>&1 | Tee-Object -FilePath import.log`
 - `Select-String -Path import.log -Pattern 'SCRIPT ERROR|Parse Error|Failed to load script'` (no output)
-- `godot_console --headless --path . -s addons/gut/gut_cmdln.gd -gdir=res://tests -ginclude_subdirs -gexit` (868/868 passing)
+- `godot_console --headless --path . -s addons/gut/gut_cmdln.gd -gdir=res://tests -ginclude_subdirs -gexit` (869/869 passing)
 
 ## Risks
 - Visuals use placeholder SVG art (`tile_boss_lane_placeholder.svg` and `tile_warden_vent_placeholder.svg`); final-candidate art remains future work.

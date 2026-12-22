@@ -264,17 +264,15 @@ func _add_acid_pool(tile: Vector2i) -> void:
 	_hazards.add(AcidPool.new(tile))
 
 
-func _on_boss_lane_hazard(cells: Array[Vector2i], hit_player: bool) -> void:
-	_add_boss_hazard(cells, BossHazard.Kind.BOSS_LANE, hit_player)
+func _on_boss_lane_hazard(cells: Array[Vector2i]) -> void:
+	_add_boss_hazard(cells, BossHazard.Kind.BOSS_LANE)
 
 
 func _on_warden_vent(cells: Array[Vector2i]) -> void:
-	_add_boss_hazard(cells, BossHazard.Kind.WARDEN_VENT, false)
+	_add_boss_hazard(cells, BossHazard.Kind.WARDEN_VENT)
 
 
-func _add_boss_hazard(
-	cells: Array[Vector2i], kind: BossHazard.Kind, skip_player_hit_this_turn: bool
-) -> void:
+func _add_boss_hazard(cells: Array[Vector2i], kind: BossHazard.Kind) -> void:
 	if cells.is_empty():
 		return
 	for existing: Hazard in _hazards.hazards.duplicate():
@@ -285,8 +283,6 @@ func _add_boss_hazard(
 				_hazards.hazards.erase(existing)
 	var hazard := BossHazard.new(cells, kind, -1, true)
 	_hazards.add(hazard)
-	if skip_player_hit_this_turn and cells.has(_player.cell):
-		_hazards.mark_step_hit(hazard, _player.cell)
 
 
 func _register(

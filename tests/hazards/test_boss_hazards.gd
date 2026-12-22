@@ -67,12 +67,14 @@ func test_boss_lane_leaves_hazard_that_damages_knight_and_allies_but_spares_boss
 	assert_true(main.telegraph_board.active_cells().has(main.player.cell))
 	assert_true(_boss_hazards(main).is_empty())
 
-	# Turn 2: knight stays in the lane. Lane shot resolves (1 hit to knight, not double-hit),
-	# leaves a 2-turn burning strip, and damages the ally standing in the lane.
+	# Turn 2: knight stays in the lane. Lane shot resolves (separate knight shot, no extra strip
+	# tick on the spawn turn) and leaves a 2-turn burning strip on the floor.
+	var knight_damage_per_turn: Array[int] = []
+	var ally_damage_per_turn: Array[int] = []
 	assert_true(main.turns.submit_action(TurnAction.wait()))
 	assert_false(boss.attack.is_active())
-	assert_eq(main.health.half_hearts, knight_hp - CombatConfig.BOSS_LANE_DAMAGE_HALF_HEARTS)
-	assert_eq(ally.hp, ally_hp - CombatConfig.HAZARD_ENEMY_DAMAGE)
+	knight_damage_per_turn.append(knight_hp - main.health.half_hearts)
+	ally_damage_per_turn.append(ally_hp - ally.hp)
 	assert_eq(boss.hp, boss_hp)
 	var active := _boss_hazards(main)
 	assert_eq(active.size(), 1)
@@ -85,25 +87,57 @@ func test_boss_lane_leaves_hazard_that_damages_knight_and_allies_but_spares_boss
 	# Visual equivalent: HazardView renders sprites for the strip.
 	assert_gt(main.get_node("World/HazardView").get_child_count(), 0)
 
-	# Even if the boss stands on its own lane strip, it stays immune while the knight takes
-	# strip damage on Turn 3 (remaining 2 -> 1) and Turn 4 (remaining 1 -> 0, expires).
+	# Turn 3 (strip tick 1, remaining 2 -> 1): even if the boss stands on its own strip it stays
+	# immune, while both stationary knight and surviving ally take strip tick 1.
 	boss.cell = origin + Vector2i(2, 0)
+	boss.frozen_turns = 1
+	assert_true(strip.cells.has(boss.cell))
 	var boss_hp_before := boss.hp
 	var knight_hp_before: int = main.health.half_hearts
+	var ally_hp_before := ally.hp
 	assert_true(main.turns.submit_action(TurnAction.wait()))
+	assert_eq(boss.cell, origin + Vector2i(2, 0))
 	assert_eq(boss.hp, boss_hp_before, "Final Boss is immune to its own lane strip")
-	assert_eq(main.health.half_hearts, knight_hp_before - CombatConfig.HAZARD_DAMAGE_HALF_HEARTS)
+	knight_damage_per_turn.append(knight_hp_before - main.health.half_hearts)
+	ally_damage_per_turn.append(ally_hp_before - ally.hp)
 	assert_eq(strip.remaining, 1)
 
-	# Keep knight alive and standing on the strip for its final tick.
+	# Turn 4 (strip tick 2, remaining 1 -> 0, expires): keep knight and ally in place on the strip.
 	main.health.heal(CombatConfig.PLAYER_STARTING_MAX_HALF_HEARTS)
-	var knight_hp_final: int = main.health.half_hearts
+	var knight_hp_turn4: int = main.health.half_hearts
+	var ally_hp_turn4 := ally.hp
 	boss.attack.cancel()
-	# Move boss out of lane alignment so it doesn't fire a second lane on Turn 4.
+	# Move boss out of lane alignment so it doesn't fire a second lane on Turn 4-5.
 	boss.cell = origin + Vector2i(0, 1)
+	boss.frozen_turns = 2
 	assert_true(main.turns.submit_action(TurnAction.wait()))
-	assert_eq(main.health.half_hearts, knight_hp_final - CombatConfig.HAZARD_DAMAGE_HALF_HEARTS)
+	knight_damage_per_turn.append(knight_hp_turn4 - main.health.half_hearts)
+	ally_damage_per_turn.append(ally_hp_turn4 - ally.hp)
 	assert_true(_boss_hazards(main).is_empty(), "boss lane strip expires after 2 turns")
+
+	# Turn 5 (post-expiry): stationary knight and ally take no further strip damage.
+	var knight_hp_turn5: int = main.health.half_hearts
+	var ally_hp_turn5 := ally.hp
+	assert_true(main.turns.submit_action(TurnAction.wait()))
+	knight_damage_per_turn.append(knight_hp_turn5 - main.health.half_hearts)
+	ally_damage_per_turn.append(ally_hp_turn5 - ally.hp)
+
+	assert_true(ally.is_alive(), "surviving ally remains alive across both strip ticks")
+	assert_eq(
+		knight_damage_per_turn,
+		[
+			CombatConfig.BOSS_LANE_DAMAGE_HALF_HEARTS,
+			CombatConfig.HAZARD_DAMAGE_HALF_HEARTS,
+			CombatConfig.HAZARD_DAMAGE_HALF_HEARTS,
+			0,
+		],
+		"knight takes separate lane shot on resolve plus exactly 2 strip ticks"
+	)
+	assert_eq(
+		ally_damage_per_turn,
+		[0, CombatConfig.HAZARD_ENEMY_DAMAGE, CombatConfig.HAZARD_ENEMY_DAMAGE, 0],
+		"stationary ally takes exactly 2 strip ticks from spawn through expiry"
+	)
 
 
 func test_warden_vent_damages_knight_and_allies_and_currency_guard_never_vents() -> void:
@@ -154,27 +188,56 @@ func test_warden_vent_damages_knight_and_allies_and_currency_guard_never_vents()
 	var knight_hp: int = main.health.half_hearts
 	var ally_hp := ally.hp
 	var warden_hp := warden.hp
+	var knight_damage_per_turn: Array[int] = []
+	var ally_damage_per_turn: Array[int] = []
 
-	# Next turn: vent resolves into a 1-turn BossHazard hurting knight and ally.
+	# Spawn turn: vent resolves into a 1-turn BossHazard without dealing an extra spawn-turn tick.
 	assert_true(main.turns.submit_action(TurnAction.wait()))
 	assert_false(warden.attack.is_active())
-	assert_eq(main.health.half_hearts, knight_hp - CombatConfig.HAZARD_DAMAGE_HALF_HEARTS)
-	assert_eq(ally.hp, ally_hp - CombatConfig.HAZARD_ENEMY_DAMAGE)
+	knight_damage_per_turn.append(knight_hp - main.health.half_hearts)
+	ally_damage_per_turn.append(ally_hp - ally.hp)
 	assert_eq(warden.hp, warden_hp)
 	var vents := _boss_hazards(main)
 	assert_eq(vents.size(), 1)
 	var vent: BossHazard = vents[0] as BossHazard
 	assert_eq(vent.kind, BossHazard.Kind.WARDEN_VENT)
 	assert_eq(vent.remaining, CombatConfig.WARDEN_VENT_HAZARD_TURNS)
+	assert_gt(main.get_node("World/HazardView").get_child_count(), 0)
 
-	# Even if the Warden steps onto its own vent tile, it stays immune; after 1 turn it expires.
-	warden.cell = ally_spot
+	# Active/expiry turn (remaining 1 -> 0): keep BOTH knight and surviving ally in place on the
+	# vent while Warden stands on another vent tile to verify immunity.
+	var warden_vent_tile := center + Vector2i(0, 1)
+	assert_true(vent.cells.has(warden_vent_tile))
+	warden.cell = warden_vent_tile
+	warden.frozen_turns = 2
 	var warden_hp_before := warden.hp
-	main.player.cell = center + Vector2i(0, -2)
-	main.floor_data.grid.set_cell(main.player.cell, GridMapData.Cell.FLOOR)
+	var knight_hp_before: int = main.health.half_hearts
+	var ally_hp_before := ally.hp
 	assert_true(main.turns.submit_action(TurnAction.wait()))
+	assert_eq(warden.cell, warden_vent_tile)
 	assert_eq(warden.hp, warden_hp_before, "Warden is immune to its own vent")
+	knight_damage_per_turn.append(knight_hp_before - main.health.half_hearts)
+	ally_damage_per_turn.append(ally_hp_before - ally.hp)
 	assert_true(_boss_hazards(main).is_empty(), "Warden vent expires after 1 turn")
+
+	# Post-expiry turn: stationary knight and ally take no further vent damage.
+	var knight_hp_after: int = main.health.half_hearts
+	var ally_hp_after := ally.hp
+	assert_true(main.turns.submit_action(TurnAction.wait()))
+	knight_damage_per_turn.append(knight_hp_after - main.health.half_hearts)
+	ally_damage_per_turn.append(ally_hp_after - ally.hp)
+
+	assert_true(ally.is_alive(), "surviving ally remains alive across the 1-turn vent")
+	assert_eq(
+		knight_damage_per_turn,
+		[0, CombatConfig.HAZARD_DAMAGE_HALF_HEARTS, 0],
+		"stationary knight takes exactly 1 vent tick from spawn through expiry"
+	)
+	assert_eq(
+		ally_damage_per_turn,
+		[0, CombatConfig.HAZARD_ENEMY_DAMAGE, 0],
+		"stationary ally takes exactly 1 vent tick from spawn through expiry"
+	)
 
 	# Currency-room guards never telegraph or trigger a vent.
 	var guard_grid := _open_grid(Vector2i(7, 7))
@@ -389,6 +452,16 @@ func test_save_and_restore_preserves_boss_hazards_and_warden_vent_state() -> voi
 	assert_eq(active_snap.boss_hazards[0].kind, "warden_vent")
 	assert_eq(active_snap.boss_hazards[0].remaining, 1)
 
+	# Reloading with the active 1-turn vent and advancing one turn deals the 1 vent tick and expires.
+	var active_restored := _scene(1, 1)
+	assert_eq(active_restored.resume_from(JSON.parse_string(JSON.stringify(active_snap))), OK)
+	var hp_before_tick: int = active_restored.health.half_hearts
+	assert_true(warden_main.turns.submit_action(TurnAction.wait()))
+	assert_true(active_restored.turns.submit_action(TurnAction.wait()))
+	assert_eq(active_restored.health.half_hearts, hp_before_tick - CombatConfig.HAZARD_DAMAGE_HALF_HEARTS)
+	assert_true(_boss_hazards(active_restored).is_empty())
+	assert_eq(RunSnapshot.capture(active_restored), RunSnapshot.capture(warden_main))
+
 	# 3. Older snapshots without boss_hazards / next_vent_turn still load cleanly.
 	var legacy := active_snap.duplicate(true)
 	legacy.erase("boss_hazards")
@@ -451,3 +524,48 @@ func test_same_seed_gives_identical_boss_hazard_and_ally_routing() -> void:
 		return trace
 
 	assert_eq(run_once.call(), run_once.call())
+
+
+func test_fresh_boss_hazard_ticks_exact_duration_for_stationary_occupants() -> void:
+	var grid := _open_grid(Vector2i(5, 5))
+	var cell := Vector2i(2, 2)
+
+	# Fresh 1-turn Warden vent: 0 on spawn pass, 1 on active/expiry pass, 0 after expiry.
+	var vent_field := HazardField.new()
+	var vent_player := PlayerState.new(cell)
+	var vent_ally := BasicDemon.new(cell, grid, vent_player)
+	vent_field.add(BossHazard.new([cell], BossHazard.Kind.WARDEN_VENT, -1, true))
+	var vent_knight_hits: Array[int] = []
+	var vent_ally_hits: Array[int] = []
+	for _pass in 3:
+		var k_dmg := [0]
+		var ally_before := vent_ally.hp
+		vent_field.advance(vent_player, [vent_ally], func(d: int, _c: Vector2i) -> void: k_dmg[0] += d)
+		vent_knight_hits.append(k_dmg[0])
+		vent_ally_hits.append(ally_before - vent_ally.hp)
+	assert_true(vent_ally.is_alive())
+	assert_eq(vent_knight_hits, [0, CombatConfig.HAZARD_DAMAGE_HALF_HEARTS, 0])
+	assert_eq(vent_ally_hits, [0, CombatConfig.HAZARD_ENEMY_DAMAGE, 0])
+
+	# Fresh 2-turn boss lane strip: 0 on spawn pass, 2 ticks across active turns, 0 after expiry.
+	var lane_field := HazardField.new()
+	var lane_player := PlayerState.new(cell)
+	var lane_ally := BasicDemon.new(cell, grid, lane_player)
+	lane_field.add(BossHazard.new([cell], BossHazard.Kind.BOSS_LANE, -1, true))
+	var lane_knight_hits: Array[int] = []
+	var lane_ally_hits: Array[int] = []
+	for _pass in 4:
+		var k_dmg := [0]
+		var ally_before := lane_ally.hp
+		lane_field.advance(lane_player, [lane_ally], func(d: int, _c: Vector2i) -> void: k_dmg[0] += d)
+		lane_knight_hits.append(k_dmg[0])
+		lane_ally_hits.append(ally_before - lane_ally.hp)
+	assert_true(lane_ally.is_alive())
+	assert_eq(
+		lane_knight_hits,
+		[0, CombatConfig.HAZARD_DAMAGE_HALF_HEARTS, CombatConfig.HAZARD_DAMAGE_HALF_HEARTS, 0]
+	)
+	assert_eq(
+		lane_ally_hits,
+		[0, CombatConfig.HAZARD_ENEMY_DAMAGE, CombatConfig.HAZARD_ENEMY_DAMAGE, 0]
+	)

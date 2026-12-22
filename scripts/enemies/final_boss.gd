@@ -11,7 +11,7 @@ extends DamageableEntity
 
 signal woke_up(boss: FinalBoss)
 signal surrender_offered(boss: FinalBoss)
-signal lane_hazard_spawned(cells: Array[Vector2i], hit_player: bool)
+signal lane_hazard_spawned(cells: Array[Vector2i])
 
 var passive := false
 var offer_on_sight := false
@@ -69,7 +69,6 @@ func take_turn(turn: int) -> void:
 		var lane_cells: Array[Vector2i] = []
 		if _lane_warning:
 			lane_cells = attack.lane_cells()
-		var hit := _player.cell in lane_cells
 		if attack.advance(turn, _player.cell):
 			_lane_warning = false
 			var strip: Array[Vector2i] = []
@@ -77,7 +76,7 @@ func take_turn(turn: int) -> void:
 				if _grid.is_walkable(tile):
 					strip.append(tile)
 			if not strip.is_empty():
-				lane_hazard_spawned.emit(strip, hit)
+				lane_hazard_spawned.emit(strip)
 		return
 	if not awake:
 		if not BasicDemon.has_line_of_sight(_grid, cell, _player.cell):

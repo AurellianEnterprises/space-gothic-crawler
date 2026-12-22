@@ -16,8 +16,8 @@ const _KIND_NAMES := {
 var kind: Kind
 var remaining: int
 ## True only between mid-turn spawn (during enemy turns) and the same turn's turn_ended
-## advance, so a freshly spawned hazard deals its spawn-turn tick without losing one of
-## its lingering floor turns.
+## advance, so a freshly spawned hazard skips that end-of-turn pass (both timer decrement
+## and damage) and then ticks for its exact remaining floor turns.
 var _fresh := false
 
 
@@ -34,10 +34,14 @@ func _init(
 	_fresh = fresh
 
 
+func consume_fresh() -> bool:
+	if not _fresh:
+		return false
+	_fresh = false
+	return true
+
+
 func advance() -> void:
-	if _fresh:
-		_fresh = false
-		return
 	remaining -= 1
 
 
