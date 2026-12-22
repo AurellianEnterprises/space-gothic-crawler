@@ -16,7 +16,7 @@ signal charging_changed(active: bool)
 
 var ranged_aiming := false
 ## True while the knight holds a Charged Shot (needs the charged_shot upgrade). While held,
-## turning costs AP as usual and keeps the charge, waiting keeps it, and movement, melee,
+## turning costs AP as usual and keeps the charge, waiting keeps it, and movement needs Mobile Charge. Melee,
 ## utility, potion and interaction presses are refused without spending AP.
 var charging := false
 var _tap_moving := false
@@ -59,6 +59,10 @@ func has_charged_shot() -> bool:
 	)
 
 
+func _charge_blocks_movement() -> bool:
+	return charging and (_turns.upgrades == null or _turns.upgrades.level(&"mobile_charge") == 0)
+
+
 ## Connects to the current floor. Until this is called, only pause works.
 func setup(
 	player: PlayerState,
@@ -89,7 +93,7 @@ func set_potion_handler(handler: Callable) -> void:
 func try_tap_cell(cell: Vector2i) -> bool:
 	if not is_processing_unhandled_input() or _turns == null:
 		return false
-	if charging:
+	if _charge_blocks_movement() or (charging and cell == _player.cell):
 		return false
 	if cell == _player.cell and own_tile_handler.is_valid() and _turns.is_waiting_for_player():
 		if own_tile_handler.call():
@@ -126,7 +130,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _submit(event: InputEvent) -> bool:
 	for action: StringName in GameActions.MOVES:
 		if event.is_action_pressed(action):
-			if charging:
+			if _charge_blocks_movement():
 				return true
 			set_ranged_aiming(false, true)
 			_movement.try_move(GameActions.MOVES[action])

@@ -10,7 +10,7 @@ const _MAX_JSON_SAFE_INT := 9007199254740992.0
 const _VALID_UTILITIES: Array[StringName] = [&"shove", &"dash", &"freeze"]
 ## Skill tree picks added after `skill_layout` started being saved. Older saves lack them,
 ## so they load at their default slot instead of failing validation.
-const PICKS_ADDED_AFTER_LAYOUT: Array[StringName] = [&"freeze", &"charged_shot"]
+const PICKS_ADDED_AFTER_LAYOUT: Array[StringName] = [&"freeze", &"charged_shot", &"mobile_charge"]
 
 
 ## Returns a plain JSON-safe Dictionary describing the active run in `main`.
