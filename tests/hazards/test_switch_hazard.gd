@@ -135,3 +135,58 @@ func _reachable(grid: GridMapData, from: Vector2i, to: Vector2i) -> bool:
 				seen[next] = true
 				frontier.append(next)
 	return false
+
+
+func _scene(seed_value: int, depth: int) -> Node2D:
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(1080, 1920)
+	add_child_autofree(viewport)
+	var main: Node2D = load("res://scenes/main.tscn").instantiate()
+	main.run_seed = seed_value
+	main.floor_index = depth
+	viewport.add_child(main)
+	main._unregister_enemies()
+	return main
+
+
+## First seed from a fixed list whose floor gets a switch hazard.
+func _scene_with_switch(depth: int) -> Node2D:
+	for seed_value in [7, 41, 42, 1234, 99991]:
+		var main := _scene(seed_value, depth)
+		if main.switch_hazard() != null:
+			return main
+	return null
+
+
+func test_console_interact_activates_and_snapshot_round_trips() -> void:
+	var main := _scene_with_switch(6)
+	assert_not_null(main, "a listed seed should place a switch hazard")
+	if main == null:
+		return
+	var snap := RunSnapshot.capture(main)
+	assert_eq(snap.switch_hazard, {"active": false, "tick": 0})
+	var machinery: SwitchHazard = main.switch_hazard()
+	main.player.cell = machinery.console
+	assert_true(main.can_interact())
+	assert_true(main._try_interact())
+	assert_true(machinery.active)
+	assert_false(main._can_use_console())
+	main.turns.submit_action(TurnAction.wait())
+	snap = RunSnapshot.capture(main)
+	assert_true(snap.switch_hazard.active)
+	assert_eq(snap.switch_hazard.tick, machinery.tick())
+	var target := _scene(main.run_seed, 1)
+	assert_eq(target.resume_from(JSON.parse_string(JSON.stringify(snap))), OK)
+	var restored: SwitchHazard = target.switch_hazard()
+	assert_not_null(restored)
+	assert_true(restored.active)
+	assert_eq(restored.tick(), machinery.tick())
+	assert_eq(restored.cells, machinery.cells)
+	assert_eq(restored.console, machinery.console)
+	assert_eq(RunSnapshot.capture(target), snap)
+	var bad := snap.duplicate(true)
+	bad.switch_hazard = {"active": false, "tick": 2}
+	assert_eq(RunSnapshot.validate(bad), ERR_INVALID_DATA)
+	snap.erase("switch_hazard")
+	assert_eq(target.resume_from(snap), OK)
+	assert_null(target.switch_hazard(), "older saves restore with no switch hazard")
