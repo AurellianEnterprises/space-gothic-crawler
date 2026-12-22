@@ -16,6 +16,9 @@ const BREACHES_PER_FLOOR: Array[int] = [0, 0, 0, 0, 0, 1, 1, 1, 2, 2, 2]
 
 const SPIKES_PER_FLOOR: Array[int] = [0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 2]
 
+## First floor that may place one console-activated switch hazard.
+const SWITCH_MIN_FLOOR := 4
+
 
 static func spikes_for_floor(floor_index: int) -> int:
 	if floor_index < 0 or floor_index >= SPIKES_PER_FLOOR.size():

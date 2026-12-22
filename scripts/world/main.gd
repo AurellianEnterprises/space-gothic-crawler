@@ -44,6 +44,8 @@ var enemies: Array[DamageableEntity] = []
 var chests: Array[TreasureChest] = []
 var potions: Array[HealingPotion] = []
 var has_potion := false
+## Floor-start cells the hazard placers avoided, reused when the switch hazard is placed.
+var _hazard_start_occupied: Array[Vector2i] = []
 ## True once this floor's Warden is dead, or if the floor has none.
 var is_miniboss_defeated := false
 var currency_reward_granted := false
@@ -598,6 +600,7 @@ func _enter_floor(state: Dictionary = {}) -> void:
 			floor_data, run_seed, floor_index, enemies, demonstration, hazard_field.hazards, chests
 		)
 		_spawn_diagonal_shooter()
+		_place_switch_hazard()
 	else:
 		chests = []
 		for row: Dictionary in state.get("chests", []):
@@ -630,6 +633,7 @@ func _place_floor_hazards(state: Dictionary) -> void:
 	var spikes: Array[SpikeTrap] = []
 	if state.is_empty():
 		var occupied := HazardPlacer.floor_start_occupied(enemies, demonstration)
+		_hazard_start_occupied = occupied
 		strips = HazardPlacer.place(floor_data, run_seed, floor_index, occupied)
 		vents = HazardPlacer.place_fire_vents(floor_data, run_seed, floor_index, occupied, strips)
 		breaches = HazardPlacer.place_breaches(floor_data, run_seed, floor_index, occupied, strips, vents)
@@ -641,6 +645,9 @@ func _place_floor_hazards(state: Dictionary) -> void:
 		vents.assign(state.get("fire_vents", []))
 		breaches.assign(state.get("breaches", []))
 		spikes.assign(state.get("spikes", []))
+		var saved_switch: SwitchHazard = state.get("switch_hazard")
+		if saved_switch != null:
+			add_hazard(saved_switch)
 	for strip in strips:
 		add_hazard(strip)
 	for vent in vents:
@@ -650,6 +657,25 @@ func _place_floor_hazards(state: Dictionary) -> void:
 	for spike in spikes:
 		spike.update_occupant(player, enemies)
 		add_hazard(spike)
+
+
+## Placed last on a fresh floor so chests, potions and every earlier layout stay the same.
+func _place_switch_hazard() -> void:
+	var occupied := _hazard_start_occupied.duplicate()
+	for chest in chests:
+		occupied.append(chest.cell)
+	var placed := HazardPlacer.place_switch(
+		floor_data, run_seed, floor_index, occupied, hazard_field.hazards
+	)
+	if placed != null:
+		add_hazard(placed)
+
+
+func switch_hazard() -> SwitchHazard:
+	for hazard in hazard_field.hazards:
+		if hazard is SwitchHazard:
+			return hazard
+	return null
 
 
 ## Number of electric strips on this floor, for the debug overlay.
@@ -876,6 +902,7 @@ func can_interact() -> bool:
 		or _can_open_upgrade_table()
 		or _can_light_beacon()
 		or _can_open_chest()
+		or _can_use_console()
 		or _can_toggle_door()
 	)
 
@@ -888,8 +915,36 @@ func _try_interact() -> bool:
 		or _try_open_upgrade_table()
 		or _try_light_beacon()
 		or _try_open_chest()
+		or _try_use_console()
 		or _try_toggle_door()
 	)
+
+
+func _usable_console() -> SwitchHazard:
+	if player == null or is_run_won or (health != null and not health.is_alive()):
+		return null
+	var machinery := switch_hazard()
+	if machinery != null and machinery.can_use(player.cell, player.facing):
+		return machinery
+	return null
+
+
+func _can_use_console() -> bool:
+	return _usable_console() != null
+
+
+## Switching the machinery on is a free action, like a door toggle, and makes a small noise.
+func _try_use_console() -> bool:
+	if not turns.is_waiting_for_player():
+		return false
+	var machinery := _usable_console()
+	if machinery == null or not machinery.activate():
+		return false
+	hazard_field.changed.emit()
+	noise_bus.emit_noise(machinery.console, CombatConfig.DOOR_TOGGLE_NOISE)
+	var ok := turns.submit_action(TurnAction.interact({"console": machinery.console}))
+	autosave()
+	return ok
 
 
 func _interactable_chest() -> TreasureChest:
