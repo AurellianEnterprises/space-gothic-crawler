@@ -43,9 +43,11 @@ func test_tree_matches_the_approved_picks() -> void:
 	var expected := {
 		&"keen_edge": [blade, [], 2, 4],
 		&"wide_sweep": [blade, [&"keen_edge"], 1, 10],
+		&"lunge": [blade, [&"wide_sweep"], 1, 12],
 		&"true_aim": [gun, [], 2, 4],
 		&"piercing_shot": [gun, [&"true_aim"], 1, 10],
 		&"charged_shot": [gun, [&"piercing_shot"], 1, 12],
+		&"mobile_charge": [gun, [&"charged_shot"], 1, 14],
 		&"extra_heart": [spirit, [], 3, 6],
 		&"steadfast": [spirit, [&"extra_heart"], 1, 10],
 		&"quick_shove": [spirit, [], 2, 5],

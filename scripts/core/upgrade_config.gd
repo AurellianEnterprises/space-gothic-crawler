@@ -25,6 +25,10 @@ static var definitions: Dictionary[StringName, UpgradeDef] = {
 		UpgradeDef.Effect.WIDE_SWEEP, 1, 1, 10,
 		"res://assets/placeholder/upgrade_wide_sweep_placeholder.svg", [&"keen_edge"]
 	),
+	&"lunge": UpgradeDef.new(
+		&"lunge", "Lunge", UpgradeDef.Branch.BLADE, Vector2i(0, 2),
+		UpgradeDef.Effect.LUNGE, 1, 1, 12, LungeAbility.ICON, [&"wide_sweep"]
+	),
 	# Gun
 	&"true_aim": UpgradeDef.new(
 		&"true_aim", "True Aim", UpgradeDef.Branch.GUN, Vector2i(1, 0),
@@ -39,6 +43,11 @@ static var definitions: Dictionary[StringName, UpgradeDef] = {
 		&"charged_shot", "Charged Shot", UpgradeDef.Branch.GUN, Vector2i(1, 2),
 		UpgradeDef.Effect.CHARGED_SHOT, 1, 1, 12,
 		"res://assets/placeholder/upgrade_charged_shot_placeholder.svg", [&"piercing_shot"]
+	),
+	&"mobile_charge": UpgradeDef.new(
+		&"mobile_charge", "Mobile Charge", UpgradeDef.Branch.GUN, Vector2i(1, 3),
+		UpgradeDef.Effect.MOBILE_CHARGE, 1, 1, 14,
+		"res://assets/placeholder/upgrade_mobile_charge_placeholder.svg", [&"charged_shot"]
 	),
 	# Spirit
 	&"extra_heart": UpgradeDef.new(

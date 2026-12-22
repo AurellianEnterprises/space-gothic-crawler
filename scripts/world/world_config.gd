@@ -17,6 +17,8 @@ const ELEVATOR_TEXTURE := "res://assets/placeholder/elevator_placeholder.svg"
 const BEACON_TEXTURE := "res://assets/placeholder/beacon_placeholder.svg"
 const AID_TEXTURE := "res://assets/placeholder/ending_aid_placeholder.svg"
 const SHEPHERD_TEXTURE := "res://assets/placeholder/ending_shepherd_placeholder.svg"
+## Three frames (false all-clear, corrupting hull, biomechanical hellscape), each TILE_SIZE wide.
+const ANTICHRIST_TEXTURE := "res://assets/placeholder/ending_antichrist_placeholder.svg"
 const ALTAR_TEXTURE := "res://assets/placeholder/altar_placeholder.svg"
 const ALTAR_SANCTIFIED_TEXTURE := "res://assets/placeholder/altar_sanctified_placeholder.svg"
 const UPGRADE_TABLE_LOCKED_TEXTURE := "res://assets/placeholder/upgrade_table_placeholder.svg"

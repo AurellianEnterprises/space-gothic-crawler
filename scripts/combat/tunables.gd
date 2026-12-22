@@ -21,6 +21,7 @@ const _READ_ONLY_CONSTANTS: Array[StringName] = [
 	&"HALF_HEARTS_PER_HEART",
 	&"MAX_STREAK_DIFFICULTY",
 	&"BOSS_FLOOR",
+	&"CRATE_HP_IN_MELEE_HITS",
 ]
 
 const _MIN_ONE_EXACT: Array[StringName] = [
@@ -44,6 +45,7 @@ const _MIN_ONE_EXACT: Array[StringName] = [
 	&"HAZARD_ON_TURNS",
 	&"SHOVE_DISTANCE",
 	&"RUSH_JUMP_GAP",
+	&"ENEMY_CRATE_DAMAGE_NUMERATOR",
 ]
 
 ## Group -> names in CombatConfig.
@@ -130,6 +132,7 @@ const _COMBAT: Dictionary[String, Array] = {
 		&"RUSH_JUMP_GAP",
 		&"RUSH_PACK_SIZE",
 		&"RUSH_FIRST_FLOOR",
+		&"ENEMY_CRATE_DAMAGE_NUMERATOR",
 	],
 	MINIBOSS: [
 		&"MINIBOSS_HP",
@@ -150,6 +153,7 @@ const _COMBAT: Dictionary[String, Array] = {
 		&"HAZARD_ON_TURNS",
 		&"HAZARD_DAMAGE_HALF_HEARTS",
 		&"HAZARD_ENEMY_DAMAGE",
+		&"CRATE_HP_IN_MELEE_HITS",
 	],
 	UTILITY: [
 		&"SHOVE_DISTANCE",

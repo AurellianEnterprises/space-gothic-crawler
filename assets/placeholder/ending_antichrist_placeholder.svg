@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="72" height="24" viewBox="0 0 72 24" shape-rendering="crispEdges">
+<!-- Frame 0: false all-clear — calm intact station hull with serene beacon light. -->
+<rect x="4" y="10" width="16" height="4" fill="#8a96ab"/>
+<rect x="9" y="6" width="6" height="12" fill="#8a96ab"/>
+<rect x="10" y="7" width="4" height="10" fill="#c9d4e6"/>
+<rect x="2" y="11" width="2" height="2" fill="#465269"/>
+<rect x="20" y="11" width="2" height="2" fill="#465269"/>
+<rect x="11" y="3" width="2" height="3" fill="#a6c8e0"/>
+<rect x="11" y="9" width="2" height="2" fill="#e6f2fa"/>
+<!-- Frame 1: corruption overtaking the station hull. -->
+<rect x="28" y="10" width="16" height="4" fill="#6b3449"/>
+<rect x="33" y="6" width="6" height="12" fill="#6b3449"/>
+<rect x="34" y="7" width="4" height="10" fill="#9c3858"/>
+<rect x="26" y="10" width="2" height="4" fill="#4a1a2e"/>
+<rect x="44" y="10" width="2" height="4" fill="#4a1a2e"/>
+<rect x="30" y="8" width="2" height="2" fill="#c94060"/>
+<rect x="40" y="14" width="2" height="2" fill="#c94060"/>
+<rect x="35" y="9" width="2" height="4" fill="#f05c6e"/>
+<rect x="32" y="4" width="2" height="2" fill="#7a2442"/>
+<rect x="38" y="18" width="2" height="2" fill="#7a2442"/>
+<!-- Frame 2: biomechanical hellscape station. -->
+<path d="M51 3h2v4h2v2h10V7h2V3h2v6h-2v2h3v2h-3v2h2v6h-2v-4h-2v-2H55v2h-2v4h-2v-6h2v-2h-3v-2h3V9h-2z" fill="#5e1b34"/>
+<rect x="54" y="7" width="12" height="10" fill="#8f2447"/>
+<rect x="56" y="8" width="8" height="8" fill="#c9385a"/>
+<rect x="58" y="10" width="4" height="4" fill="#1a0814"/>
+<rect x="59" y="11" width="2" height="2" fill="#ff7369"/>
+<rect x="52" y="11" width="2" height="2" fill="#d94c68"/>
+<rect x="66" y="11" width="2" height="2" fill="#d94c68"/>
+<rect x="59" y="4" width="2" height="3" fill="#b83258"/>
+<rect x="59" y="17" width="2" height="3" fill="#b83258"/>
+</svg>

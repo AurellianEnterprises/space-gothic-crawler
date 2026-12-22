@@ -7,6 +7,13 @@ var _viewport: SubViewport
 var _temp_dir: String
 
 
+func test_web_share_downloads_only_when_unsupported_or_failed() -> void:
+	var downloads := []
+	for result in ["shared", "AbortError", "unsupported", "NotAllowedError"]:
+		ShareCard._finish_share(result, func(): downloads.append(result))
+	assert_eq(downloads, ["unsupported", "NotAllowedError"])
+
+
 func before_each() -> void:
 	_viewport = SubViewport.new()
 	_viewport.size = SCREEN

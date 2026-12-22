@@ -40,12 +40,16 @@ func set_cooldown(remaining: int, just_used: bool = false) -> void:
 func try_use() -> bool:
 	if _turns.attacked_this_turn or ability == null or cooldown_remaining > 0 or not _turns.is_waiting_for_player():
 		return false
+	var start_cell := _player.cell
 	if not ability.use(_grid, _player, _attacks.get_targets()):
 		return false
 	_used_on_turn = _turns.get_turn() + 1
 	cooldown_remaining = ability.get_cooldown_turns()
 	changed.emit()
-	return _turns.submit_action(TurnAction.utility({&"ability": ability.id}))
+	var payload := {&"ability": ability.id}
+	if _player.cell != start_cell:
+		payload[&"moved"] = true
+	return _turns.submit_action(TurnAction.utility(payload))
 
 
 func _on_turn_ended(turn: int) -> void:
