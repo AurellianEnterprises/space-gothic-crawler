@@ -5,10 +5,19 @@ extends RefCounted
 ## Everything outside the grid counts as WALL, so callers need no bounds checks.
 
 signal door_broken(cell: Vector2i)
+## Emitted when a crate loses HP. `remaining_half_points` is 0 on the breaking hit,
+## emitted just before `crate_broken`.
+signal crate_hit(cell: Vector2i, remaining_half_points: int)
+## Emitted once when a crate's HP reaches 0 and its cell becomes FLOOR.
+signal crate_broken(cell: Vector2i)
 
 ## Visual variants of solid wall cells inside rooms.
 enum Cover { PILLAR, CRATE }
 var cover: Dictionary[Vector2i, Cover] = {}
+## Remaining half-points of damaged crates (absent = full max HP).
+var crate_hp: Dictionary[Vector2i, int] = {}
+## Cells whose crates were broken on this floor (tracked for mid-floor saves).
+var broken_crates: Dictionary[Vector2i, bool] = {}
 
 enum Cell {
 	WALL,
@@ -84,6 +93,35 @@ func get_neighbors(cell: Vector2i) -> Array[Vector2i]:
 ## Walkable cardinal neighbors, always in N, E, S, W order.
 func get_walkable_neighbors(cell: Vector2i) -> Array[Vector2i]:
 	return get_neighbors(cell).filter(is_walkable)
+
+
+## Returns remaining half-points for a crate cell, or 0 if the cell is not a crate.
+func get_crate_hp(cell: Vector2i) -> int:
+	if not cover.has(cell) or cover[cell] != Cover.CRATE:
+		return 0
+	return crate_hp.get(cell, CombatConfig.crate_max_half_points())
+
+
+## Lowers a crate's HP by `half_points` and returns true when the crate breaks.
+## Ignores pillars, non-cover cells and non-positive amounts.
+func damage_crate(cell: Vector2i, half_points: int) -> bool:
+	if half_points <= 0:
+		return false
+	if not cover.has(cell) or cover[cell] != Cover.CRATE:
+		return false
+	var current: int = crate_hp.get(cell, CombatConfig.crate_max_half_points())
+	var remaining := maxi(0, current - half_points)
+	if remaining <= 0:
+		cover.erase(cell)
+		crate_hp.erase(cell)
+		broken_crates[cell] = true
+		set_cell(cell, Cell.FLOOR)
+		crate_hit.emit(cell, 0)
+		crate_broken.emit(cell)
+		return true
+	crate_hp[cell] = remaining
+	crate_hit.emit(cell, remaining)
+	return false
 
 
 func _index(cell: Vector2i) -> int:
