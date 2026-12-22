@@ -10,6 +10,31 @@ const CARD_HEIGHT := 960
 const DEFAULT_EXPORT_DIR := "user://share_cards"
 const OUTCOME_DEATH := -1
 
+# Keep each bridge callback alive until its own share promise settles.
+static var _pending_shares: Dictionary = {}
+static var _share_id := 0
+
+const _INSTALL_SHARE := """
+window.shareDebriefPng = async (encoded, name, finish) => {
+    let data;
+    try {
+        const bytes = Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
+        data = { files: [new File([bytes], name, {type: "image/png"})] };
+        if (!navigator.share || !navigator.canShare?.(data)) {
+            return finish("unsupported");
+        }
+    } catch {
+        return finish("unsupported");
+    }
+    try {
+        await navigator.share(data);
+    } catch (error) {
+        return finish(error?.name || "failed");
+    }
+    finish("shared");
+};
+"""
+
 const _FONT_W := 5
 const _FONT_H := 7
 const _FONT: Dictionary[String, Array] = {
@@ -227,6 +252,27 @@ static func render_png(raw: Dictionary) -> PackedByteArray:
 	return render_image(raw).save_png_to_buffer()
 
 
+static func _finish_share(result: String, download: Callable) -> void:
+	if result != "shared" and result != "AbortError":
+		download.call()
+
+
+static func _share_web(png: PackedByteArray, filename: String) -> void:
+	var download := func() -> void:
+		JavaScriptBridge.download_buffer(png, filename, "image/png")
+	if JavaScriptBridge.eval(_INSTALL_SHARE + "true") != true:
+		download.call()
+		return
+	_share_id += 1
+	var id := _share_id
+	var finish := func(args: Array) -> void:
+		_pending_shares.erase(id)
+		_finish_share(args[0], download)
+	_pending_shares[id] = JavaScriptBridge.create_callback(finish)
+	var window := JavaScriptBridge.get_interface("window")
+	window.shareDebriefPng(Marshalls.raw_to_base64(png), filename, _pending_shares[id])
+
+
 static func export_png(
 	png: PackedByteArray,
 	filename: String,
@@ -235,7 +281,7 @@ static func export_png(
 	if png.is_empty() or filename.is_empty():
 		return ""
 	if OS.has_feature("web"):
-		JavaScriptBridge.download_buffer(png, filename, "image/png")
+		_share_web(png, filename)
 		return filename
 	if fallback_dir.is_empty():
 		return ""
