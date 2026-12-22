@@ -251,9 +251,13 @@ func _setup_goals(check_actors: bool) -> Dictionary[Vector2i, bool]:
 
 
 func _find_next_step() -> Vector2i:
-	var step := _bfs_next_step(_setup_goals(true), true)
+	var step := _bfs_next_step(_setup_goals(true), true, true)
 	if step == cell:
-		step = _bfs_next_step(_setup_goals(false), false)
+		step = _bfs_next_step(_setup_goals(false), false, true)
+	if step == cell:
+		step = _bfs_next_step(_setup_goals(true), true, false)
+	if step == cell:
+		step = _bfs_next_step(_setup_goals(false), false, false)
 	if step == cell or step == _player.cell:
 		return cell
 	if _is_occupied_by_other_actor(step):
@@ -261,9 +265,16 @@ func _find_next_step() -> Vector2i:
 	return step
 
 
-func _bfs_next_step(goals: Dictionary[Vector2i, bool], avoid_actors: bool) -> Vector2i:
+func _bfs_next_step(
+	goals: Dictionary[Vector2i, bool], avoid_actors: bool, avoid_boss_hazards: bool = true
+) -> Vector2i:
 	var blocked := func(tile: Vector2i) -> bool:
-		if tile == _player.cell or _grid.is_hazard_blocked_for_enemy(tile):
+		var hazard := (
+			_grid.is_hazard_blocked_for_enemy(tile)
+			if avoid_boss_hazards
+			else _grid.is_hard_hazard_blocked_for_enemy(tile)
+		)
+		if tile == _player.cell or hazard:
 			return true
 		return avoid_actors and _is_occupied_by_other_actor(tile)
 	var route := DoorBreaking.path(_grid, cell, goals, blocked)

@@ -139,26 +139,40 @@ static func choose_patrol_cell(
 
 
 func _step_toward(target: Vector2i) -> bool:
-	var blocked := func(tile: Vector2i) -> bool:
-		if tile == _player.cell and tile == target:
-			return false
-		if _grid.is_hazard_blocked_for_enemy(tile):
-			return true
-		return tile != target and _is_occupied_by_other_demon(tile)
-	var path := DoorBreaking.path(_grid, cell, {target: true}, blocked, investigating)
+	var path := _path_toward(target, true)
+	var allow_boss_hazard := false
+	if path.is_empty() and not investigating:
+		path = _path_toward(target, false)
+		allow_boss_hazard = not path.is_empty()
 	if investigating:
 		investigate_cell = cell if path.is_empty() else path[-1]
 	if path.is_empty():
 		return false
-	return _try_step(path[0])
+	return _try_step(path[0], allow_boss_hazard)
 
 
-func _try_step(next: Vector2i) -> bool:
-	if (
-		next == _player.cell
-		or _is_occupied_by_other_demon(next)
-		or _grid.is_hazard_blocked_for_enemy(next)
-	):
+func _path_toward(target: Vector2i, avoid_boss_hazards: bool) -> Array[Vector2i]:
+	var blocked := func(tile: Vector2i) -> bool:
+		if tile == _player.cell and tile == target:
+			return false
+		var hazard := (
+			_grid.is_hazard_blocked_for_enemy(tile)
+			if avoid_boss_hazards
+			else _grid.is_hard_hazard_blocked_for_enemy(tile)
+		)
+		if hazard:
+			return true
+		return tile != target and _is_occupied_by_other_demon(tile)
+	return DoorBreaking.path(_grid, cell, {target: true}, blocked, investigating)
+
+
+func _try_step(next: Vector2i, allow_boss_hazard: bool = false) -> bool:
+	var hazard_blocked := (
+		_grid.is_hard_hazard_blocked_for_enemy(next)
+		if allow_boss_hazard
+		else _grid.is_hazard_blocked_for_enemy(next)
+	)
+	if next == _player.cell or _is_occupied_by_other_demon(next) or hazard_blocked:
 		return false
 	facing = _dir_from_offset(next - cell)
 	# The door signal broadcasts noise synchronously to all listeners.

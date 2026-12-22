@@ -187,9 +187,13 @@ func _find_next_step() -> Vector2i:
 					if direct.is_empty() or flank.size() <= direct.size() - 1 + herd_max_extra_steps:
 						return flank[0]
 				break
-	var route := _chase(true, true)
+	var route := _chase(true, true, true)
 	if route.is_empty():
-		route = _chase(false, true)
+		route = _chase(false, true, true)
+	if route.is_empty():
+		route = _chase(true, true, false)
+	if route.is_empty():
+		route = _chase(false, true, false)
 	if route.is_empty() or route[0] == _player.cell or _occupied.has(route[0]):
 		return cell
 	return route[0]
@@ -235,13 +239,18 @@ func _escort_step(allies: Array[DamageableEntity]) -> Vector2i:
 	return _player.cell
 
 
-func _chase(avoid_actors: bool, allow_doors: bool) -> Array[Vector2i]:
+func _chase(avoid_actors: bool, allow_doors: bool, avoid_boss_hazards: bool = true) -> Array[Vector2i]:
 	var blocked := func(tile: Vector2i) -> bool:
 		if tile == _player.cell:
 			return false
 		if not allow_doors and not _grid.is_walkable(tile):
 			return true
-		return _grid.is_hazard_blocked_for_enemy(tile) or (avoid_actors and _occupied.has(tile))
+		var hazard := (
+			_grid.is_hazard_blocked_for_enemy(tile)
+			if avoid_boss_hazards
+			else _grid.is_hard_hazard_blocked_for_enemy(tile)
+		)
+		return hazard or (avoid_actors and _occupied.has(tile))
 	return DoorBreaking.path(_grid, cell, {_player.cell: true}, blocked)
 
 

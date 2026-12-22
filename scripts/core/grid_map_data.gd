@@ -38,6 +38,9 @@ var _cells: PackedByteArray
 var movement_blocker := Vector2i(-1, -1)
 ## Optional predicate func(cell: Vector2i) -> bool marking active hazards enemies avoid.
 var hazard_blocks_enemy: Callable
+## Optional predicate func(cell: Vector2i) -> bool marking ordinary floor hazards enemies
+## never cross (boss hazards are avoided only when another safe route exists).
+var hard_hazard_blocks_enemy: Callable
 
 
 ## Creates a grid with every cell set to fill. Negative dimensions become 0.
@@ -70,9 +73,21 @@ func is_walkable(cell: Vector2i) -> bool:
 	return cell != movement_blocker and is_open(cell)
 
 
-## True when a floor hazard should stop an enemy from choosing `cell` as a step.
+## True when a floor or boss hazard should stop an enemy from choosing `cell` if possible.
 func is_hazard_blocked_for_enemy(cell: Vector2i) -> bool:
 	return hazard_blocks_enemy.is_valid() and bool(hazard_blocks_enemy.call(cell))
+
+
+## True when an ordinary floor hazard forbids an enemy from stepping onto `cell`.
+func is_hard_hazard_blocked_for_enemy(cell: Vector2i) -> bool:
+	if hard_hazard_blocks_enemy.is_valid():
+		return bool(hard_hazard_blocks_enemy.call(cell))
+	if hazard_blocks_enemy.is_valid():
+		var owner: Object = hazard_blocks_enemy.get_object()
+		if owner is HazardField:
+			return (owner as HazardField).hard_blocks_enemy(cell)
+		return bool(hazard_blocks_enemy.call(cell))
+	return false
 
 
 func is_open(cell: Vector2i) -> bool:

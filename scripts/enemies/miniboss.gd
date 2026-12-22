@@ -7,6 +7,7 @@ extends DamageableEntity
 ## Its slam covers the same three-cell arc as the knight's melee.
 
 signal woke_up(miniboss: Miniboss)
+signal vent_triggered(cells: Array[Vector2i])
 
 var facing := Facing.Dir.SOUTH
 var awake := false
@@ -18,6 +19,8 @@ var _player: PlayerState
 var _room: Rect2i
 var _turns_ref: WeakRef
 var _next_move_turn := 0
+var _next_vent_turn := -1
+var _vent_warning := false
 
 
 func _init(
@@ -53,13 +56,30 @@ func take_turn(turn: int) -> void:
 	if not is_alive():
 		return
 	if attack.is_active():
-		attack.advance(turn, _player.cell)
+		if _vent_warning:
+			if attack.is_due(turn):
+				var cells: Array[Vector2i] = []
+				for tile in attack.lane_cells():
+					if _grid.is_walkable(tile):
+						cells.append(tile)
+				_vent_warning = false
+				attack.cancel()
+				if not cells.is_empty():
+					vent_triggered.emit(cells)
+		else:
+			attack.advance(turn, _player.cell)
 		return
 	if not awake:
 		if not BasicDemon.has_line_of_sight(_grid, cell, _player.cell):
 			return
 		awake = true
 		woke_up.emit(self)
+
+	if not guards_currency:
+		if _next_vent_turn < 0:
+			_next_vent_turn = turn + CombatConfig.MINIBOSS_VENT_EVERY_N_TURNS
+		if _try_begin_vent(turn):
+			return
 
 	if _try_begin_slam(turn):
 		return
@@ -77,11 +97,39 @@ func take_turn(turn: int) -> void:
 		_try_begin_slam(turn)
 
 
+## Walkable cells surrounding the Warden that its vent covers.
+func vent_cells() -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			if dx == 0 and dy == 0:
+				continue
+			var tile := cell + Vector2i(dx, dy)
+			if _grid.is_walkable(tile):
+				cells.append(tile)
+	return cells
+
+
+## Starts the telegraphed vent warning around the Warden when its vent timer is ready.
+func _try_begin_vent(turn: int) -> bool:
+	if turn < _next_vent_turn:
+		return false
+	var cells := vent_cells()
+	if cells.is_empty():
+		return false
+	if not attack.begin(cell, cells, CombatConfig.HAZARD_DAMAGE_HALF_HEARTS, turn):
+		return false
+	_vent_warning = true
+	_next_vent_turn = turn + CombatConfig.MINIBOSS_VENT_EVERY_N_TURNS
+	return true
+
+
 ## Starts the slam warning when the knight is in the current arc. Returns true if it did.
 func _try_begin_slam(turn: int) -> bool:
 	var arc := PlayerAttacks.melee_cells_for(cell, facing)
 	if not arc.has(_player.cell):
 		return false
+	_vent_warning = false
 	attack.begin(cell, arc, CombatConfig.ELITE_OR_MINIBOSS_DAMAGE_HALF_HEARTS, turn)
 	return true
 
@@ -129,17 +177,24 @@ func _get_turn_manager() -> TurnManager:
 
 
 func _on_died() -> void:
+	_vent_warning = false
 	var turns := _get_turn_manager()
 	if turns != null:
 		turns.unregister_actor(self)
 
 
 func to_dict() -> Dictionary:
-	return {
+	var data := {
 		"kind": "currency_miniboss" if guards_currency else "miniboss", "cell": [cell.x, cell.y], "hp": hp, "facing": facing,
 		"awake": awake, "warning": attack.to_dict(),
 		"next_move_turn": _next_move_turn,
 	}
+	if not guards_currency:
+		if _next_vent_turn >= 0:
+			data["next_vent_turn"] = _next_vent_turn
+		if _vent_warning and attack.is_active():
+			data["vent_warning"] = true
+	return data
 
 
 func restore_state(data: Dictionary, _turn: int) -> void:
@@ -147,4 +202,6 @@ func restore_state(data: Dictionary, _turn: int) -> void:
 	facing = int(data.facing) as Facing.Dir
 	awake = data.awake
 	_next_move_turn = int(data.next_move_turn)
+	_next_vent_turn = int(data.get("next_vent_turn", -1))
 	attack.restore_warning(data.warning, _turn)
+	_vent_warning = bool(data.get("vent_warning", false)) and attack.is_active()

@@ -543,6 +543,7 @@ func _enter_floor(state: Dictionary = {}) -> void:
 		floor_data = state.floor
 	noise_bus.grid = floor_data.grid
 	floor_data.grid.hazard_blocks_enemy = hazard_field.blocks_enemy
+	floor_data.grid.hard_hazard_blocks_enemy = hazard_field.hard_blocks_enemy
 	player = PlayerState.new(floor_data.start_cell)
 	if not state.is_empty():
 		player.cell = state.cell
@@ -755,6 +756,15 @@ func _spawn_enemies(state: Dictionary) -> void:
 		add_hazard(acid)
 		if pool.get("step_hit", false):
 			hazard_field.mark_step_hit(acid, tile)
+	for row: Dictionary in state.get("boss_hazards", []):
+		var cells: Array[Vector2i] = []
+		for pair: Array in row.cells:
+			cells.append(Vector2i(pair[0], pair[1]))
+		var kind := BossHazard.kind_from_name(String(row.kind))
+		var boss_hazard := BossHazard.new(cells, kind as BossHazard.Kind, int(row.remaining))
+		add_hazard(boss_hazard)
+		if row.has("step_hit"):
+			hazard_field.mark_step_hit(boss_hazard, Vector2i(row.step_hit[0], row.step_hit[1]))
 	is_miniboss_defeated = state.miniboss_defeated
 	is_boss_defeated = state.boss_defeated
 	var groups := {}
@@ -862,6 +872,10 @@ func register_enemy(
 	elif enemy is Grenadier:
 		enemy.acid_spawned.connect(_add_acid_pools)
 		enemy.grenade_landed.connect(_on_grenade_landed)
+	elif enemy is FinalBoss:
+		enemy.lane_hazard_spawned.connect(_on_boss_lane_hazard)
+	elif enemy is Miniboss and not enemy.guards_currency:
+		enemy.vent_triggered.connect(_on_warden_vent)
 	if (
 		enemy is Elite
 		or enemy is Carrier
@@ -892,6 +906,27 @@ func _add_acid_pool(tile: Vector2i) -> void:
 			hazard.remaining = maxi(hazard.remaining, CombatConfig.ACID_TURNS)
 			return
 	add_hazard(AcidPool.new(tile))
+
+
+func _on_boss_lane_hazard(cells: Array[Vector2i]) -> void:
+	_add_boss_hazard(cells, BossHazard.Kind.BOSS_LANE)
+
+
+func _on_warden_vent(cells: Array[Vector2i]) -> void:
+	_add_boss_hazard(cells, BossHazard.Kind.WARDEN_VENT)
+
+
+func _add_boss_hazard(cells: Array[Vector2i], kind: BossHazard.Kind) -> void:
+	if cells.is_empty():
+		return
+	for existing: Hazard in hazard_field.hazards.duplicate():
+		if existing is BossHazard and existing.kind == kind:
+			for tile in cells:
+				existing.cells.erase(tile)
+			if existing.cells.is_empty():
+				hazard_field.hazards.erase(existing)
+	var hazard := BossHazard.new(cells, kind, -1, true)
+	add_hazard(hazard)
 
 
 func _update_fear() -> void:
