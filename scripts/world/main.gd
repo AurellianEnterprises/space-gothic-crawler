@@ -921,6 +921,13 @@ func register_enemy(
 		enemy.attack.hit_player.connect(apply_hit_to_player)
 	else:
 		enemy.connect(&"attacked_player", _on_enemy_attacked_player)
+	if (
+		enemy is Carrier
+		or enemy is Miniboss
+		or enemy is RangedUnit
+		or enemy is FinalBoss
+	):
+		enemy.attack.resolved.connect(_on_enemy_telegraph_resolved.bind(weakref(enemy)))
 
 
 func _leave_acid(source: WeakRef) -> void:
@@ -1645,6 +1652,108 @@ func _on_hazard_phase_entered(phase: Hazard.Phase) -> void:
 func _on_grenade_landed(grenade_type: Grenadier.Type, cells: Array[Vector2i]) -> void:
 	_attack_effects.show_grenade(grenade_type, cells)
 	sound.play(&"grenade_blast")
+	if grenade_type != Grenadier.Type.ACID:
+		_damage_crates_from_grenade(cells)
+
+
+func _on_enemy_telegraph_resolved(_hit: bool, source: WeakRef) -> void:
+	var enemy := source.get_ref() as DamageableEntity
+	if enemy == null or floor_data == null:
+		return
+	var attack: TelegraphedAttack = enemy.get(&"attack")
+	if attack == null:
+		return
+	var cells := attack.last_cells()
+	var half_points := CombatConfig.enemy_crate_damage_half_points(attack.last_damage())
+	if cells.is_empty() or half_points <= 0:
+		return
+	if enemy is Carrier or enemy is Miniboss:
+		_damage_crates_in_cells(cells, half_points)
+	elif enemy is FinalBoss:
+		if (enemy as FinalBoss).is_lane_warning():
+			_damage_crate_along_shot(
+				enemy, attack.last_origin(), cells, CombatConfig.BOSS_LANE_RANGE, half_points
+			)
+		else:
+			_damage_crates_in_cells(cells, half_points)
+	elif enemy is DiagonalShooter:
+		_damage_crate_along_shot(
+			enemy, attack.last_origin(), cells, CombatConfig.DIAGONAL_SHOOTER_RANGE, half_points
+		)
+	elif enemy is RangedUnit:
+		_damage_crate_along_shot(
+			enemy, attack.last_origin(), cells, CombatConfig.RANGED_UNIT_RANGE, half_points
+		)
+
+
+func _damage_crates_in_cells(cells: Array[Vector2i], half_points: int) -> void:
+	var seen: Dictionary[Vector2i, bool] = {}
+	for cell in cells:
+		if seen.has(cell):
+			continue
+		seen[cell] = true
+		floor_data.grid.damage_crate(cell, half_points)
+
+
+func _damage_crate_along_shot(
+	shooter: DamageableEntity,
+	origin: Vector2i,
+	cells: Array[Vector2i],
+	max_range: int,
+	half_points: int
+) -> void:
+	var grid := floor_data.grid
+	var step := (cells[0] - origin).sign()
+	if step == Vector2i.ZERO:
+		return
+	var diagonal := step.x != 0 and step.y != 0
+	var at := origin
+	for next in cells:
+		if diagonal and _is_diagonal_squeeze(grid, at, next):
+			return
+		if grid.cover.get(next) == GridMapData.Cover.CRATE:
+			grid.damage_crate(next, half_points)
+			return
+		if not grid.is_open(next):
+			return
+		if shooter is DiagonalShooter and _other_enemy_at(next, shooter):
+			return
+		at = next
+	var beyond := at + step
+	var distance := maxi(absi(beyond.x - origin.x), absi(beyond.y - origin.y))
+	if distance > max_range:
+		return
+	if diagonal and _is_diagonal_squeeze(grid, at, beyond):
+		return
+	grid.damage_crate(beyond, half_points)
+
+
+func _damage_crates_from_grenade(cells: Array[Vector2i]) -> void:
+	if floor_data == null:
+		return
+	var targets: Dictionary[Vector2i, bool] = {}
+	for cell in cells:
+		targets[cell] = true
+		for neighbor in floor_data.grid.get_neighbors(cell):
+			targets[neighbor] = true
+	var half_points := CombatConfig.enemy_crate_damage_half_points(
+		CombatConfig.GRENADIER_DAMAGE_HALF_HEARTS
+	)
+	for cell: Vector2i in targets:
+		floor_data.grid.damage_crate(cell, half_points)
+
+
+static func _is_diagonal_squeeze(grid: GridMapData, from: Vector2i, to: Vector2i) -> bool:
+	return not grid.is_open(Vector2i(to.x, from.y)) and not grid.is_open(Vector2i(from.x, to.y))
+
+
+func _other_enemy_at(cell: Vector2i, shooter: DamageableEntity) -> bool:
+	if player != null and cell == player.cell:
+		return false
+	for other in enemies:
+		if other != shooter and other.is_alive() and other.cell == cell:
+			return true
+	return false
 
 
 func _on_upgrade_bought(_basket: Array[StringName]) -> void:

@@ -54,6 +54,11 @@ func blocks_cell(target: Vector2i) -> bool:
 	return is_alive() and cell == target
 
 
+## True while the active (or just-resolving) warning is a lane shot rather than an arc slam.
+func is_lane_warning() -> bool:
+	return _lane_warning
+
+
 ## NoiseBus hook: turn to face the noise. The boss never leaves the beacon room to
 ## investigate, and an attack it has already warned for keeps its cells.
 func on_noise(source_cell: Vector2i, _loudness: int) -> void:

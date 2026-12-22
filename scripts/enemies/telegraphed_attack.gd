@@ -10,6 +10,9 @@ var _origin: Vector2i
 var _damage: int
 var _due: int
 var _dead := false
+var _last_origin: Vector2i
+var _last_cells: Array[Vector2i] = []
+var _last_damage := 0
 ## Lane color on the board; set once by the owning enemy.
 var style := TelegraphBoard.Style.DEFAULT
 
@@ -58,6 +61,9 @@ func advance(turn: int, player_cell: Vector2i, reaches: bool = true) -> bool:
 	var hit := reaches and _board.covers(get_instance_id(), player_cell)
 	var damage := _damage
 	var source := _from_cell(player_cell)
+	_last_origin = _origin
+	_last_cells = _board.warning_cells(get_instance_id())
+	_last_damage = damage
 	cancel()
 	if hit:
 		hit_player.emit(damage, source)
@@ -75,6 +81,21 @@ func lane_cells() -> Array[Vector2i]:
 	if not is_active():
 		return []
 	return _board.warning_cells(get_instance_id())
+
+
+## Origin of the most recently resolved warning.
+func last_origin() -> Vector2i:
+	return _last_origin
+
+
+## Locked cells of the most recently resolved warning, in order from the origin outward.
+func last_cells() -> Array[Vector2i]:
+	return _last_cells.duplicate()
+
+
+## Damage (in half-hearts) of the most recently resolved warning.
+func last_damage() -> int:
+	return _last_damage
 
 
 func cancel() -> void:
