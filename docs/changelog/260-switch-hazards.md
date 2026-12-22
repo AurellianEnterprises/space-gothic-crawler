@@ -16,7 +16,8 @@ Hazards, hazard placement, interact handling in `main.gd`, hazard view, run snap
 ## Tests run
 - Import + script error scan: clean.
 - `tests/hazards/test_switch_hazard.gd`: 7/7 pass (dormant never ON, activation and cycle, damage to knight and enemies, restore, deterministic placement with path check, console interact plus snapshot round-trip and legacy save).
-- Full suite: only `tests/gen/test_seed_regression.gd` fails, because floors 4+ now gain a `SwitchHazard` entry in the fingerprint. The stored fingerprints still need to be refreshed on purpose.
+- `tests/gen/seed_fingerprints.json` was refreshed on purpose by the owner. A word-level `git diff` of that commit shows only 42 added `SwitchHazard[...]` tokens and nothing removed or changed.
+- Full suite after merging `main` (crates, Lunge and others): 96 scripts, 845/845 pass.
 
 ## Risks / follow-ups
-- Seed fingerprints for floors 4+ should change only by the added `SwitchHazard[...]` entry, because the switch is placed last on its own stream. Check this in the JSON diff when the fingerprints are refreshed.
+- Floors 4+ change only by the added switch entry, because the switch is placed last on its own RNG stream.
