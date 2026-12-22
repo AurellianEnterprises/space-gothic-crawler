@@ -366,7 +366,10 @@ func _apply_run_snapshot_with_defaults(state: Dictionary) -> void:
 		_player_input.set_ranged_aiming(false, true)
 		_player_input.set_process_unhandled_input(false)
 		_movement_range_view.clear()
-		_ending.open(EndingRules.kind_for(sanctification.sanctified_count()), sanctification)
+		_ending.open(
+			EndingRules.kind_for(sanctification.sanctified_count(), offer_accepted),
+			sanctification
+		)
 		_action_buttons.set_interact_available(can_interact())
 		_potion_button.set_available(_can_drink_potion())
 
@@ -1054,9 +1057,12 @@ func _try_light_beacon() -> bool:
 	_movement_range_view.clear()
 	_clear_active_slot()
 	var count := sanctification.sanctified_count()
-	var kind := EndingRules.kind_for(count)
+	var kind := EndingRules.kind_for(count, offer_accepted)
 	if _is_saving() and not _is_run_tuned():
-		save_slots.record_win(active_slot, kind)
+		if kind == EndingRules.Kind.ANTICHRIST:
+			save_slots.record_loss(active_slot)
+		else:
+			save_slots.record_win(active_slot, kind)
 	_ending.open(kind, sanctification)
 	sound.play(&"victory")
 	run_won.emit(kind, count)
