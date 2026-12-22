@@ -102,7 +102,7 @@ static func capture(main: Node) -> Dictionary:
 		"fire_vent_phases": fire_vent_phases,
 		"breach_phases": breach_phases,
 		"spike_cells": spike_cells,
-		"with_cover": not main.floor_data.grid.cover.is_empty(),
+		"with_cover": not main.floor_data.grid.cover.is_empty() or not main.floor_data.grid.broken_crates.is_empty(),
 		"room_mix": main.floor_data.room_mix,
 		"demon_packs": main.floor_data.demon_packs,
 		"swarm_rooms": main.floor_data.swarm_rooms,
@@ -145,6 +145,12 @@ static func capture(main: Node) -> Dictionary:
 		snapshot.offer_pending = true
 	if not pools.is_empty():
 		snapshot.acid_pools = pools
+	var crate_hp := _capture_crate_hp(main.floor_data.grid)
+	if not crate_hp.is_empty():
+		snapshot.crate_hp = crate_hp
+	var broken_crates := _capture_broken_crates(main.floor_data.grid)
+	if not broken_crates.is_empty():
+		snapshot.broken_crates = broken_crates
 	return snapshot
 
 
@@ -470,7 +476,7 @@ static func _parse_with_defaults(data: Variant) -> Dictionary:
 		if dict.has("acid_pools"):
 			return _fail()
 		# Preserve the floor-start contract without accepting a mislabelled mid-floor save.
-		for field in floor_fields + ["doors", "electric_phases", "fire_vent_phases", "breach_phases", "spike_cells", "chests", "potions"]:
+		for field in floor_fields + ["doors", "electric_phases", "fire_vent_phases", "breach_phases", "spike_cells", "chests", "potions", "crate_hp", "broken_crates"]:
 			if dict.has(field):
 				return _fail()
 		state.run_won = false
@@ -555,6 +561,8 @@ static func _parse_with_defaults(data: Variant) -> Dictionary:
 			if not _pair(coords) or Vector2i(coords[0], coords[1]) != spikes[i].cells[0]:
 				return _fail()
 	# Legacy v2 saves from before placement keep the floor-start phases.
+	if not _apply_crates(dict, terrain.grid):
+		return _fail()
 	var sanctified := seen_floors.has(floor_index)
 	if demo != null and sanctified:
 		demo.sanctify(terrain.grid)
@@ -886,6 +894,69 @@ static func _apply_fire_vent_phases(raw: Variant, vents: Array[FireVent]) -> boo
 			return false
 	for index in vents.size():
 		vents[index] = FireVent.new(vents[index].cells[0], int(raw[index]))
+	return true
+
+
+static func _capture_crate_hp(grid: GridMapData) -> Array:
+	var cells: Array[Vector2i] = []
+	for cell: Vector2i in grid.crate_hp:
+		cells.append(cell)
+	cells.sort()
+	var result: Array = []
+	for cell: Vector2i in cells:
+		result.append({"cell": [cell.x, cell.y], "hp": grid.crate_hp[cell]})
+	return result
+
+
+static func _capture_broken_crates(grid: GridMapData) -> Array:
+	var cells: Array[Vector2i] = []
+	for cell: Vector2i in grid.broken_crates:
+		cells.append(cell)
+	cells.sort()
+	var result: Array = []
+	for cell: Vector2i in cells:
+		result.append([cell.x, cell.y])
+	return result
+
+
+static func _apply_crates(dict: Dictionary, grid: GridMapData) -> bool:
+	var max_hp := CombatConfig.crate_max_half_points()
+	var damaged: Dictionary[Vector2i, int] = {}
+	var raw_hp: Variant = dict.get("crate_hp", [])
+	if not raw_hp is Array:
+		return false
+	for entry: Variant in raw_hp:
+		if not entry is Dictionary or not _pair(entry.get("cell")) or not _is_int(entry.get("hp")):
+			return false
+		var hp := int(entry.hp)
+		if hp < 1 or hp >= max_hp:
+			return false
+		var cell := Vector2i(entry.cell[0], entry.cell[1])
+		if not grid.cover.has(cell) or grid.cover[cell] != GridMapData.Cover.CRATE:
+			return false
+		if damaged.has(cell):
+			return false
+		damaged[cell] = hp
+	var broken: Dictionary[Vector2i, bool] = {}
+	var raw_broken: Variant = dict.get("broken_crates", [])
+	if not raw_broken is Array:
+		return false
+	for entry: Variant in raw_broken:
+		if not _pair(entry):
+			return false
+		var cell := Vector2i(entry[0], entry[1])
+		if not grid.cover.has(cell) or grid.cover[cell] != GridMapData.Cover.CRATE:
+			return false
+		if broken.has(cell) or damaged.has(cell):
+			return false
+		broken[cell] = true
+	for cell: Vector2i in damaged:
+		grid.crate_hp[cell] = damaged[cell]
+	for cell: Vector2i in broken:
+		grid.cover.erase(cell)
+		grid.crate_hp.erase(cell)
+		grid.broken_crates[cell] = true
+		grid.set_cell(cell, GridMapData.Cell.FLOOR)
 	return true
 
 

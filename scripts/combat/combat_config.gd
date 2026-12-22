@@ -81,6 +81,19 @@ static var HAZARD_ON_TURNS: int = 1
 static var HAZARD_DAMAGE_HALF_HEARTS: int = 1
 static var HAZARD_ENEMY_DAMAGE: int = 1
 
+# --- Destructible crates ---
+
+## Base melee hits needed to break a crate. Crate HP is kept in half-points
+## (2 half-points per knight-damage point) so 1.5x enemy damage stays exact.
+const CRATE_HP_IN_MELEE_HITS: int = 2
+## Enemy attacks deal damage_half_hearts * ENEMY_CRATE_DAMAGE_NUMERATOR half-points (3/2 = 1.5x).
+static var ENEMY_CRATE_DAMAGE_NUMERATOR: int = 3
+
+
+## Maximum crate HP in half-points (base: 2 * 4 * 2 = 16).
+static func crate_max_half_points() -> int:
+	return CRATE_HP_IN_MELEE_HITS * MELEE_DAMAGE * 2
+
 # --- Player attacks ---
 
 static var DASH_COOLDOWN_TURNS: int = 4
