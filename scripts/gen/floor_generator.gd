@@ -16,7 +16,8 @@ static func generate(
 	floor_index: int,
 	with_cover: bool = true,
 	currency_chance: float = RewardConfig.CURRENCY_MINIBOSS_BASE_CHANCE,
-	room_mix: bool = true
+	room_mix: bool = true,
+	secret_chance: float = 0.0
 ) -> FloorData:
 	assert(floor_index >= 1 and floor_index <= 10)
 	var service := RngServiceScript.new()
@@ -66,6 +67,8 @@ static func generate(
 	_choose_currency_room(data, service.stream(&"currency_miniboss"), currency_chance)
 	if with_cover and floor_index >= 3:
 		_place_cover(data, floor_index, service.stream(&"cover"))
+	if floor_index >= 3 and secret_chance > 0.0:
+		_choose_secret_room(data, service.stream(&"secret_miniboss"), secret_chance)
 	service.free()
 	return data
 
@@ -159,6 +162,22 @@ static func _choose_currency_room(
 		var pick := rng.randi_range(0, candidates.size() - 1)
 		data.currency_room = candidates[pick]
 		data.currency_door = doors[pick]
+
+
+static func _choose_secret_room(data: FloorData, rng: RandomNumberGenerator, chance: float) -> void:
+	if rng.randi_range(0, 99) >= roundi(chance * 100):
+		return
+	var found := _currency_room_candidates(data)
+	var rooms: Array[Rect2i] = found.rooms
+	var doors: Array[Vector2i] = found.doors
+	var used := rooms.find(data.currency_room)
+	if used >= 0:
+		rooms.remove_at(used)
+		doors.remove_at(used)
+	if not rooms.is_empty():
+		var pick := rng.randi_range(0, rooms.size() - 1)
+		data.secret_room = rooms[pick]
+		data.secret_door = doors[pick]
 
 
 static func _roll_currency_chance(rng: RandomNumberGenerator, chance: float) -> bool:

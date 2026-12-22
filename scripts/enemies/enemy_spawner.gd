@@ -394,6 +394,9 @@ static func from_dict(
 			var g_type := Grenadier.type_from_name(String(row.grenade_type))
 			var acid_seed := Grenadier.floor_acid_seed(run_seed, floor_index)
 			enemy = Grenadier.new(cell, grid, player, board, g_type as Grenadier.Type, acid_seed)
+		"secret_miniboss":
+			enemy = Miniboss.new(cell, grid, player, board, floor_data.secret_room)
+			enemy.guards_secret = true
 		"currency_miniboss":
 			enemy = Miniboss.new(cell, grid, player, board, floor_data.currency_room)
 			enemy.guards_currency = true

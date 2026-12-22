@@ -48,7 +48,7 @@ func advance() -> void:
 func is_immune(enemy: DamageableEntity) -> bool:
 	if kind == Kind.BOSS_LANE:
 		return enemy is FinalBoss
-	return enemy is Miniboss and not enemy.guards_currency
+	return enemy is Miniboss and not enemy.is_optional()
 
 
 static func kind_name(hazard_kind: Kind) -> String:

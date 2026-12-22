@@ -12,6 +12,7 @@ signal vent_triggered(cells: Array[Vector2i])
 var facing := Facing.Dir.SOUTH
 var awake := false
 var guards_currency := false
+var guards_secret := false
 var attack: TelegraphedAttack
 
 var _grid: GridMapData
@@ -75,7 +76,7 @@ func take_turn(turn: int) -> void:
 		awake = true
 		woke_up.emit(self)
 
-	if not guards_currency:
+	if not is_optional():
 		if _next_vent_turn < 0:
 			_next_vent_turn = turn + CombatConfig.MINIBOSS_VENT_EVERY_N_TURNS
 		if _try_begin_vent(turn):
@@ -183,13 +184,20 @@ func _on_died() -> void:
 		turns.unregister_actor(self)
 
 
+func is_optional() -> bool:
+	return guards_currency or guards_secret
+
+
 func to_dict() -> Dictionary:
+	var kind := "currency_miniboss" if guards_currency else "miniboss"
+	if guards_secret:
+		kind = "secret_miniboss"
 	var data := {
-		"kind": "currency_miniboss" if guards_currency else "miniboss", "cell": [cell.x, cell.y], "hp": hp, "facing": facing,
+		"kind": kind, "cell": [cell.x, cell.y], "hp": hp, "facing": facing,
 		"awake": awake, "warning": attack.to_dict(),
 		"next_move_turn": _next_move_turn,
 	}
-	if not guards_currency:
+	if not is_optional():
 		if _next_vent_turn >= 0:
 			data["next_vent_turn"] = _next_vent_turn
 		if _vent_warning and attack.is_active():

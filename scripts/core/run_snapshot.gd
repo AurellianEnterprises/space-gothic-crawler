@@ -171,6 +171,10 @@ static func capture(main: Node) -> Dictionary:
 		snapshot.switch_hazard = switch_state
 	if not sawblade_state.is_empty():
 		snapshot.sawblade = sawblade_state
+	if main.floor_data.secret_room.has_area():
+		var chest_cell: Vector2i = main.floor_data.secret_chest
+		var potion_cell: Vector2i = main.floor_data.secret_potion
+		snapshot.secret_room = [[chest_cell.x, chest_cell.y], [potion_cell.x, potion_cell.y]]
 	var crate_hp := _capture_crate_hp(main.floor_data.grid)
 	if not crate_hp.is_empty():
 		snapshot.crate_hp = crate_hp
@@ -539,7 +543,22 @@ static func _parse_with_defaults(data: Variant) -> Dictionary:
 	var room_mix: Variant = dict.get("room_mix", false)
 	if not room_mix is bool:
 		return _fail()
-	var terrain := FloorGenerator.generate(seed_value, floor_index, with_cover, currency_chance, room_mix)
+	# Replay the successful private roll without consulting the knight's current health.
+	var terrain := FloorGenerator.generate(
+		seed_value, floor_index, with_cover, currency_chance, room_mix,
+		1.0 if dict.has("secret_room") else 0.0
+	)
+	if dict.has("secret_room"):
+		var loot: Variant = dict.secret_room
+		if not loot is Array or loot.size() != 2 or not _pair(loot[0]) or not _pair(loot[1]):
+			return _fail()
+		terrain.secret_chest = Vector2i(loot[0][0], loot[0][1])
+		terrain.secret_potion = Vector2i(loot[1][0], loot[1][1])
+		if terrain.secret_chest == terrain.secret_potion:
+			return _fail()
+		for tile in [terrain.secret_chest, terrain.secret_potion]:
+			if not terrain.secret_room.has_point(tile) or terrain.grid.get_cell(tile) != GridMapData.Cell.FLOOR:
+				return _fail()
 	if not dict.get("demon_packs", false) is bool:
 		return _fail()
 	terrain.demon_packs = dict.get("demon_packs", false)
@@ -631,6 +650,22 @@ static func _parse_with_defaults(data: Variant) -> Dictionary:
 	var potions: Variant = dict.get("potions", [])
 	if not _valid_potions(potions, terrain, demo, electric, vents, breaches, spikes, chests):
 		return _fail()
+	# The reward chest persists after opening, so exactly one of chest and guard must exist.
+	if terrain.secret_room.has_area():
+		var guarded := false
+		for actor: Dictionary in dict.enemies:
+			if actor.kind == "secret_miniboss":
+				guarded = true
+		var rewarded := false
+		for entry: Dictionary in chests:
+			if Vector2i(entry.cell[0], entry.cell[1]) == terrain.secret_chest:
+				rewarded = true
+		if guarded == rewarded:
+			return _fail()
+		if guarded:
+			for pair: Array in potions:
+				if Vector2i(pair[0], pair[1]) == terrain.secret_potion:
+					return _fail()
 	# Saves from before switch hazards keep their current floor without one.
 	var machinery: SwitchHazard = null
 	if dict.has("switch_hazard"):
@@ -639,7 +674,9 @@ static func _parse_with_defaults(data: Variant) -> Dictionary:
 			return _fail()
 		var switch_occupied := occupied.duplicate()
 		for row: Dictionary in chests:
-			switch_occupied.append(Vector2i(row.cell[0], row.cell[1]))
+			var tile := Vector2i(row.cell[0], row.cell[1])
+			if tile != terrain.secret_chest:
+				switch_occupied.append(tile)
 		var others: Array[Hazard] = []
 		others.append_array(electric)
 		others.append_array(vents)
@@ -662,7 +699,9 @@ static func _parse_with_defaults(data: Variant) -> Dictionary:
 			return _fail()
 		var blade_occupied := occupied.duplicate()
 		for row: Dictionary in chests:
-			blade_occupied.append(Vector2i(row.cell[0], row.cell[1]))
+			var tile := Vector2i(row.cell[0], row.cell[1])
+			if tile != terrain.secret_chest:
+				blade_occupied.append(tile)
 		# Block what a fresh floor had at placement time, even if an older save dropped it.
 		var placed: Array[Hazard] = []
 		placed.append_array(electric)
@@ -744,12 +783,14 @@ static func _valid_roster(
 		"ranged": CombatConfig.RANGED_UNIT_HP, "grenadier": CombatConfig.GRENADIER_HP,
 		"miniboss": CombatConfig.MINIBOSS_HP, "diagonal": CombatConfig.DIAGONAL_SHOOTER_HP,
 		"currency_miniboss": CombatConfig.MINIBOSS_HP,
+		"secret_miniboss": CombatConfig.MINIBOSS_HP,
 		"boss": CombatConfig.BOSS_HP, "elite": CombatConfig.ELITE_HP,
 		"slow_swipe": CombatConfig.SLOW_SWIPE_HP,
 	}
 	var elites := 0
 	var swipers := 0
 	var carriers := 0
+	var secret_guards := 0
 	var currency_guards := 0
 	var wardens := 0
 	var bosses := 0
@@ -763,7 +804,7 @@ static func _valid_roster(
 		var frozen: Variant = row.get("frozen_turns", 0)
 		if not _is_int(frozen) or frozen < 0 or frozen > FreezeAbility.DURATION:
 			return false
-		if frozen > 0 and row.kind in ["boss", "miniboss", "currency_miniboss"]:
+		if frozen > 0 and row.kind in ["boss", "miniboss", "currency_miniboss", "secret_miniboss"]:
 			return false
 		var hp_limit: int = max_hp[row.kind]
 		if row.kind == "elite":
@@ -785,8 +826,12 @@ static func _valid_roster(
 			return false
 		occupied[cell] = true
 		var tier := RewardConfig.Tier.NORMAL
-		if row.kind in ["miniboss", "currency_miniboss"]:
-			if row.kind == "currency_miniboss":
+		if row.kind in ["miniboss", "currency_miniboss", "secret_miniboss"]:
+			if row.kind == "secret_miniboss":
+				secret_guards += 1
+				if secret_guards > 1 or not terrain.secret_room.has_point(cell):
+					return false
+			elif row.kind == "currency_miniboss":
 				currency_guards += 1
 				if currency_guards > 1 or data.get("currency_reward_granted", false) \
 						or not terrain.currency_room.has_point(cell):
