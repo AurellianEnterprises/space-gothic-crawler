@@ -549,6 +549,8 @@ func _enter_floor(state: Dictionary = {}) -> void:
 		player.facing = state.facing
 	var sector := SectorConfig.for_floor(floor_index)
 	floor_data.grid.door_broken.connect(_on_door_broken)
+	floor_data.grid.crate_hit.connect(_on_crate_hit)
+	floor_data.grid.crate_broken.connect(_on_crate_broken)
 	_floor_view.show_grid(floor_data.grid, sector)
 	_corruption_view.show_corruption(floor_data.grid, streak_difficulty)
 	_sector_icon.texture = load(sector["icon"])
@@ -1044,6 +1046,30 @@ func _on_door_broken(target: Vector2i) -> void:
 	if not _restoring:
 		sound.play(&"door_break")
 	noise_bus.emit_noise(target, CombatConfig.DOOR_BREAK_NOISE)
+
+
+func _on_crate_hit(_cell: Vector2i, remaining_half_points: int) -> void:
+	_floor_view.refresh_cover()
+	if remaining_half_points > 0 and not _restoring:
+		sound.play(&"enemy_hit")
+
+
+## A broken crate shows the floor, puffs debris, plays its cue and rolls its fixed drop once.
+func _on_crate_broken(cell: Vector2i) -> void:
+	_floor_view.update_cell(cell, GridMapData.Cell.FLOOR)
+	_floor_view.refresh_cover()
+	if _restoring:
+		return
+	_attack_effects.add_child(DustEffect.new(cell))
+	sound.play(&"crate_break")
+	match CrateDrops.roll(run_seed, floor_index, cell):
+		CrateDrops.Drop.POTION:
+			potions.append(HealingPotion.new(cell))
+			_potion_view.show_potions(potions)
+		CrateDrops.Drop.CURRENCY:
+			var amount := RewardConfig.CRATE_KILL_CURRENCY
+			if currency.add(amount):
+				_attack_effects.show_currency_gain(cell, amount)
 
 
 func _try_toggle_door() -> bool:

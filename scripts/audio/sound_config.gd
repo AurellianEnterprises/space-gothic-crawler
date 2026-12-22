@@ -35,6 +35,7 @@ const IDS: Array[StringName] = [
 	&"enemy_wake",
 	&"hazard_warn",
 	&"hazard_on",
+	&"crate_break",
 ]
 
 ## Tone specs for each placeholder sound.
@@ -177,6 +178,11 @@ const _DEFINITIONS: Dictionary[StringName, Variant] = {
 		"wave": &"square",
 		"gain": 0.32,
 		"notes": [[540.0, 360.0, 0.05], [360.0, 240.0, 0.07]],
+	},
+	&"crate_break": {
+		"wave": &"square",
+		"gain": 0.34,
+		"notes": [[720.0, 300.0, 0.03], [420.0, 160.0, 0.04], [240.0, 90.0, 0.07]],
 	},
 }
 
