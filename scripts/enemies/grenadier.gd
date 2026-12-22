@@ -426,6 +426,10 @@ func _step_to_range() -> bool:
 		return tile != _player.cell and (_occupied(tile, actors) or _grid.is_hazard_blocked_for_enemy(tile))
 	var route := DoorBreaking.path(_grid, cell, {_player.cell: true}, blocked)
 	if route.is_empty():
+		var cross_boss := func(tile: Vector2i) -> bool:
+			return tile != _player.cell and (_occupied(tile, actors) or _grid.is_hard_hazard_blocked_for_enemy(tile))
+		route = DoorBreaking.path(_grid, cell, {_player.cell: true}, cross_boss)
+	if route.is_empty():
 		return false
 	var next := route[0]
 	if _grid.get_cell(next) == GridMapData.Cell.DOOR_CLOSED:

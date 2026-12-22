@@ -133,25 +133,40 @@ func _choose_step(distance: int) -> Vector2i:
 	if goals.is_empty():
 		return super(distance)
 	var knight := _player.cell
+	var route := _route_to_goals(goals, actors, knight, true)
+	if route.is_empty():
+		route = _route_to_goals(goals, actors, knight, false)
+	if route.is_empty():
+		return super(distance)
+	return route[0]
+
+
+func _route_to_goals(
+	goals: Dictionary, actors: Array[Object], knight: Vector2i, avoid_boss_hazards: bool
+) -> Array[Vector2i]:
 	var off_lines := func(tile: Vector2i) -> bool:
+		var hazard := (
+			_grid.is_hazard_blocked_for_enemy(tile)
+			if avoid_boss_hazards
+			else _grid.is_hard_hazard_blocked_for_enemy(tile)
+		)
 		return (
 			tile.x == knight.x
 			or tile.y == knight.y
 			or _blocked_by_other(tile, actors)
-			or _grid.is_hazard_blocked_for_enemy(tile)
+			or hazard
 		)
 	var route := DoorBreaking.path(_grid, cell, goals, off_lines)
 	if route.is_empty():
 		var any_route := func(tile: Vector2i) -> bool:
-			return (
-				tile == knight
-				or _blocked_by_other(tile, actors)
-				or _grid.is_hazard_blocked_for_enemy(tile)
+			var hazard := (
+				_grid.is_hazard_blocked_for_enemy(tile)
+				if avoid_boss_hazards
+				else _grid.is_hard_hazard_blocked_for_enemy(tile)
 			)
+			return tile == knight or _blocked_by_other(tile, actors) or hazard
 		route = DoorBreaking.path(_grid, cell, goals, any_route)
-	if route.is_empty():
-		return super(distance)
-	return route[0]
+	return route
 
 
 func _blocked_by_other(tile: Vector2i, actors: Array[Object]) -> bool:

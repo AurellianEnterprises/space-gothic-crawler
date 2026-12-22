@@ -179,18 +179,22 @@ func _find_next_step() -> Vector2i:
 	if not herd_route.is_empty():
 		if herd_max_extra_steps < 0:
 			return herd_route[0]
-		direct = _bfs_path(false)
+		direct = _bfs_path(false, true)
 		has_direct = true
 		if direct.is_empty() or herd_route.size() <= direct.size() + herd_max_extra_steps:
 			return herd_route[0]
+	var avoid_boss_hazards := true
 	if not has_direct:
-		direct = _bfs_path(false)
+		direct = _bfs_path(false, true)
+	if direct.is_empty():
+		avoid_boss_hazards = false
+		direct = _bfs_path(false, false)
 	if direct.is_empty():
 		return cell
 	for tile in direct:
 		if not _is_occupied_by_other_demon(tile):
 			continue
-		var detour := _bfs_path(true)
+		var detour := _bfs_path(true, avoid_boss_hazards)
 		if detour.is_empty() or detour.size() > direct.size() + MAX_DETOUR_CELLS:
 			# Close the gap on the direct route, then wait behind the blocker.
 			return cell if tile == direct[0] else direct[0]
@@ -256,11 +260,16 @@ func _herd_target(ranged_cell: Vector2i) -> Vector2i:
 
 
 ## Excludes the starting cell and the knight.
-func _bfs_path(avoid_demons: bool) -> Array[Vector2i]:
+func _bfs_path(avoid_demons: bool, avoid_boss_hazards: bool = true) -> Array[Vector2i]:
 	var blocked := func(tile: Vector2i) -> bool:
 		if tile == _player.cell:
 			return false
-		if _grid.is_hazard_blocked_for_enemy(tile):
+		var hazard := (
+			_grid.is_hazard_blocked_for_enemy(tile)
+			if avoid_boss_hazards
+			else _grid.is_hard_hazard_blocked_for_enemy(tile)
+		)
+		if hazard:
 			return true
 		return avoid_demons and _is_occupied_by_other_demon(tile)
 	var route := DoorBreaking.path(_grid, cell, {_player.cell: true}, blocked)

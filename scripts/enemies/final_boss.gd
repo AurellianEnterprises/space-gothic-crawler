@@ -11,6 +11,7 @@ extends DamageableEntity
 
 signal woke_up(boss: FinalBoss)
 signal surrender_offered(boss: FinalBoss)
+signal lane_hazard_spawned(cells: Array[Vector2i], hit_player: bool)
 
 var passive := false
 var offer_on_sight := false
@@ -23,6 +24,7 @@ var _player: PlayerState
 var _room: Rect2i
 var _beacon: Vector2i
 var _turns_ref: WeakRef
+var _lane_warning := false
 
 
 func _init(
@@ -64,7 +66,18 @@ func take_turn(turn: int) -> void:
 	if passive or not is_alive():
 		return
 	if attack.is_active():
-		attack.advance(turn, _player.cell)
+		var lane_cells: Array[Vector2i] = []
+		if _lane_warning:
+			lane_cells = attack.lane_cells()
+		var hit := _player.cell in lane_cells
+		if attack.advance(turn, _player.cell):
+			_lane_warning = false
+			var strip: Array[Vector2i] = []
+			for tile in lane_cells:
+				if _grid.is_walkable(tile):
+					strip.append(tile)
+			if not strip.is_empty():
+				lane_hazard_spawned.emit(strip, hit)
 		return
 	if not awake:
 		if not BasicDemon.has_line_of_sight(_grid, cell, _player.cell):
@@ -94,11 +107,13 @@ func take_turn(turn: int) -> void:
 func _try_begin_warning(turn: int) -> bool:
 	var arc := PlayerAttacks.melee_cells_for(cell, facing)
 	if arc.has(_player.cell):
+		_lane_warning = false
 		attack.begin(cell, arc, CombatConfig.BOSS_ARC_DAMAGE_HALF_HEARTS, turn)
 		return true
 	var lane := lane_toward(_player.cell)
 	if not lane.is_empty():
 		_face((_player.cell - cell).sign())
+		_lane_warning = true
 		attack.begin(cell, lane, CombatConfig.BOSS_LANE_DAMAGE_HALF_HEARTS, turn)
 		return true
 	return false
@@ -166,6 +181,7 @@ func _get_turn_manager() -> TurnManager:
 
 
 func _on_died() -> void:
+	_lane_warning = false
 	var turns := _get_turn_manager()
 	if turns != null:
 		turns.unregister_actor(self)
@@ -183,3 +199,17 @@ func restore_state(data: Dictionary, _turn: int) -> void:
 	facing = int(data.facing) as Facing.Dir
 	awake = data.awake
 	attack.restore_warning(data.warning, _turn)
+	_lane_warning = _is_lane_warning_data(cell, data.warning)
+
+
+static func _is_lane_warning_data(origin: Vector2i, warning: Dictionary) -> bool:
+	if warning.is_empty():
+		return false
+	var cells: Array = warning.cells
+	if cells.size() < CombatConfig.BOSS_LANE_MIN_RANGE:
+		return false
+	for pair: Array in cells:
+		var delta := Vector2i(int(pair[0]), int(pair[1])) - origin
+		if delta.x != 0 and delta.y != 0:
+			return false
+	return true

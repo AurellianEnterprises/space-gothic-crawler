@@ -54,6 +54,7 @@ static func capture(main: Node) -> Dictionary:
 		enemies.append(row)
 
 	var pools := []
+	var boss_hazards := []
 	for hazard: Hazard in main.hazard_field.hazards:
 		if hazard is AcidPool:
 			var tile := hazard.cells[0]
@@ -61,6 +62,19 @@ static func capture(main: Node) -> Dictionary:
 			if main.hazard_field.was_step_hit(hazard, tile):
 				entry["step_hit"] = true
 			pools.append(entry)
+		elif hazard is BossHazard:
+			var cells := []
+			for tile in hazard.cells:
+				cells.append([tile.x, tile.y])
+			var entry := {
+				"kind": BossHazard.kind_name(hazard.kind),
+				"cells": cells,
+				"remaining": hazard.remaining,
+			}
+			var step_hit: Variant = main.hazard_field.step_hit_cell(hazard)
+			if step_hit is Vector2i:
+				entry["step_hit"] = [step_hit.x, step_hit.y]
+			boss_hazards.append(entry)
 
 	var doors := _capture_doors(main.floor_data.grid)
 	var chests := []
@@ -148,6 +162,8 @@ static func capture(main: Node) -> Dictionary:
 		snapshot.offer_pending = true
 	if not pools.is_empty():
 		snapshot.acid_pools = pools
+	if not boss_hazards.is_empty():
+		snapshot.boss_hazards = boss_hazards
 	if not switch_state.is_empty():
 		snapshot.switch_hazard = switch_state
 	var crate_hp := _capture_crate_hp(main.floor_data.grid)
@@ -484,7 +500,7 @@ static func _parse_with_defaults(data: Variant) -> Dictionary:
 		return _fail()
 	var floor_fields := ["cell", "facing", "table_state", "miniboss_defeated", "enemies"]
 	if int(dict.format_version) == 1:
-		if dict.has("acid_pools"):
+		if dict.has("acid_pools") or dict.has("boss_hazards"):
 			return _fail()
 		# Preserve the floor-start contract without accepting a mislabelled mid-floor save.
 		for field in floor_fields + ["doors", "electric_phases", "fire_vent_phases", "breach_phases", "spike_cells", "chests", "potions", "crate_hp", "broken_crates"]:
@@ -601,6 +617,9 @@ static func _parse_with_defaults(data: Variant) -> Dictionary:
 		if seen_pools.has(pool_cell) or terrain.grid.get_cell(pool_cell) == GridMapData.Cell.WALL:
 			return _fail()
 		seen_pools[pool_cell] = true
+	var boss_hazards: Variant = dict.get("boss_hazards", [])
+	if not _valid_boss_hazards(boss_hazards, terrain.grid, floor_index):
+		return _fail()
 	var chests: Variant = dict.get("chests", [])
 	if not _valid_chests(chests, terrain, demo, electric, vents, breaches, spikes):
 		return _fail()
@@ -629,6 +648,7 @@ static func _parse_with_defaults(data: Variant) -> Dictionary:
 	state.merge({
 		"switch_hazard": machinery,
 		"acid_pools": pools.duplicate(true),
+		"boss_hazards": boss_hazards.duplicate(true),
 		"chests": chests.duplicate(true),
 		"potions": potions.duplicate(true),
 		"floor": terrain,
@@ -740,6 +760,18 @@ static func _valid_roster(
 			tier = RewardConfig.Tier.MINIBOSS
 			if not _is_int(row.get("next_move_turn")) or row.next_move_turn < 0:
 				return false
+			if row.has("next_vent_turn"):
+				if row.kind != "miniboss" or not _is_int(row.next_vent_turn) or int(row.next_vent_turn) < 0:
+					return false
+			if row.has("vent_warning"):
+				if not row.vent_warning is bool:
+					return false
+				if row.vent_warning and (
+					row.kind != "miniboss"
+					or not row.get("warning") is Dictionary
+					or row.warning.is_empty()
+				):
+					return false
 		elif row.kind == "boss":
 			if row.awake and (data.get("offer_pending", false) or data.get("offer_accepted", false)):
 				return false
@@ -785,6 +817,41 @@ static func _valid_roster(
 			return false
 	var boss_alive: bool = data.floor_index == CombatConfig.BOSS_FLOOR and not data.boss_defeated
 	return wardens == int(not data.miniboss_defeated) and bosses == int(boss_alive)
+
+
+static func _valid_boss_hazards(raw: Variant, grid: GridMapData, floor_index: int) -> bool:
+	if not raw is Array:
+		return false
+	for entry: Variant in raw:
+		if not entry is Dictionary or not entry.get("kind") is String:
+			return false
+		var kind_int := BossHazard.kind_from_name(String(entry.kind))
+		if kind_int < 0:
+			return false
+		var kind := kind_int as BossHazard.Kind
+		if kind == BossHazard.Kind.BOSS_LANE and floor_index != CombatConfig.BOSS_FLOOR:
+			return false
+		var max_turns := BossHazard.default_turns(kind)
+		if not _is_int(entry.get("remaining")) or int(entry.remaining) < 1 or int(entry.remaining) > max_turns:
+			return false
+		var cells: Variant = entry.get("cells")
+		if not cells is Array or cells.is_empty():
+			return false
+		var seen: Dictionary[Vector2i, bool] = {}
+		for pair: Variant in cells:
+			if not _pair(pair):
+				return false
+			var tile := Vector2i(int(pair[0]), int(pair[1]))
+			if seen.has(tile) or grid.get_cell(tile) == GridMapData.Cell.WALL:
+				return false
+			seen[tile] = true
+		if entry.has("step_hit"):
+			if not _pair(entry.step_hit):
+				return false
+			var hit_cell := Vector2i(int(entry.step_hit[0]), int(entry.step_hit[1]))
+			if not seen.has(hit_cell):
+				return false
+	return true
 
 
 static func _valid_warning(row: Dictionary, grid: GridMapData, turn: int) -> bool:

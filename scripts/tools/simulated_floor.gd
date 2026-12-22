@@ -175,6 +175,8 @@ static func hazard_kind(hazard: Hazard) -> StringName:
 		return &"spikes"
 	if hazard is AcidPool:
 		return &"acid"
+	if hazard is BossHazard:
+		return &"fire"
 	return &"electric"
 
 
@@ -262,6 +264,31 @@ func _add_acid_pool(tile: Vector2i) -> void:
 	_hazards.add(AcidPool.new(tile))
 
 
+func _on_boss_lane_hazard(cells: Array[Vector2i], hit_player: bool) -> void:
+	_add_boss_hazard(cells, BossHazard.Kind.BOSS_LANE, hit_player)
+
+
+func _on_warden_vent(cells: Array[Vector2i]) -> void:
+	_add_boss_hazard(cells, BossHazard.Kind.WARDEN_VENT, false)
+
+
+func _add_boss_hazard(
+	cells: Array[Vector2i], kind: BossHazard.Kind, skip_player_hit_this_turn: bool
+) -> void:
+	if cells.is_empty():
+		return
+	for existing: Hazard in _hazards.hazards.duplicate():
+		if existing is BossHazard and existing.kind == kind:
+			for tile in cells:
+				existing.cells.erase(tile)
+			if existing.cells.is_empty():
+				_hazards.hazards.erase(existing)
+	var hazard := BossHazard.new(cells, kind, -1, true)
+	_hazards.add(hazard)
+	if skip_player_hit_this_turn and cells.has(_player.cell):
+		_hazards.mark_step_hit(hazard, _player.cell)
+
+
 func _register(
 	enemy: DamageableEntity, tier: RewardConfig.Tier = RewardConfig.Tier.NORMAL
 ) -> void:
@@ -275,6 +302,10 @@ func _register(
 		enemy.died.connect(_leave_acid.bind(weakref(enemy)))
 	elif enemy is Grenadier:
 		enemy.acid_spawned.connect(_add_acid_pools)
+	elif enemy is FinalBoss:
+		enemy.lane_hazard_spawned.connect(_on_boss_lane_hazard)
+	elif enemy is Miniboss and not enemy.guards_currency:
+		enemy.vent_triggered.connect(_on_warden_vent)
 	if (
 		enemy is Elite
 		or enemy is Carrier

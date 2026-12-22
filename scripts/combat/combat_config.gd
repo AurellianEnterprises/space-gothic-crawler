@@ -243,6 +243,8 @@ static var RUSH_FIRST_FLOOR: int = 3
 static var MINIBOSS_HP: int = 12
 static var MINIBOSS_MOVE_EVERY_N_TURNS: int = 2
 static var MINIBOSS_FIRST_FLOOR: int = 1
+static var MINIBOSS_VENT_EVERY_N_TURNS: int = 5
+static var WARDEN_VENT_HAZARD_TURNS: int = 1
 
 ## Damage the player takes from elites and minibosses, in half-heart units.
 static var ELITE_OR_MINIBOSS_DAMAGE_HALF_HEARTS: int = 2
@@ -258,6 +260,7 @@ static var BOSS_LANE_RANGE: int = 5
 static var BOSS_LANE_MIN_RANGE: int = 2
 static var BOSS_ARC_DAMAGE_HALF_HEARTS: int = 2
 static var BOSS_LANE_DAMAGE_HALF_HEARTS: int = 1
+static var BOSS_LANE_HAZARD_TURNS: int = 2
 
 # --- Player health ---
 

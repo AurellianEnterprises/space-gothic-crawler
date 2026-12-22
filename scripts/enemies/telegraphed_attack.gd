@@ -30,6 +30,10 @@ func is_active() -> bool:
 	return _board.has_warning(get_instance_id())
 
 
+func is_due(turn: int) -> bool:
+	return is_active() and turn == _due
+
+
 func begin(
 	origin: Vector2i,
 	cells: Array[Vector2i],

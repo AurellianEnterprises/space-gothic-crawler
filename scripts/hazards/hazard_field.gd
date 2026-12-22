@@ -40,8 +40,24 @@ func blocks_enemy(cell: Vector2i) -> bool:
 	return false
 
 
+## True when an ordinary (non-boss) floor hazard that hurts enemies is live now or next turn.
+## Enemies wait rather than step onto these, whereas boss hazards are crossed when no other
+## route exists.
+func hard_blocks_enemy(cell: Vector2i) -> bool:
+	for hazard in hazards:
+		if hazard is BossHazard or not hazard.affects_enemies or not hazard.cells.has(cell):
+			continue
+		if hazard.phase() == Hazard.Phase.ON or hazard.next_phase() == Hazard.Phase.ON:
+			return true
+	return false
+
+
 func was_step_hit(hazard: Hazard, cell: Vector2i) -> bool:
 	return _step_hit_cells.has(hazard) and _step_hit_cells[hazard] == cell
+
+
+func step_hit_cell(hazard: Hazard) -> Variant:
+	return _step_hit_cells[hazard] if _step_hit_cells.has(hazard) else null
 
 
 func mark_step_hit(hazard: Hazard, cell: Vector2i) -> void:
@@ -103,11 +119,13 @@ func advance(player: PlayerState, enemies: Array[DamageableEntity], hit_player: 
 		if hazard.cells.has(player.cell):
 			if not (stepped_hits.has(hazard) and stepped_hits[hazard] == player.cell):
 				_hit_player_with(hazard, hit_player, player.cell)
-		if hazard is AcidPool and hazard.remaining <= 0:
+		if (hazard is AcidPool or hazard is BossHazard) and hazard.remaining <= 0:
 			hazards.erase(hazard)
 		if not hazard.affects_enemies:
 			continue
 		for enemy: DamageableEntity in enemies.duplicate():
+			if hazard is BossHazard and hazard.is_immune(enemy):
+				continue
 			if hazard.cells.has(enemy.cell):
 				enemy.take_damage(CombatConfig.HAZARD_ENEMY_DAMAGE)
 	if entered_warn:

@@ -3,6 +3,8 @@ extends Node2D
 
 const SPIKES := preload("res://assets/placeholder/tile_spikes_placeholder.svg")
 const ACID := preload("res://assets/placeholder/acid_placeholder.svg")
+const BOSS_LANE := preload("res://assets/placeholder/tile_boss_lane_placeholder.svg")
+const WARDEN_VENT := preload("res://assets/placeholder/tile_warden_vent_placeholder.svg")
 const ELECTRIC_PLATES := [
 	preload("res://assets/placeholder/tile_electric_off_placeholder.svg"),
 	preload("res://assets/placeholder/tile_electric_warn_placeholder.svg"),
@@ -64,6 +66,8 @@ func _texture_for(hazard: Hazard) -> Texture2D:
 		return SPIKES
 	if hazard is AcidPool:
 		return ACID
+	if hazard is BossHazard:
+		return BOSS_LANE if hazard.kind == BossHazard.Kind.BOSS_LANE else WARDEN_VENT
 	if hazard is VacuumBreach:
 		return BREACH_PLATES[hazard.phase()]
 	if hazard is SwitchHazard:
