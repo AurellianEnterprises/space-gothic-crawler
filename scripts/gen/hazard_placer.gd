@@ -129,6 +129,83 @@ static func place_switch(
 	return SwitchHazard.new(tiles, pick[1])
 
 
+## Places at most one moving sawblade on a dedicated "sawblades" stream, after the switch hazard,
+## so every earlier layout stays identical for a seed. The track is a straight 2-4 cell run of
+## open floor either in a large eligible room or in a corridor (floor outside every room).
+## The blade never blocks movement, so it can never cut off the elevator.
+## `occupied` holds floor-start actor and chest cells; `hazards` the floor's other hazards.
+## Potions are not avoided: picking one up changes the saved list, and a blade over one is harmless.
+static func place_sawblade(
+	data: FloorData, run_seed: int, floor_index: int, occupied: Array[Vector2i],
+	hazards: Array[Hazard]
+) -> MovingHazard:
+	if floor_index < HazardConfig.SAWBLADE_MIN_FLOOR or data == null or data.rooms.size() <= 1:
+		return null
+	var blocked: Dictionary[Vector2i, bool] = {data.start_cell: true, data.elevator_cell: true}
+	for step: Vector2i in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+		blocked[data.elevator_cell + step] = true
+	for cell in occupied:
+		blocked[cell] = true
+	for hazard in hazards:
+		for cell in hazard.cells:
+			blocked[cell] = true
+		if hazard is SwitchHazard:
+			blocked[hazard.console] = true
+	var beacon := BossSpawner.beacon_room(data) if floor_index == CombatConfig.BOSS_FLOOR else Rect2i()
+	var areas: Array[Rect2i] = []
+	for room in eligible_rooms(data, floor_index):
+		if (beacon.has_area() and room == beacon) or room == data.currency_room:
+			continue
+		if room.get_area() >= HazardConfig.SAWBLADE_MIN_ROOM_AREA:
+			areas.append(room)
+	var options: Array[Array] = []
+	for y in data.grid.size.y:
+		for x in data.grid.size.x:
+			for step: Vector2i in [Vector2i.RIGHT, Vector2i.DOWN]:
+				for length in range(HazardConfig.SAWBLADE_MIN_TRACK, HazardConfig.SAWBLADE_MAX_TRACK + 1):
+					var track := _sawblade_track(data, Vector2i(x, y), step, length, blocked, areas)
+					if not track.is_empty():
+						options.append(track)
+	if options.is_empty():
+		return null
+	var service := RngServiceScript.new()
+	service.start_run(("%d:%d" % [run_seed, floor_index]).sha256_buffer().decode_s64(0))
+	var rng := service.stream(&"sawblades")
+	service.free()
+	var tiles: Array[Vector2i] = []
+	tiles.assign(options[rng.randi_range(0, options.size() - 1)])
+	var start := rng.randi_range(0, tiles.size() - 1)
+	return MovingHazard.new(tiles, start, 1 if rng.randi_range(0, 1) == 0 else -1)
+
+
+## A straight run of open floor that lies wholly inside one of `areas` or wholly in corridors,
+## or an empty array.
+static func _sawblade_track(
+	data: FloorData, origin: Vector2i, step: Vector2i, length: int,
+	blocked: Dictionary[Vector2i, bool], areas: Array[Rect2i]
+) -> Array[Vector2i]:
+	var track: Array[Vector2i] = []
+	var area := _room_at(data, origin)
+	if area.has_area() and not areas.has(area):
+		return track
+	for n in length:
+		var cell := origin + step * n
+		if blocked.has(cell) or data.grid.get_cell(cell) != GridMapData.Cell.FLOOR:
+			return []
+		if _room_at(data, cell) != area:
+			return []
+		track.append(cell)
+	return track
+
+
+## The room containing `cell`, or an empty rect for corridor cells.
+static func _room_at(data: FloorData, cell: Vector2i) -> Rect2i:
+	for room in data.rooms:
+		if room.has_point(cell):
+			return room
+	return Rect2i()
+
+
 ## Open floor cells next to either end of the strip, in a fixed order.
 static func _console_cells(
 	data: FloorData, room: Rect2i, blocked: Dictionary[Vector2i, bool], strip: Array[Vector2i]

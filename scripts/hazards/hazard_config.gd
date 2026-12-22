@@ -19,6 +19,13 @@ const SPIKES_PER_FLOOR: Array[int] = [0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 2]
 ## First floor that may place one console-activated switch hazard.
 const SWITCH_MIN_FLOOR := 4
 
+## First floor that may place one moving sawblade, and its track length range.
+const SAWBLADE_MIN_FLOOR := 5
+const SAWBLADE_MIN_TRACK := 2
+const SAWBLADE_MAX_TRACK := 4
+## Rooms smaller than this (in cells) are too cramped for a sawblade; corridors always qualify.
+const SAWBLADE_MIN_ROOM_AREA := 36
+
 
 static func spikes_for_floor(floor_index: int) -> int:
 	if floor_index < 0 or floor_index >= SPIKES_PER_FLOOR.size():

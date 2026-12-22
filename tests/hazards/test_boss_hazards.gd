@@ -569,3 +569,35 @@ func test_fresh_boss_hazard_ticks_exact_duration_for_stationary_occupants() -> v
 		lane_ally_hits,
 		[0, CombatConfig.HAZARD_ENEMY_DAMAGE, CombatConfig.HAZARD_ENEMY_DAMAGE, 0]
 	)
+
+
+func test_allied_enemy_advances_through_corridor_with_boss_hazard_and_sawblade() -> void:
+	var grid := _corridor_grid(6)
+	var field := HazardField.new()
+	grid.hazard_blocks_enemy = field.blocks_enemy
+	grid.hard_hazard_blocks_enemy = field.hard_blocks_enemy
+	var player := PlayerState.new(Vector2i(0, 1))
+	var blade := MovingHazard.new([Vector2i(1, 1), Vector2i(2, 1)], 1, -1)
+	var strip := BossHazard.new([Vector2i(3, 1)], BossHazard.Kind.BOSS_LANE, 2)
+	field.add(blade)
+	field.add(strip)
+
+	assert_false(field.blocks_enemy(Vector2i(2, 1)), "moving sawblade never blocks enemies")
+	assert_false(field.hard_blocks_enemy(Vector2i(2, 1)), "moving sawblade is not a hard block")
+	assert_true(field.blocks_enemy(Vector2i(3, 1)))
+	assert_false(field.hard_blocks_enemy(Vector2i(3, 1)))
+
+	# Corridor has both a boss lane strip at (3, 1) and a live sawblade at (2, 1) on the only route.
+	var demon := BasicDemon.new(Vector2i(4, 1), grid, player)
+	demon.awake = true
+	demon.take_turn(1)
+	assert_eq(demon.cell, Vector2i(3, 1), "ally advances across boss strip when corridor also has sawblade")
+
+	# On the next turn, with the sawblade still in front of a boss strip, the ally advances onto the blade cell.
+	field.clear()
+	field.add(BossHazard.new([Vector2i(1, 1)], BossHazard.Kind.BOSS_LANE, 2))
+	field.add(MovingHazard.new([Vector2i(2, 1), Vector2i(3, 1)], 0, 1))
+	var elite := Elite.new(Vector2i(3, 1), grid, player, TelegraphBoard.new())
+	elite.awake = true
+	elite.take_turn(2)
+	assert_eq(elite.cell, Vector2i(2, 1), "ally steps onto sawblade cell when boss strip lies ahead")

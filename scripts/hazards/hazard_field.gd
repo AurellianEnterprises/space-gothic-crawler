@@ -31,21 +31,27 @@ func is_dangerous(cell: Vector2i) -> bool:
 
 ## True when a hazard that hurts enemies is live on `cell` now or will be on the next turn.
 ## Spikes are always ON, while enemy-safe hazards (such as acid) never block enemies.
+## Enemies do not avoid the moving sawblade, so it never blocks them either.
 func blocks_enemy(cell: Vector2i) -> bool:
 	for hazard in hazards:
-		if not hazard.affects_enemies or not hazard.cells.has(cell):
+		if hazard is MovingHazard or not hazard.affects_enemies or not hazard.cells.has(cell):
 			continue
 		if hazard.phase() == Hazard.Phase.ON or hazard.next_phase() == Hazard.Phase.ON:
 			return true
 	return false
 
 
-## True when an ordinary (non-boss) floor hazard that hurts enemies is live now or next turn.
-## Enemies wait rather than step onto these, whereas boss hazards are crossed when no other
-## route exists.
+## True when an ordinary (non-boss, non-sawblade) floor hazard that hurts enemies is live now
+## or next turn. Enemies wait rather than step onto these, whereas boss hazards are crossed when
+## no other route exists and moving sawblades are never avoided.
 func hard_blocks_enemy(cell: Vector2i) -> bool:
 	for hazard in hazards:
-		if hazard is BossHazard or not hazard.affects_enemies or not hazard.cells.has(cell):
+		if (
+			hazard is BossHazard
+			or hazard is MovingHazard
+			or not hazard.affects_enemies
+			or not hazard.cells.has(cell)
+		):
 			continue
 		if hazard.phase() == Hazard.Phase.ON or hazard.next_phase() == Hazard.Phase.ON:
 			return true
@@ -82,6 +88,10 @@ func resolve_player_step(
 			if hazard.update_player_step(player):
 				_hit_player_with(hazard, hit_player, player.cell)
 			continue
+		if hazard is MovingHazard:
+			if hazard.claim_hit(player):
+				_hit_player_with(hazard, hit_player, player.cell)
+			continue
 		if hazard.phase() != Hazard.Phase.ON:
 			continue
 		if hazard is VacuumBreach:
@@ -102,6 +112,9 @@ func advance(player: PlayerState, enemies: Array[DamageableEntity], hit_player: 
 	var entered_on := false
 	# A carrier killed by a plate can add acid during this pass.
 	for hazard: Hazard in hazards.duplicate():
+		if hazard is MovingHazard:
+			_advance_blade(hazard, player, enemies, hit_player)
+			continue
 		if hazard is BossHazard and hazard.consume_fresh():
 			continue
 		var before := hazard.phase()
@@ -135,6 +148,26 @@ func advance(player: PlayerState, enemies: Array[DamageableEntity], hit_player: 
 	if entered_on:
 		phase_entered.emit(Hazard.Phase.ON)
 	changed.emit()
+
+
+## Units that walked or were pushed onto the blade this turn are cut before it moves on,
+## then the blade steps and cuts whoever stands on its new cell.
+func _advance_blade(
+	blade: MovingHazard, player: PlayerState, enemies: Array[DamageableEntity], hit_player: Callable
+) -> void:
+	_cut_with_blade(blade, player, enemies, hit_player)
+	blade.advance()
+	_cut_with_blade(blade, player, enemies, hit_player)
+
+
+func _cut_with_blade(
+	blade: MovingHazard, player: PlayerState, enemies: Array[DamageableEntity], hit_player: Callable
+) -> void:
+	if blade.claim_hit(player):
+		_hit_player_with(blade, hit_player, player.cell)
+	for enemy: DamageableEntity in enemies.duplicate():
+		if enemy.is_alive() and blade.claim_hit(enemy):
+			enemy.take_damage(CombatConfig.HAZARD_ENEMY_DAMAGE)
 
 
 func _hit_player_with(hazard: Hazard, hit_player: Callable, cell: Vector2i) -> void:
