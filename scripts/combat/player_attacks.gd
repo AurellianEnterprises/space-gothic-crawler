@@ -20,6 +20,8 @@ const DAMAGE := &"damage"
 const STOP_CELL := &"stop_cell"
 const STOP_REASON := &"stop_reason"
 
+const _NO_CELL := Vector2i(-1, -1)
+
 ## Emitted when an attack makes noise (ranged shots only; melee is silent).
 signal noise_emitted(cell: Vector2i, loudness: int)
 
@@ -111,6 +113,8 @@ func try_melee() -> bool:
 			if target.is_alive() and target.cell == cell and not hit_targets.has(target):
 				target.take_damage(damage)
 				hit_targets.append(target)
+	for cell in cells:
+		_damage_crate_at(cell, damage)
 	melee_resolved.emit(cells, hit_targets, damage)
 	return _turns.submit_action(
 		TurnAction.melee(
@@ -204,6 +208,7 @@ func _fire_ranged_along_delta(delta: Vector2i) -> bool:
 	var stop_reason := RangedStop.NONE
 	var hit_targets: Array[DamageableEntity] = []
 	var piercing := _turns.upgrades != null and _turns.upgrades.level(&"piercing_shot") > 0
+	var crate_cell := _NO_CELL
 
 	while x0 != x1 or y0 != y1:
 		var prev_x := x0
@@ -236,6 +241,8 @@ func _fire_ranged_along_delta(delta: Vector2i) -> bool:
 		if _is_blocking_cell(probe):
 			stop_cell = probe
 			stop_reason = RangedStop.BLOCKING_CELL
+			# Only a shot that actually reaches the crate damages it, never a corner squeeze.
+			crate_cell = probe
 			break
 		path.append(probe)
 		stop_cell = probe
@@ -249,6 +256,8 @@ func _fire_ranged_along_delta(delta: Vector2i) -> bool:
 	for hit in hit_targets:
 		hit.take_damage(damage)
 		ranged_hit.emit(hit)
+	if crate_cell != _NO_CELL:
+		_damage_crate_at(crate_cell, damage)
 	# Keep the first target in the existing signal. The action carries every hit.
 	var hit_target: DamageableEntity = hit_targets.front() if not hit_targets.is_empty() else null
 
@@ -305,6 +314,8 @@ func try_charged_release() -> bool:
 	for hit in hit_targets:
 		hit.take_damage(damage)
 		ranged_hit.emit(hit)
+	if stop_reason == RangedStop.BLOCKING_CELL:
+		_damage_crate_at(stop_cell, damage)
 	var hit_target: DamageableEntity = hit_targets.front() if not hit_targets.is_empty() else null
 	noise_emitted.emit(_player.cell, CombatConfig.RANGED_NOISE_LOUDNESS)
 	ranged_resolved.emit(path, stop_cell, stop_reason, hit_target, damage)
@@ -355,6 +366,12 @@ func _has_clear_shot(from: Vector2i, to: Vector2i) -> bool:
 		if _is_blocking_cell(current):
 			return false
 	return true
+
+
+## Knight damage is in enemy-HP points; crate HP is in half-points, so a hit deals damage * 2.
+## Pillars and non-cover cells are ignored by GridMapData.damage_crate.
+func _damage_crate_at(cell: Vector2i, damage: int) -> void:
+	_grid.damage_crate(cell, damage * 2)
 
 
 func _is_blocking_cell(cell: Vector2i) -> bool:

@@ -2,7 +2,8 @@ class_name DustEffect
 extends Sprite2D
 ## A brief puff of dust where a purified enemy stood. Frees itself when it has faded.
 ##
-## Only for enemies removed by sanctifying, never for ordinary kills.
+## Used for enemies removed by sanctifying (never for ordinary kills) and as the
+## placeholder debris puff when a crate breaks.
 
 const _SECONDS := 0.5
 const _START_SCALE := 0.5

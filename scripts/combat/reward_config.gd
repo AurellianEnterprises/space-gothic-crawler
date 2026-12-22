@@ -16,6 +16,8 @@ enum Tier {
 static var NORMAL_KILL_CURRENCY: int = 1
 ## Owner-approved kill currency for opening a treasure chest.
 static var CHEST_KILL_CURRENCY: int = 2
+## Placeholder currency a broken crate can drop (see CrateDrops).
+static var CRATE_KILL_CURRENCY: int = 1
 
 ## Placeholder values for higher tiers (not yet spawned).
 static var ELITE_KILL_CURRENCY: int = 3
