@@ -4,8 +4,17 @@ extends ColorRect
 signal restart_requested
 signal share_requested
 
+const ANTICHRIST_FRAMES := 3
+const ANTICHRIST_HOLD_SECONDS := 0.5
+const ANTICHRIST_SHIFT_SECONDS := 1.0
+const _DEFAULT_BG := Color(0.04, 0.05, 0.09, 0.95)
+const _HELLSCAPE_BG := Color(0.11, 0.03, 0.06, 0.96)
+
 var _emblem := TextureRect.new()
 var _pips := HBoxContainer.new()
+var _antichrist_atlas: AtlasTexture
+var _sequence_tween: Tween
+var _ending_kind := EndingRules.Kind.CALL_OF_AID
 
 
 func _ready() -> void:
@@ -13,7 +22,11 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	color = Color(0.04, 0.05, 0.09, 0.95)
+	color = _DEFAULT_BG
+
+	_antichrist_atlas = AtlasTexture.new()
+	_antichrist_atlas.atlas = load(WorldConfig.ANTICHRIST_TEXTURE)
+	_set_antichrist_frame(0.0)
 
 	var center := CenterContainer.new()
 	add_child(center)
@@ -56,8 +69,44 @@ func _ready() -> void:
 
 
 func open(kind: EndingRules.Kind, floors: Sanctification) -> void:
-	var shepherd := kind == EndingRules.Kind.SHEPHERD
-	_emblem.texture = load(WorldConfig.SHEPHERD_TEXTURE if shepherd else WorldConfig.AID_TEXTURE)
+	if _sequence_tween != null:
+		_sequence_tween.kill()
+		_sequence_tween = null
+	_ending_kind = kind
+	color = _DEFAULT_BG
+	_emblem.modulate = Color.WHITE
+	if kind == EndingRules.Kind.ANTICHRIST:
+		_set_antichrist_frame(0.0)
+		_emblem.texture = _antichrist_atlas
+		_sequence_tween = create_tween()
+		_sequence_tween.tween_interval(ANTICHRIST_HOLD_SECONDS)
+		_sequence_tween.tween_method(
+			_set_antichrist_frame, 0.0, float(ANTICHRIST_FRAMES - 1), ANTICHRIST_SHIFT_SECONDS
+		)
+		_sequence_tween.parallel().tween_property(
+			self, ^"color", _HELLSCAPE_BG, ANTICHRIST_SHIFT_SECONDS
+		)
+	else:
+		var shepherd := kind == EndingRules.Kind.SHEPHERD
+		_emblem.texture = load(WorldConfig.SHEPHERD_TEXTURE if shepherd else WorldConfig.AID_TEXTURE)
 	for pip in _pips.get_children():
 		pip.get_child(0).visible = not floors.is_sanctified(pip.get_index() + 1)
 	show()
+
+
+func ending_kind() -> EndingRules.Kind:
+	return _ending_kind
+
+
+## Index of the Antichrist sequence frame on screen (0 false all-clear, 1 corrupting, 2 hellscape).
+func antichrist_frame() -> int:
+	if _antichrist_atlas == null:
+		return 0
+	return int(_antichrist_atlas.region.position.x) / WorldConfig.TILE_SIZE
+
+
+func _set_antichrist_frame(progress: float) -> void:
+	var frame := clampi(roundi(progress), 0, ANTICHRIST_FRAMES - 1)
+	_antichrist_atlas.region = Rect2(
+		frame * WorldConfig.TILE_SIZE, 0, WorldConfig.TILE_SIZE, WorldConfig.TILE_SIZE
+	)

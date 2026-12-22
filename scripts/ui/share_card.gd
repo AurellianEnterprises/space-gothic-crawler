@@ -127,6 +127,21 @@ const _EMBLEM_DEATH := [
 	".1........1.",
 ]
 
+const _EMBLEM_ANTICHRIST := [
+	"1..........1",
+	"12........21",
+	".12..11..21.",
+	"..12122121..",
+	"..12233221..",
+	".1223003221.",
+	".1223003221.",
+	"..12233221..",
+	"...122221...",
+	"....1221....",
+	"...11..11...",
+	"..1......1..",
+]
+
 
 static func record_from_main(main: Node) -> Dictionary:
 	var sanctified_list: Array[int] = []
@@ -136,8 +151,9 @@ static func record_from_main(main: Node) -> Dictionary:
 			sanctified_list.append(depth)
 		sanctified_count = main.sanctification.sanctified_count()
 	var won := bool(main.is_run_won)
+	var offer_accepted := bool(main.get("offer_accepted"))
 	var ending: int = (
-		int(EndingRules.kind_for(sanctified_count)) if won else OUTCOME_DEATH
+		int(EndingRules.kind_for(sanctified_count, offer_accepted)) if won else OUTCOME_DEATH
 	)
 	return normalize_record({
 		"seed": int(main.run_seed),
@@ -172,7 +188,7 @@ static func normalize_record(raw: Dictionary) -> Dictionary:
 	var ending := OUTCOME_DEATH
 	if won:
 		ending = int(raw.get("ending", EndingRules.kind_for(floors_sanctified)))
-		if ending != EndingRules.Kind.SHEPHERD:
+		if ending != EndingRules.Kind.SHEPHERD and ending != EndingRules.Kind.ANTICHRIST:
 			ending = EndingRules.Kind.CALL_OF_AID
 	var raw_time: Variant = raw.get("play_time_seconds", 0.0)
 	var play_time := 0.0
@@ -221,6 +237,8 @@ static func outcome_label(raw: Dictionary) -> String:
 		return "DEATH"
 	if record["ending"] == EndingRules.Kind.SHEPHERD:
 		return "SHEPHERD"
+	if record["ending"] == EndingRules.Kind.ANTICHRIST:
+		return "ANTICHRIST"
 	return "CALL OF AID"
 
 
@@ -244,7 +262,12 @@ static func filename_for(raw: Dictionary) -> String:
 	var record := normalize_record(raw)
 	var slug := "death"
 	if record["won"]:
-		slug = "shepherd" if record["ending"] == EndingRules.Kind.SHEPHERD else "call-of-aid"
+		if record["ending"] == EndingRules.Kind.SHEPHERD:
+			slug = "shepherd"
+		elif record["ending"] == EndingRules.Kind.ANTICHRIST:
+			slug = "antichrist"
+		else:
+			slug = "call-of-aid"
 	return "debrief-seed-%d-d%d-%s.png" % [record["seed"], record["difficulty"], slug]
 
 
@@ -349,6 +372,21 @@ static func _palette_for(record: Dictionary) -> Dictionary:
 			"pip_lit": Color("#f0d384"),
 			"pip_dark": Color("#242030"),
 		}
+	if record["ending"] == EndingRules.Kind.ANTICHRIST:
+		return {
+			"bg": Color("#120714"),
+			"inner_bg": Color("#1b0b1d"),
+			"border": Color("#b83258"),
+			"border_hi": Color("#f06b5c"),
+			"border_dim": Color("#551b32"),
+			"plate": Color("#150917"),
+			"plate_border": Color("#852546"),
+			"text": Color("#f2dfe6"),
+			"muted": Color("#b88fa0"),
+			"accent": Color("#f05c6e"),
+			"pip_lit": Color("#d94c68"),
+			"pip_dark": Color("#2a1226"),
+		}
 	return {
 		"bg": Color("#0c1018"),
 		"inner_bg": Color("#111724"),
@@ -439,6 +477,19 @@ static func _draw_frame(
 		img.fill_rect(Rect2i(190, 36, 340, 4), hi)
 		img.fill_rect(Rect2i(250, 28, 220, 4), hi)
 		img.fill_rect(Rect2i(320, 20, 80, 4), hi)
+	elif record["ending"] == EndingRules.Kind.ANTICHRIST:
+		# Antichrist frame: horned biomechanical crown and barbed corner fangs.
+		_stroke_rect(img, Rect2i(22, 22, CARD_WIDTH - 44, CARD_HEIGHT - 44), 3, dim)
+		for corner_x: int in [44, CARD_WIDTH - 68]:
+			img.fill_rect(Rect2i(corner_x, 42, 24, 6), hi)
+			img.fill_rect(Rect2i(corner_x, 48, 6, 22), border)
+			img.fill_rect(Rect2i(corner_x + 18, 48, 6, 22), border)
+			img.fill_rect(Rect2i(corner_x, CARD_HEIGHT - 48, 24, 6), hi)
+		# Twin horns rising at top center.
+		img.fill_rect(Rect2i(292, 20, 14, 18), hi)
+		img.fill_rect(Rect2i(414, 20, 14, 18), hi)
+		img.fill_rect(Rect2i(306, 32, 108, 6), border)
+		img.fill_rect(Rect2i(348, 26, 24, 12), hi)
 	else:
 		# Call of Aid frame: twin signal pillars and corner beacon chevrons.
 		img.fill_rect(Rect2i(36, 40, 6, CARD_HEIGHT - 80), dim)
@@ -491,11 +542,12 @@ static func _draw_header(
 
 	var emblem_pattern := _EMBLEM_DEATH
 	if record["won"]:
-		emblem_pattern = (
-			_EMBLEM_SHEPHERD
-			if record["ending"] == EndingRules.Kind.SHEPHERD
-			else _EMBLEM_AID
-		)
+		if record["ending"] == EndingRules.Kind.SHEPHERD:
+			emblem_pattern = _EMBLEM_SHEPHERD
+		elif record["ending"] == EndingRules.Kind.ANTICHRIST:
+			emblem_pattern = _EMBLEM_ANTICHRIST
+		else:
+			emblem_pattern = _EMBLEM_AID
 	var emblem_scale := 9
 	var emblem_w := 12 * emblem_scale
 	var emblem_x := content_cx - (emblem_w >> 1)
