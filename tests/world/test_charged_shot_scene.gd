@@ -226,3 +226,74 @@ func test_mid_charge_save_restores_the_charge_and_line() -> void:
 	var bad := snap.duplicate(true)
 	bad.charging = "yes"
 	assert_ne(_scene(7)["main"].resume_from(JSON.parse_string(JSON.stringify(bad))), OK)
+
+
+func _buy_mobile_charge(main: Node2D) -> void:
+	_buy_charged_shot(main)
+	main.upgrades.apply_purchase([&"mobile_charge"] as Array[StringName])
+
+
+func test_mobile_charge_short_move_and_dash_keep_line_and_full_damage() -> void:
+	var ctx := _scene()
+	var main: Node2D = ctx.main
+	var view: MovementRangeView = main.get_node("World/MovementRangeView")
+	_clear_arena(main, Vector2i(8, 8))
+	_buy_mobile_charge(main)
+	_press(ctx.viewport, GameActions.RANGED)
+	assert_true(main._player_input.try_tap_cell(Vector2i(8, 10)))
+	assert_eq(main.turns.action_points, CombatConfig.PLAYER_ACTION_POINTS - 1)
+	assert_true(main._player_input.charging)
+	assert_has(view.charge_cells, Vector2i(8, 11))
+	_press(ctx.viewport, GameActions.WAIT_INTERACT)
+
+	var hp: int = main.health.half_hearts
+	var offset := CombatConfig.HAZARD_OFF_TURNS + CombatConfig.HAZARD_WARN_TURNS
+	main.hazard_field.add(ElectricFloor.new([Vector2i(10, 10)], offset))
+	var target := DamageableEntity.new(Vector2i(14, 10), TOUGH_HP)
+	main.attacks.add_target(target)
+	assert_true(main._player_input.try_tap_cell(Vector2i(12, 10)))
+	assert_eq(main.player.cell, Vector2i(12, 10))
+	assert_lt(main.health.half_hearts, hp)
+	assert_eq(main.turns.get_turn(), 2)
+	assert_true(main._player_input.charging)
+	assert_eq(view.charge_cells, [Vector2i(13, 10), target.cell])
+	_press(ctx.viewport, GameActions.RANGED)
+	assert_eq(target.hp, TOUGH_HP - CombatConfig.CHARGED_SHOT_DAMAGE)
+	assert_false(main._player_input.charging)
+
+
+func test_mobile_charge_key_move_round_trips_mid_charge() -> void:
+	var ctx := _scene(7)
+	var main: Node2D = ctx.main
+	_buy_mobile_charge(main)
+	_press(ctx.viewport, GameActions.RANGED)
+	var start: Vector2i = main.player.cell
+	for action: StringName in GameActions.MOVES:
+		if main.movement.can_move(GameActions.MOVES[action]):
+			_press(ctx.viewport, action)
+			break
+	assert_ne(main.player.cell, start)
+	var snap := RunSnapshot.capture(main)
+	var copy: Node2D = _scene(7).main
+	assert_eq(copy.resume_from(JSON.parse_string(JSON.stringify(snap))), OK)
+	assert_true(copy._player_input.charging)
+	assert_eq(copy.upgrades.level(&"mobile_charge"), 1)
+	assert_eq(copy.player.cell, main.player.cell)
+	assert_eq(copy.player.facing, main.player.facing)
+	var view: MovementRangeView = copy.get_node("World/MovementRangeView")
+	assert_eq(view.charge_cells, main.attacks.get_charged_line_cells())
+
+
+func test_pre_mobile_charge_layout_restores_without_granting_movement() -> void:
+	var main: Node2D = _scene(7).main
+	_buy_charged_shot(main)
+	main._player_input.set_charging(true)
+	var legacy := RunSnapshot.capture(main)
+	assert_true(legacy.skill_layout.erase("mobile_charge"))
+	var copy: Node2D = _scene(7).main
+	assert_eq(copy.resume_from(legacy), OK)
+	assert_true(copy._player_input.charging)
+	assert_eq(copy.upgrades.level(&"mobile_charge"), 0)
+	assert_eq(SkillLayout.requires_of(&"mobile_charge"), [&"charged_shot"])
+	var reachable: Array = copy.movement.reachable_cells()["short_move"]
+	assert_false(copy._player_input.try_tap_cell(reachable.front()))
