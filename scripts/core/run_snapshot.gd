@@ -7,10 +7,10 @@ extends RefCounted
 
 const FORMAT_VERSION := 2
 const _MAX_JSON_SAFE_INT := 9007199254740992.0
-const _VALID_UTILITIES: Array[StringName] = [&"shove", &"dash", &"freeze"]
+const _VALID_UTILITIES: Array[StringName] = [&"shove", &"dash", &"freeze", &"lunge"]
 ## Skill tree picks added after `skill_layout` started being saved. Older saves lack them,
 ## so they load at their default slot instead of failing validation.
-const PICKS_ADDED_AFTER_LAYOUT: Array[StringName] = [&"freeze", &"charged_shot", &"mobile_charge"]
+const PICKS_ADDED_AFTER_LAYOUT: Array[StringName] = [&"freeze", &"charged_shot", &"mobile_charge", &"lunge"]
 
 
 ## Returns a plain JSON-safe Dictionary describing the active run in `main`.
@@ -353,9 +353,15 @@ static func _parse_with_defaults(data: Variant) -> Dictionary:
 	if typeof(raw_utility_id) != TYPE_STRING and typeof(raw_utility_id) != TYPE_STRING_NAME:
 		return _fail()
 	var utility_id := StringName(raw_utility_id)
-	if (utility_id == &"freeze") != upgrades_levels.has(&"freeze"):
-		return _fail()
 	if not _VALID_UTILITIES.has(utility_id):
+		return _fail()
+	var has_freeze := upgrades_levels.has(&"freeze")
+	var has_lunge := upgrades_levels.has(&"lunge")
+	if utility_id == &"freeze" and not has_freeze:
+		return _fail()
+	if utility_id == &"lunge" and not has_lunge:
+		return _fail()
+	if utility_id in [&"shove", &"dash"] and (has_freeze or has_lunge):
 		return _fail()
 	if not _is_int(utility_dict["cooldown"]):
 		return _fail()

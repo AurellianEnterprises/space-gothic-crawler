@@ -85,7 +85,7 @@ func test_shuffled_layouts_draw_each_prerequisite_directly_above_its_pick() -> v
 		var tree := _mount_standalone_tree()
 		tree.show_owned({})
 		await wait_process_frames(2)
-		assert_eq(tree.get_edges().size(), 7)
+		assert_eq(tree.get_edges().size(), 8)
 		for edge in tree.get_edges():
 			var top_rect := tree.get_node_control(edge["from"]).get_global_rect()
 			var bot_rect := tree.get_node_control(edge["to"]).get_global_rect()
@@ -125,6 +125,7 @@ func test_tree_draws_three_branches_positions_edges_and_fits_portrait_width() ->
 	# Row 0 sits above row 1; Spirit columns 2 and 3 sit left to right.
 	for pair: Array in [
 		[&"keen_edge", &"wide_sweep"],
+		[&"wide_sweep", &"lunge"],
 		[&"true_aim", &"piercing_shot"],
 		[&"piercing_shot", &"charged_shot"],
 		[&"charged_shot", &"mobile_charge"],
@@ -141,8 +142,8 @@ func test_tree_draws_three_branches_positions_edges_and_fits_portrait_width() ->
 		tree.get_node_control(&"quick_shove").get_global_rect().position.x
 	)
 
-	# Seven prerequisite edges exist, all dimmed when nothing is owned.
-	assert_eq(tree.get_edges().size(), 7)
+	# Eight prerequisite edges exist, all dimmed when nothing is owned.
+	assert_eq(tree.get_edges().size(), 8)
 	for edge in tree.get_edges():
 		assert_true(edge["dimmed"], "%s -> %s" % [edge["from"], edge["to"]])
 
@@ -157,7 +158,7 @@ func test_node_states_pips_and_edges_across_owned_sets() -> void:
 		assert_eq(tree.get_node_state(id), SkillTreeView.NodeState.REACHABLE, id)
 		assert_true(tree.is_node_reachable(id), id)
 		assert_eq(_content_alpha(tree.get_node_control(id)), 1.0, id)
-	for id: StringName in [&"wide_sweep", &"piercing_shot", &"steadfast", &"dash", &"freeze"]:
+	for id: StringName in [&"wide_sweep", &"lunge", &"piercing_shot", &"steadfast", &"dash", &"freeze"]:
 		assert_eq(tree.get_node_state(id), SkillTreeView.NodeState.LOCKED, id)
 		assert_false(tree.is_node_reachable(id), id)
 		assert_lt(_content_alpha(tree.get_node_control(id)), 0.5, id)

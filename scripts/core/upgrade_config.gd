@@ -25,6 +25,10 @@ static var definitions: Dictionary[StringName, UpgradeDef] = {
 		UpgradeDef.Effect.WIDE_SWEEP, 1, 1, 10,
 		"res://assets/placeholder/upgrade_wide_sweep_placeholder.svg", [&"keen_edge"]
 	),
+	&"lunge": UpgradeDef.new(
+		&"lunge", "Lunge", UpgradeDef.Branch.BLADE, Vector2i(0, 2),
+		UpgradeDef.Effect.LUNGE, 1, 1, 12, LungeAbility.ICON, [&"wide_sweep"]
+	),
 	# Gun
 	&"true_aim": UpgradeDef.new(
 		&"true_aim", "True Aim", UpgradeDef.Branch.GUN, Vector2i(1, 0),
