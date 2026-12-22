@@ -66,6 +66,35 @@ static func estimated_floor_currency(
 	return total
 
 
+static func secret_room_chance(hp: int, maximum: int, carried: bool) -> float:
+	if not carried and hp * 4 <= maximum:
+		return 1.0
+	if not carried and hp * 2 <= maximum:
+		return 0.4
+	return 0.1
+
+
+static func secret_guard(
+	data: FloorData, player: PlayerState, board: TelegraphBoard, taken: Array[Vector2i]
+) -> Miniboss:
+	var room := data.secret_room
+	var free: Array[Vector2i] = []
+	for y in range(room.position.y, room.end.y):
+		for x in range(room.position.x, room.end.x):
+			var tile := Vector2i(x, y)
+			if tile not in taken and data.grid.get_cell(tile) == GridMapData.Cell.FLOOR:
+				free.append(tile)
+	if free.size() < 2:
+		data.secret_room = Rect2i()
+		data.secret_door = NO_CELL
+		return null
+	data.secret_chest = free[0]
+	data.secret_potion = free[1]
+	var guard := Miniboss.new(free[0], data.grid, player, board, room)
+	guard.guards_secret = true
+	return guard
+
+
 ## Adaptive spawn chance for the optional currency miniboss room based on deficit:
 ## cheapest upgrade price minus (saved currency + estimated floor currency).
 static func currency_room_chance(

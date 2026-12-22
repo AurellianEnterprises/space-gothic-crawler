@@ -50,6 +50,7 @@ var _hazard_start_occupied: Array[Vector2i] = []
 var is_miniboss_defeated := false
 var currency_reward_granted := false
 var floor_currency_chance: float = RewardConfig.CURRENCY_MINIBOSS_BASE_CHANCE
+var _secret_marker := Sprite2D.new()
 var _currency_marker := Sprite2D.new()
 ## True once the final boss is dead. False on every floor before the boss floor.
 var is_boss_defeated := false
@@ -132,6 +133,9 @@ var music := MusicPlayer.new()
 
 func _ready() -> void:
 	$World/TelegraphView.setup(telegraph_board)
+	_secret_marker.name = "SecretDoor"
+	_secret_marker.texture = preload("res://assets/placeholder/secret_door_placeholder.svg")
+	_floor_view.add_child(_secret_marker)
 	_currency_marker.name = "CurrencyDoor"
 	_currency_marker.texture = load(WorldConfig.CURRENCY_ICON_TEXTURE)
 	_currency_marker.scale = Vector2.ONE * 0.625
@@ -535,7 +539,12 @@ func _enter_floor(state: Dictionary = {}) -> void:
 	noise_bus.clear()
 	if state.is_empty():
 		floor_currency_chance = _currency_room_chance()
-		floor_data = FloorGenerator.generate(run_seed, floor_index, true, floor_currency_chance, room_mix)
+		var chance := MinibossSpawner.secret_room_chance(
+			health.half_hearts, health.max_half_hearts, has_potion
+		)
+		floor_data = FloorGenerator.generate(
+			run_seed, floor_index, true, floor_currency_chance, room_mix, chance
+		)
 	else:
 		floor_currency_chance = float(
 			state.get("currency_chance", RewardConfig.CURRENCY_MINIBOSS_BASE_CHANCE)
@@ -570,6 +579,7 @@ func _enter_floor(state: Dictionary = {}) -> void:
 	demonstration = null
 	_currency_marker.hide()
 	currency_reward_granted = state.get("currency_reward_granted", false)
+	_secret_marker.hide()
 	_spawn_enemies(state)
 	_show_exit()
 	upgrade_table = UpgradeTable.new(upgrades)
@@ -605,6 +615,17 @@ func _enter_floor(state: Dictionary = {}) -> void:
 		_spawn_diagonal_shooter()
 		_place_switch_hazard()
 		_place_sawblade()
+		if floor_data.secret_room.has_area():
+			var taken := DiagonalShooter.floor_start_taken(
+				player.cell, enemies, demonstration, hazard_field.hazards, chests, potions
+			)
+			if sawblade() != null:
+				taken.append_array(sawblade().track)
+			if switch_hazard() != null:
+				taken.append(switch_hazard().console)
+			var secret := MinibossSpawner.secret_guard(floor_data, player, telegraph_board, taken)
+			if secret != null:
+				_register_floor_enemy(secret, RewardConfig.Tier.MINIBOSS)
 	else:
 		chests = []
 		for row: Dictionary in state.get("chests", []):
@@ -797,6 +818,15 @@ func _spawn_diagonal_shooter() -> void:
 		_register_floor_enemy(shooter, RewardConfig.Tier.NORMAL)
 
 
+func _on_secret_guard_died() -> void:
+	_secret_marker.hide()
+	chests.append(TreasureChest.new(floor_data.secret_chest))
+	potions.append(HealingPotion.new(floor_data.secret_potion))
+	_chest_view.show_chests(chests)
+	_potion_view.show_potions(potions)
+	_big_kill_shake()
+
+
 func _on_currency_guard_died() -> void:
 	currency_reward_granted = true
 	_currency_marker.hide()
@@ -806,7 +836,11 @@ func _on_currency_guard_died() -> void:
 func _register_floor_enemy(enemy: DamageableEntity, tier: RewardConfig.Tier) -> void:
 	if enemy is Miniboss:
 		register_enemy(enemy, MinibossView.new(), tier)
-		if enemy.guards_currency:
+		if enemy.guards_secret:
+			_secret_marker.position = WorldConfig.cell_center(floor_data.secret_door)
+			_secret_marker.show()
+			enemy.died.connect(_on_secret_guard_died)
+		elif enemy.guards_currency:
 			_currency_marker.position = WorldConfig.cell_center(floor_data.currency_door)
 			_currency_marker.show()
 			enemy.died.connect(_on_currency_guard_died)
@@ -874,7 +908,7 @@ func register_enemy(
 		enemy.grenade_landed.connect(_on_grenade_landed)
 	elif enemy is FinalBoss:
 		enemy.lane_hazard_spawned.connect(_on_boss_lane_hazard)
-	elif enemy is Miniboss and not enemy.guards_currency:
+	elif enemy is Miniboss and not enemy.is_optional():
 		enemy.vent_triggered.connect(_on_warden_vent)
 	if (
 		enemy is Elite
@@ -1689,7 +1723,7 @@ func _refresh_music() -> void:
 			continue
 		if enemy.get(&"awake") == true:
 			combat = true
-		if enemy is Miniboss and not enemy.guards_currency:
+		if enemy is Miniboss and not enemy.is_optional():
 			choir = choir or floor_data.upgrade_table_room.has_point(player.cell)
 		elif enemy is FinalBoss:
 			choir = choir or BossSpawner.beacon_room(floor_data).has_point(player.cell)
