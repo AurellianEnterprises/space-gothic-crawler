@@ -373,6 +373,7 @@ func _apply_run_snapshot_with_defaults(state: Dictionary) -> void:
 		_action_buttons.set_interact_available(can_interact())
 		_potion_button.set_available(_can_drink_potion())
 
+	_sync_utility(state["utility_id"])
 	utility.set_cooldown(state["utility_cooldown"], state.utility_used)
 
 
@@ -606,9 +607,13 @@ func _enter_floor(state: Dictionary = {}) -> void:
 			potions.append(HealingPotion.new(Vector2i(pair[0], pair[1])))
 	_chest_view.show_chests(chests)
 	_potion_view.show_potions(potions)
+	var preferred_utility: StringName = state.get(
+		"utility_id",
+		utility.ability.id if utility != null and utility.ability != null else &""
+	)
 	utility = PlayerUtility.new(floor_data.grid, player, turns, attacks)
 	_connect_turn_autosave()
-	_sync_utility()
+	_sync_utility(preferred_utility)
 	_player_input.set_utility(utility)
 	_action_buttons.set_utility(utility)
 	movement = PlayerMovement.new(floor_data.grid, player, turns, _on_move_step)
@@ -1086,12 +1091,41 @@ func _try_open_upgrade_table() -> bool:
 	return turns.submit_action(TurnAction.interact())
 
 
-func _sync_utility() -> void:
-	var freeze := upgrades.level(&"freeze") > 0
-	if freeze:
-		if not utility.ability is FreezeAbility:
-			utility.equip(FreezeAbility.new())
+func _sync_utility(preferred: StringName = &"") -> void:
+	var has_lunge := upgrades.level(&"lunge") > 0
+	var has_freeze := upgrades.level(&"freeze") > 0
+	var current_id: StringName = utility.ability.id if utility.ability != null else &""
+	var target_id := preferred if preferred != &"" else current_id
+	if target_id == &"lunge" and has_lunge:
+		_equip_lunge()
 		return
+	if target_id == &"freeze" and has_freeze:
+		_equip_freeze()
+		return
+	if has_lunge:
+		_equip_lunge()
+		return
+	if has_freeze:
+		_equip_freeze()
+		return
+	_equip_shove()
+
+
+func _equip_lunge() -> void:
+	if utility.ability is LungeAbility:
+		return
+	var lunge := LungeAbility.new(upgrades, turns, _on_move_step)
+	lunge.lunged.connect(_on_lunged)
+	utility.equip(lunge)
+
+
+func _equip_freeze() -> void:
+	if utility.ability is FreezeAbility:
+		return
+	utility.equip(FreezeAbility.new())
+
+
+func _equip_shove() -> void:
 	if utility.ability is ShoveAbility:
 		return
 	var shove := ShoveAbility.new(upgrades)
@@ -1125,7 +1159,11 @@ func _discovered_upgrades() -> Array:
 
 
 func _on_upgrades_purchased(basket: Array[StringName]) -> void:
-	_sync_utility()
+	var preferred: StringName = &""
+	for id: StringName in basket:
+		if id == &"lunge" or id == &"freeze":
+			preferred = id
+	_sync_utility(preferred)
 	_mark_tuned_if_active()
 	_refresh_upgrade_visuals()
 	if _is_saving() and not _is_run_tuned() and not save_slots.record_purchase(active_slot, basket):
@@ -1197,7 +1235,11 @@ func _on_move_step(entered_cell: Vector2i) -> bool:
 
 func _on_player_acted(action: TurnAction) -> void:
 	_mark_tuned_if_active()
-	if (action.type == TurnAction.Type.MOVE and floor_index < LAST_FLOOR
+	var moved_onto_elevator := (
+		action.type == TurnAction.Type.MOVE
+		or (action.type == TurnAction.Type.UTILITY and bool(action.payload.get(&"moved", false)))
+	)
+	if (moved_onto_elevator and floor_index < LAST_FLOOR
 			and player.cell == floor_data.elevator_cell):
 		# The last AP still finishes the turn and refills before the choice.
 		_unregister_enemies()
@@ -1367,6 +1409,21 @@ func _on_ranged_resolved(
 
 func _on_shoved(_origin: Vector2i, _destination: Vector2i) -> void:
 	sound.play(&"shove")
+
+
+func _on_lunged(
+	origin: Vector2i,
+	destination: Vector2i,
+	hit_target: DamageableEntity,
+	hit_cell: Vector2i,
+	_damage: int
+) -> void:
+	if destination != origin:
+		_attack_effects.show_dash(origin, destination)
+	if hit_target != null:
+		_attack_effects.show_melee([hit_cell])
+		_flash_hit_target(hit_target)
+		sound.play(&"melee")
 
 
 func _on_player_damaged(amount: int) -> void:
