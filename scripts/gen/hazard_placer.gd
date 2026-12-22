@@ -93,6 +93,58 @@ static func place_spikes(
 	return placed
 
 
+## Places at most one dormant switch hazard and its console on a dedicated "switch_hazards"
+## stream, after every other floor-start placement, so earlier layouts stay identical for a seed.
+## `occupied` holds floor-start actor and chest cells; `hazards` the floor's other hazards.
+static func place_switch(
+	data: FloorData, run_seed: int, floor_index: int, occupied: Array[Vector2i],
+	hazards: Array[Hazard]
+) -> SwitchHazard:
+	if floor_index < HazardConfig.SWITCH_MIN_FLOOR or data == null or data.rooms.size() <= 1:
+		return null
+	var blocked: Dictionary[Vector2i, bool] = {data.start_cell: true, data.elevator_cell: true}
+	for step: Vector2i in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+		blocked[data.elevator_cell + step] = true
+	for cell in occupied:
+		blocked[cell] = true
+	for hazard in hazards:
+		for cell in hazard.cells:
+			blocked[cell] = true
+	var beacon := BossSpawner.beacon_room(data) if floor_index == CombatConfig.BOSS_FLOOR else Rect2i()
+	var options: Array[Array] = []
+	for room in eligible_rooms(data, floor_index):
+		if (beacon.has_area() and room == beacon) or room == data.currency_room:
+			continue
+		for strip: Array[Vector2i] in _strips_in(data, room, blocked):
+			for console in _console_cells(data, room, blocked, strip):
+				options.append([strip, console])
+	if options.is_empty():
+		return null
+	var service := RngServiceScript.new()
+	service.start_run(("%d:%d" % [run_seed, floor_index]).sha256_buffer().decode_s64(0))
+	var rng := service.stream(&"switch_hazards")
+	service.free()
+	var pick: Array = options[rng.randi_range(0, options.size() - 1)]
+	var tiles: Array[Vector2i] = pick[0]
+	return SwitchHazard.new(tiles, pick[1])
+
+
+## Open floor cells next to either end of the strip, in a fixed order.
+static func _console_cells(
+	data: FloorData, room: Rect2i, blocked: Dictionary[Vector2i, bool], strip: Array[Vector2i]
+) -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	for end in [strip[0], strip[strip.size() - 1]]:
+		for step: Vector2i in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+			var cell: Vector2i = end + step
+			if strip.has(cell) or cells.has(cell) or blocked.has(cell) or not room.has_point(cell):
+				continue
+			if data.grid.get_cell(cell) != GridMapData.Cell.FLOOR:
+				continue
+			cells.append(cell)
+	return cells
+
+
 static func _place_single_cells(
 	data: FloorData, run_seed: int, floor_index: int, occupied: Array[Vector2i],
 	electric_floors: Array[ElectricFloor], wanted: int, stream: StringName, kind: GDScript

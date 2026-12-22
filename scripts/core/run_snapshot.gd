@@ -75,6 +75,7 @@ static func capture(main: Node) -> Dictionary:
 	var fire_vent_phases := []
 	var breach_phases := []
 	var spike_cells := []
+	var switch_state := {}
 	for hazard: Hazard in main.hazard_field.hazards:
 		if hazard is ElectricFloor:
 			electric_phases.append(hazard.tick())
@@ -84,6 +85,8 @@ static func capture(main: Node) -> Dictionary:
 			breach_phases.append(hazard.tick())
 		elif hazard is SpikeTrap:
 			spike_cells.append([hazard.cells[0].x, hazard.cells[0].y])
+		elif hazard is SwitchHazard:
+			switch_state = {"active": hazard.active, "tick": hazard.tick()}
 
 	var snapshot := {
 		"cell": [main.player.cell.x, main.player.cell.y],
@@ -145,6 +148,8 @@ static func capture(main: Node) -> Dictionary:
 		snapshot.offer_pending = true
 	if not pools.is_empty():
 		snapshot.acid_pools = pools
+	if not switch_state.is_empty():
+		snapshot.switch_hazard = switch_state
 	return snapshot
 
 
@@ -588,7 +593,27 @@ static func _parse_with_defaults(data: Variant) -> Dictionary:
 	var potions: Variant = dict.get("potions", [])
 	if not _valid_potions(potions, terrain, demo, electric, vents, breaches, spikes, chests):
 		return _fail()
+	# Saves from before switch hazards keep their current floor without one.
+	var machinery: SwitchHazard = null
+	if dict.has("switch_hazard"):
+		var saved: Variant = dict.switch_hazard
+		if not saved is Dictionary or not saved.get("active") is bool or not _is_int(saved.get("tick")):
+			return _fail()
+		var switch_occupied := occupied.duplicate()
+		for row: Dictionary in chests:
+			switch_occupied.append(Vector2i(row.cell[0], row.cell[1]))
+		var others: Array[Hazard] = []
+		others.append_array(electric)
+		others.append_array(vents)
+		others.append_array(breaches)
+		others.append_array(spikes)
+		machinery = HazardPlacer.place_switch(terrain, seed_value, floor_index, switch_occupied, others)
+		var tick := int(saved.tick)
+		if machinery == null or tick < 0 or tick >= machinery.period() or (not saved.active and tick != 0):
+			return _fail()
+		machinery.restore(saved.active, tick)
 	state.merge({
+		"switch_hazard": machinery,
 		"acid_pools": pools.duplicate(true),
 		"chests": chests.duplicate(true),
 		"potions": potions.duplicate(true),

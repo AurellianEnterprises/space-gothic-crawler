@@ -19,6 +19,14 @@ const FIRE_VENT_PLATES := [
 	preload("res://assets/placeholder/tile_fire_vent_on_placeholder.svg"),
 ]
 
+const SWITCH_PLATES := [
+	preload("res://assets/placeholder/tile_switch_dormant_placeholder.svg"),
+	preload("res://assets/placeholder/tile_switch_warn_placeholder.svg"),
+	preload("res://assets/placeholder/tile_switch_on_placeholder.svg"),
+]
+const SWITCH_OFF := preload("res://assets/placeholder/tile_switch_off_placeholder.svg")
+const CONSOLE := preload("res://assets/placeholder/switch_console_placeholder.svg")
+
 var _field: HazardField
 
 
@@ -32,6 +40,13 @@ func _refresh() -> void:
 	for child in get_children():
 		child.free()
 	for hazard in _field.hazards:
+		if hazard is SwitchHazard:
+			# A used console dims so the knight can see it has been spent.
+			var console := Sprite2D.new()
+			console.texture = CONSOLE
+			console.position = WorldConfig.cell_center(hazard.console)
+			console.modulate = Color(0.5, 0.5, 0.5) if hazard.active else Color.WHITE
+			add_child(console)
 		for cell in hazard.cells:
 			var plate := Sprite2D.new()
 			plate.texture = _texture_for(hazard)
@@ -51,6 +66,10 @@ func _texture_for(hazard: Hazard) -> Texture2D:
 		return ACID
 	if hazard is VacuumBreach:
 		return BREACH_PLATES[hazard.phase()]
+	if hazard is SwitchHazard:
+		if not hazard.active:
+			return SWITCH_PLATES[0]
+		return SWITCH_OFF if hazard.phase() == Hazard.Phase.OFF else SWITCH_PLATES[hazard.phase()]
 	if hazard is FireVent:
 		return FIRE_VENT_PLATES[hazard.phase()]
 	return ELECTRIC_PLATES[hazard.phase()]
