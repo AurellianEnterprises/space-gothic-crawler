@@ -76,6 +76,7 @@ static func capture(main: Node) -> Dictionary:
 	var breach_phases := []
 	var spike_cells := []
 	var switch_state := {}
+	var sawblade_state := {}
 	for hazard: Hazard in main.hazard_field.hazards:
 		if hazard is ElectricFloor:
 			electric_phases.append(hazard.tick())
@@ -87,6 +88,8 @@ static func capture(main: Node) -> Dictionary:
 			spike_cells.append([hazard.cells[0].x, hazard.cells[0].y])
 		elif hazard is SwitchHazard:
 			switch_state = {"active": hazard.active, "tick": hazard.tick()}
+		elif hazard is MovingHazard:
+			sawblade_state = {"index": hazard.index, "direction": hazard.direction}
 
 	var snapshot := {
 		"cell": [main.player.cell.x, main.player.cell.y],
@@ -150,6 +153,8 @@ static func capture(main: Node) -> Dictionary:
 		snapshot.acid_pools = pools
 	if not switch_state.is_empty():
 		snapshot.switch_hazard = switch_state
+	if not sawblade_state.is_empty():
+		snapshot.sawblade = sawblade_state
 	var crate_hp := _capture_crate_hp(main.floor_data.grid)
 	if not crate_hp.is_empty():
 		snapshot.crate_hp = crate_hp
@@ -626,7 +631,38 @@ static func _parse_with_defaults(data: Variant) -> Dictionary:
 		if machinery == null or tick < 0 or tick >= machinery.period() or (not saved.active and tick != 0):
 			return _fail()
 		machinery.restore(saved.active, tick)
+	# Saves from before sawblades keep their current floor without one.
+	var blade: MovingHazard = null
+	if dict.has("sawblade"):
+		var saved_blade: Variant = dict.sawblade
+		if not saved_blade is Dictionary:
+			return _fail()
+		var index: Variant = saved_blade.get("index")
+		var direction: Variant = saved_blade.get("direction")
+		if not _is_int(index) or not _is_int(direction) or not int(direction) in [-1, 1]:
+			return _fail()
+		var blade_occupied := occupied.duplicate()
+		for row: Dictionary in chests:
+			blade_occupied.append(Vector2i(row.cell[0], row.cell[1]))
+		# Block what a fresh floor had at placement time, even if an older save dropped it.
+		var placed: Array[Hazard] = []
+		placed.append_array(electric)
+		placed.append_array(vents)
+		placed.append_array(breaches)
+		placed.append_array(HazardPlacer.place_spikes(
+			terrain, seed_value, floor_index, occupied, electric, vents, breaches
+		))
+		var seeded_switch := HazardPlacer.place_switch(
+			terrain, seed_value, floor_index, blade_occupied, placed
+		)
+		if seeded_switch != null:
+			placed.append(seeded_switch)
+		blade = HazardPlacer.place_sawblade(terrain, seed_value, floor_index, blade_occupied, placed)
+		if blade == null or int(index) < 0 or int(index) >= blade.track.size():
+			return _fail()
+		blade.restore(int(index), int(direction))
 	state.merge({
+		"sawblade": blade,
 		"switch_hazard": machinery,
 		"acid_pools": pools.duplicate(true),
 		"chests": chests.duplicate(true),

@@ -26,6 +26,9 @@ const SWITCH_PLATES := [
 ]
 const SWITCH_OFF := preload("res://assets/placeholder/tile_switch_off_placeholder.svg")
 const CONSOLE := preload("res://assets/placeholder/switch_console_placeholder.svg")
+const SAWBLADE := preload("res://assets/placeholder/sawblade_placeholder.svg")
+const SAW_TRACK := preload("res://assets/placeholder/tile_saw_track_placeholder.svg")
+const SAW_WARN := preload("res://assets/placeholder/tile_saw_warn_placeholder.svg")
 
 var _field: HazardField
 
@@ -40,6 +43,9 @@ func _refresh() -> void:
 	for child in get_children():
 		child.free()
 	for hazard in _field.hazards:
+		if hazard is MovingHazard:
+			_draw_sawblade(hazard)
+			continue
 		if hazard is SwitchHazard:
 			# A used console dims so the knight can see it has been spent.
 			var console := Sprite2D.new()
@@ -57,6 +63,25 @@ func _refresh() -> void:
 				var pulse := plate.create_tween().set_loops()
 				pulse.tween_property(plate, "modulate:a", 0.45, 0.16)
 				pulse.tween_property(plate, "modulate:a", 1.0, 0.16)
+
+
+## Track rails under every track cell, a pulsing warning on the blade's next cell, then the blade.
+func _draw_sawblade(blade: MovingHazard) -> void:
+	for cell in blade.track:
+		_add_sprite(SAW_TRACK, cell)
+	var warn := _add_sprite(SAW_WARN, blade.next_cell())
+	var pulse := warn.create_tween().set_loops()
+	pulse.tween_property(warn, "modulate:a", 0.45, 0.16)
+	pulse.tween_property(warn, "modulate:a", 1.0, 0.16)
+	_add_sprite(SAWBLADE, blade.cells[0])
+
+
+func _add_sprite(texture: Texture2D, cell: Vector2i) -> Sprite2D:
+	var sprite := Sprite2D.new()
+	sprite.texture = texture
+	sprite.position = WorldConfig.cell_center(cell)
+	add_child(sprite)
+	return sprite
 
 
 func _texture_for(hazard: Hazard) -> Texture2D:

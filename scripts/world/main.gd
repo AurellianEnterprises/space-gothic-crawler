@@ -603,6 +603,7 @@ func _enter_floor(state: Dictionary = {}) -> void:
 		)
 		_spawn_diagonal_shooter()
 		_place_switch_hazard()
+		_place_sawblade()
 	else:
 		chests = []
 		for row: Dictionary in state.get("chests", []):
@@ -650,6 +651,10 @@ func _place_floor_hazards(state: Dictionary) -> void:
 		var saved_switch: SwitchHazard = state.get("switch_hazard")
 		if saved_switch != null:
 			add_hazard(saved_switch)
+		var saved_blade: MovingHazard = state.get("sawblade")
+		if saved_blade != null:
+			saved_blade.remember_occupants(player, enemies)
+			add_hazard(saved_blade)
 	for strip in strips:
 		add_hazard(strip)
 	for vent in vents:
@@ -671,6 +676,26 @@ func _place_switch_hazard() -> void:
 	)
 	if placed != null:
 		add_hazard(placed)
+
+
+## Placed after the switch hazard so every earlier layout stays the same for a seed.
+func _place_sawblade() -> void:
+	var occupied := _hazard_start_occupied.duplicate()
+	for chest in chests:
+		occupied.append(chest.cell)
+	var placed := HazardPlacer.place_sawblade(
+		floor_data, run_seed, floor_index, occupied, hazard_field.hazards
+	)
+	if placed != null:
+		placed.remember_occupants(player, enemies)
+		add_hazard(placed)
+
+
+func sawblade() -> MovingHazard:
+	for hazard in hazard_field.hazards:
+		if hazard is MovingHazard:
+			return hazard
+	return null
 
 
 func switch_hazard() -> SwitchHazard:
