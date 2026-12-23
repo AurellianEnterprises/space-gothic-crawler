@@ -198,7 +198,8 @@ func test_sealed_doors_block_movement_sight_shots_and_cannot_be_opened_or_broken
 	assert_eq(grid.get_cell(door), GridMapData.Cell.DOOR_CLOSED)
 	assert_eq(target_outside.hp, 10, "ranged shot blocked by sealed door")
 	main.turns.attacked_this_turn = false
-	assert_true(main.attacks.try_charged_release())
+	assert_true(main.attacks.try_charged_shot())
+	await wait_for_signal(main.turns.turn_ended, 1.0)
 	assert_true(grid.is_door_sealed(door))
 	assert_eq(grid.get_cell(door), GridMapData.Cell.DOOR_CLOSED)
 	assert_eq(target_outside.hp, 10, "charged shot blocked by sealed door")

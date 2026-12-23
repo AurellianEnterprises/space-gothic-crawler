@@ -88,7 +88,7 @@ func test_shot_through_broken_crate_is_no_longer_blocked() -> void:
 func test_charged_shot_stopped_by_crate_deals_its_damage_times_two() -> void:
 	var crate := Vector2i(4, 1)
 	_place(crate, GridMapData.Cover.CRATE)
-	assert_true(attacks.try_charged_release())
+	assert_true(attacks.try_charged_shot())
 	var expected := maxi(0, CombatConfig.crate_max_half_points() - CombatConfig.CHARGED_SHOT_DAMAGE * 2)
 	assert_eq(grid.get_crate_hp(crate), expected)
 	if expected == 0:
@@ -103,7 +103,7 @@ func test_pillars_take_no_damage_and_keep_blocking() -> void:
 	for i in 3:
 		assert_true(attacks.try_melee())
 		assert_true(attacks.try_ranged())
-	assert_true(attacks.try_charged_release())
+	assert_true(attacks.try_charged_shot())
 	assert_eq(grid.cover.get(front), GridMapData.Cover.PILLAR)
 	assert_eq(grid.get_cell(front), GridMapData.Cell.WALL)
 	assert_false(grid.crate_hp.has(front))

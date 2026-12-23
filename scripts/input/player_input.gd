@@ -11,14 +11,13 @@ signal pause_requested
 signal ranged_aiming_changed(active: bool)
 ## Emitted when ranged aim mode is explicitly toggled by the player (not cleared automatically).
 signal ranged_aiming_toggled(active: bool)
-## Emitted whenever a Charged Shot starts or stops being held.
-signal charging_changed(active: bool)
+## Emitted whenever the dual-button ranged slot swaps between normal and charged mode.
+signal charged_mode_changed(active: bool)
 
 var ranged_aiming := false
-## True while the knight holds a Charged Shot (needs the charged_shot upgrade). While held,
-## turning costs AP as usual and keeps the charge, waiting keeps it, and movement needs Mobile Charge. Melee,
-## utility, potion and interaction presses are refused without spending AP.
-var charging := false
+## Active mode in the dual-button ranged slot once the charged_shot upgrade is owned.
+## False = normal ranged shot, true = delayed Charged Shot.
+var charged_mode := false
 var _tap_moving := false
 
 var _player: PlayerState
@@ -44,14 +43,25 @@ func set_ranged_aiming(active: bool, silent: bool = false) -> void:
 		ranged_aiming_toggled.emit(ranged_aiming)
 
 
-func set_charging(active: bool) -> void:
-	if charging == active:
+func set_charged_mode(active: bool) -> void:
+	var target := active and has_charged_shot()
+	if charged_mode == target:
 		return
-	charging = active
-	charging_changed.emit(charging)
+	charged_mode = target
+	charged_mode_changed.emit(charged_mode)
 
 
-## Whether the ranged button charges instead of opening aim mode.
+## Swaps the dual-button ranged slot between normal and charged mode without spending AP,
+## starting a charge, or entering aim mode.
+func toggle_charged_mode() -> void:
+	if not has_charged_shot() or not _turns.is_waiting_for_player():
+		return
+	if ranged_aiming:
+		set_ranged_aiming(false, true)
+	set_charged_mode(not charged_mode)
+
+
+## Whether the knight currently owns the Charged Shot upgrade.
 func has_charged_shot() -> bool:
 	return (
 		_attacks != null and _turns != null and _turns.upgrades != null
@@ -59,8 +69,9 @@ func has_charged_shot() -> bool:
 	)
 
 
-func _charge_blocks_movement() -> bool:
-	return charging and (_turns.upgrades == null or _turns.upgrades.level(&"mobile_charge") == 0)
+## True while aiming in charged mode (blue cone + steady gun muzzle glow).
+func is_charged_aiming() -> bool:
+	return ranged_aiming and charged_mode and has_charged_shot()
 
 
 ## Connects to the current floor. Until this is called, only pause works.
@@ -75,7 +86,8 @@ func setup(
 	_turns = turns
 	_attacks = attacks
 	set_ranged_aiming(false, true)
-	set_charging(false)
+	if not has_charged_shot():
+		set_charged_mode(false)
 
 
 ## Sets what wait/interact tries before waiting. The handler takes no arguments and
@@ -93,15 +105,20 @@ func set_potion_handler(handler: Callable) -> void:
 func try_tap_cell(cell: Vector2i) -> bool:
 	if not is_processing_unhandled_input() or _turns == null:
 		return false
-	if _charge_blocks_movement() or (charging and cell == _player.cell):
-		return false
 	if cell == _player.cell and own_tile_handler.is_valid() and _turns.is_waiting_for_player():
 		if own_tile_handler.call():
 			return true
 	if ranged_aiming:
-		if _attacks == null or not _attacks.get_ranged_cone_cells().has(cell):
+		if _attacks == null:
 			return false
 		if _turns.attacked_this_turn or not _turns.is_waiting_for_player():
+			return false
+		if is_charged_aiming():
+			if not _attacks.get_charged_cone_cells().has(cell):
+				return false
+			set_ranged_aiming(false, true)
+			return _attacks.try_charged_shot_at(cell)
+		if not _attacks.get_ranged_cone_cells().has(cell):
 			return false
 		set_ranged_aiming(false, true)
 		return _attacks.try_ranged_at(cell)
@@ -130,8 +147,6 @@ func _unhandled_input(event: InputEvent) -> void:
 func _submit(event: InputEvent) -> bool:
 	for action: StringName in GameActions.MOVES:
 		if event.is_action_pressed(action):
-			if _charge_blocks_movement():
-				return true
 			set_ranged_aiming(false, true)
 			_movement.try_move(GameActions.MOVES[action])
 			return true
@@ -146,22 +161,16 @@ func _submit(event: InputEvent) -> bool:
 	elif event.is_action_pressed(GameActions.TURN_RIGHT):
 		set_ranged_aiming(false, true)
 		_movement.try_turn(Facing.turned_right(_player.facing))
-	elif charging and (
-		event.is_action_pressed(GameActions.MELEE)
-		or event.is_action_pressed(GameActions.UTILITY)
-		or event.is_action_pressed(GameActions.DRINK_POTION)
-	):
-		return true
 	elif event.is_action_pressed(GameActions.MELEE):
 		set_ranged_aiming(false, true)
 		if _attacks != null:
 			_attacks.try_melee()
 		else:
 			_turns.submit_action(TurnAction.melee())
+	elif event.is_action_pressed(GameActions.RANGED_MODE):
+		toggle_charged_mode()
 	elif event.is_action_pressed(GameActions.RANGED):
-		if has_charged_shot():
-			_press_charged_shot()
-		elif _attacks != null:
+		if _attacks != null:
 			if ranged_aiming:
 				set_ranged_aiming(false)
 			elif not _turns.attacked_this_turn and _turns.is_waiting_for_player():
@@ -178,9 +187,7 @@ func _submit(event: InputEvent) -> bool:
 		if _turns.attacked_this_turn:
 			return true
 		set_ranged_aiming(false, true)
-		if charging:
-			_turns.submit_action(TurnAction.wait())
-		elif not (_interaction_handler.is_valid() and _interaction_handler.call()):
+		if not (_interaction_handler.is_valid() and _interaction_handler.call()):
 			_turns.submit_action(TurnAction.wait())
 	elif event.is_action_pressed(GameActions.DRINK_POTION):
 		if _turns.attacked_this_turn:
@@ -191,15 +198,3 @@ func _submit(event: InputEvent) -> bool:
 	else:
 		return false
 	return true
-
-
-## First press starts the charge for free; the next press releases it along the facing.
-func _press_charged_shot() -> void:
-	if _turns.attacked_this_turn or not _turns.is_waiting_for_player():
-		return
-	set_ranged_aiming(false, true)
-	if not charging:
-		set_charging(true)
-		return
-	set_charging(false)
-	_attacks.try_charged_release()

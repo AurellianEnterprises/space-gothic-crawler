@@ -16,6 +16,9 @@ signal exit_requested
 signal share_card_exported(filename: String, png: PackedByteArray, record: Dictionary)
 
 const LAST_FLOOR := CombatConfig.BOSS_FLOOR
+## How long a committed Charged Shot keeps its blue line on screen after enemies move
+## before firing the shot visual and unlocking input.
+const CHARGED_LINE_HOLD_SECONDS := 0.14
 
 ## The first run of every launch uses this seed. Restarting picks a new one.
 @export var run_seed: int = 42
@@ -90,6 +93,8 @@ var _app_paused := false
 var _window_unfocused := false
 var _wake_sound_played_this_turn := false
 var _charged_shot_pending := false
+var _charged_shot_tween: Tween
+var _last_autosave_ok := false
 var _player_cell_before_enemies := Vector2i(-1, -1)
 var _pending_resume: Dictionary = {}
 var _enemy_tiers: Dictionary[DamageableEntity, RewardConfig.Tier] = {}
@@ -176,7 +181,7 @@ func _ready() -> void:
 	_player_input.pause_requested.connect(_open_pause)
 	_player_input.ranged_aiming_changed.connect(_on_ranged_aiming_changed)
 	_player_input.ranged_aiming_toggled.connect(_on_ranged_aiming_toggled)
-	_player_input.charging_changed.connect(_on_charging_changed)
+	_player_input.charged_mode_changed.connect(_on_charged_mode_changed)
 	_pause_menu.resume_requested.connect(_resume_play)
 	_pause_menu.restart_requested.connect(restart)
 	_pause_menu.tune_requested.connect(_tunables_panel.open)
@@ -212,6 +217,8 @@ func _ready() -> void:
 
 func _notification(what: int) -> void:
 	match what:
+		NOTIFICATION_EXIT_TREE:
+			_cancel_charged_shot_tween()
 		NOTIFICATION_APPLICATION_PAUSED:
 			_app_paused = true
 			autosave()
@@ -259,7 +266,12 @@ func autosave() -> bool:
 		return false
 	if not health.is_alive() or is_run_won:
 		return false
-	return save_slots.write(active_slot, RunSnapshot.capture(self))
+	if turns != null and turns.has_pending_turn_end():
+		_last_autosave_ok = false
+		_flush_deferred_charged_shot()
+		return _last_autosave_ok
+	_last_autosave_ok = save_slots.write(active_slot, RunSnapshot.capture(self))
+	return _last_autosave_ok
 
 
 func _is_saving() -> bool:
@@ -370,8 +382,6 @@ func _apply_run_snapshot_with_defaults(state: Dictionary) -> void:
 		for enemy in enemies:
 			if enemy is FinalBoss:
 				_open_offer(enemy)
-	if state.get("charging", false) and not state.run_won:
-		_player_input.set_charging(true)
 	_restoring = false
 	if state.run_won:
 		is_run_won = true
@@ -510,8 +520,11 @@ func _connect_run_systems() -> void:
 	_ending.hide()
 	_camera.stop()
 
+	_cancel_charged_shot_tween()
+	turns.defer_turn_end = _should_defer_turn_end
 	turns.turn_started.connect(_on_turn_started)
 	turns.player_acted.connect(_on_player_acted)
+	turns.turn_end_deferred.connect(_on_turn_end_deferred)
 	turns.turn_ended.connect(_on_turn_ended)
 	health.health_changed.connect(_hearts.show_health)
 	health.damaged.connect(_on_player_damaged)
@@ -574,6 +587,7 @@ func _enter_floor(state: Dictionary = {}) -> void:
 	_altar.show_altar(_altar_cell(), sanctification.is_sanctified(floor_index))
 	_floor_number.text = str(floor_index)
 	_control_hints.set_floor(floor_index)
+	_cancel_charged_shot_tween()
 	_attack_effects.clear()
 	_clear_noise_effects()
 	_charged_shot_pending = false
@@ -582,6 +596,7 @@ func _enter_floor(state: Dictionary = {}) -> void:
 	attacks.melee_resolved.connect(_on_melee_resolved)
 	attacks.ranged_hit.connect(_flash_hit_target)
 	attacks.ranged_resolved.connect(_on_ranged_resolved)
+	attacks.charged_shot_committed.connect(_on_charged_shot_committed)
 	attacks.charged_shot_released.connect(_on_charged_shot_released)
 	attacks.noise_emitted.connect(noise_bus.emit_noise)
 	demonstration = null
@@ -1008,7 +1023,7 @@ func _show_exit() -> void:
 ## Returns true when pressing wait/interact right now would perform an interaction
 ## (plant the cross, open the upgrade table, light the beacon, open a chest, or toggle a door) rather than waiting.
 func can_interact() -> bool:
-	if turns.attacked_this_turn or _player_input.charging:
+	if turns.attacked_this_turn:
 		return false
 	return (
 		_can_plant_cross()
@@ -1106,7 +1121,7 @@ func _try_pickup_potion() -> bool:
 
 
 func _can_drink_potion() -> bool:
-	if turns.attacked_this_turn or _player_input.charging:
+	if turns.attacked_this_turn:
 		return false
 	return (
 		has_potion
@@ -1446,6 +1461,7 @@ func _on_upgrades_purchased(basket: Array[StringName]) -> void:
 
 func _refresh_upgrade_visuals() -> void:
 	_knight.show_equipment(upgrades)
+	_refresh_ranged_buttons()
 	var melee_damage := upgrades.melee_damage()
 	for pips: HealthPips in _enemy_pips.values():
 		pips.set_melee_damage(melee_damage)
@@ -1491,7 +1507,10 @@ func _dust_normal_enemies() -> void:
 
 func _on_turn_started(_turn: int) -> void:
 	_mark_tuned_if_active()
-	_movement_range_view.clear()
+	if attacks != null and attacks.has_pending_charged_shot():
+		_movement_range_view.show_charge_line(attacks.get_pending_charged_line_cells())
+	else:
+		_movement_range_view.clear()
 
 
 func _on_move_step(entered_cell: Vector2i) -> bool:
@@ -1633,6 +1652,7 @@ func _on_player_died() -> void:
 	_player_input.set_ranged_aiming(false, true)
 	_player_input.set_process_unhandled_input(false)
 	_movement_range_view.clear()
+	_knight.set_charge_muzzle(false)
 	_potion_button.set_available(false)
 	# A shake from an earlier hit this turn must not keep moving the camera behind game over.
 	_camera.stop()
@@ -1670,6 +1690,57 @@ func _on_melee_resolved(
 		_flash_hit_target(target)
 
 
+func _on_charged_shot_committed(line: Array[Vector2i]) -> void:
+	_movement_range_view.show_charge_line(line)
+	_control_hints.clear_tap_target()
+	_refresh_charge_muzzle()
+
+
+func _should_defer_turn_end() -> bool:
+	return (
+		is_inside_tree()
+		and attacks != null
+		and attacks.has_pending_charged_shot()
+		and health != null
+		and health.is_alive()
+		and not _offer_popup.visible
+		and not _elevator_popup.visible
+	)
+
+
+func _on_turn_end_deferred(_turn: int) -> void:
+	_refresh()
+	_cancel_charged_shot_tween()
+	var tree := get_tree()
+	if tree != null:
+		tree.process_frame.connect(_start_charged_shot_hold_tween, CONNECT_ONE_SHOT)
+	else:
+		_flush_deferred_charged_shot()
+
+
+func _start_charged_shot_hold_tween() -> void:
+	if not is_inside_tree() or turns == null or not turns.has_pending_turn_end():
+		return
+	_charged_shot_tween = create_tween()
+	_charged_shot_tween.tween_interval(CHARGED_LINE_HOLD_SECONDS)
+	_charged_shot_tween.tween_callback(_flush_deferred_charged_shot)
+
+
+func _flush_deferred_charged_shot() -> void:
+	_cancel_charged_shot_tween()
+	if turns != null and turns.has_pending_turn_end():
+		turns.finish_turn()
+
+
+func _cancel_charged_shot_tween() -> void:
+	var tree := get_tree()
+	if tree != null and tree.process_frame.is_connected(_start_charged_shot_hold_tween):
+		tree.process_frame.disconnect(_start_charged_shot_hold_tween)
+	if _charged_shot_tween != null and _charged_shot_tween.is_valid():
+		_charged_shot_tween.kill()
+	_charged_shot_tween = null
+
+
 func _on_charged_shot_released() -> void:
 	_charged_shot_pending = true
 	haptics.pulse(FeedbackConfig.CHARGED_RELEASE_PULSE_MS)
@@ -1682,10 +1753,13 @@ func _on_ranged_resolved(
 	hit_target: DamageableEntity,
 	_damage: int
 ) -> void:
-	_attack_effects.show_ranged(player.cell, player.facing, path, stop_cell, stop_reason, hit_target)
+	_attack_effects.show_ranged(
+		attacks.last_ranged_origin, attacks.last_ranged_facing, path, stop_cell, stop_reason, hit_target
+	)
 	var cue := &"charge_release" if _charged_shot_pending else &"shot"
 	_charged_shot_pending = false
 	sound.play(cue)
+	_refresh_charge_muzzle()
 
 
 func _on_shoved(_origin: Vector2i, _destination: Vector2i) -> void:
@@ -2013,38 +2087,62 @@ func _refresh() -> void:
 	for marker: WakeMarker in _enemy_wake_markers.values():
 		marker.sync_orientation()
 	_action_buttons.set_interact_available(can_interact())
+	_refresh_ranged_buttons()
 	_potion_button.set_available(_can_drink_potion())
 	_control_hints.set_enemy_adjacent(_awake_enemy_adjacent())
 	_control_hints.set_enemy_in_cone(_enemy_in_ranged_cone())
 	_debug_overlay.show_state(run_seed, turns.get_turn(), player.facing, electric_floor_count())
 	_refresh_movement_ranges()
+	_refresh_charge_muzzle()
 
 
 func _on_ranged_aiming_changed(active: bool) -> void:
 	_action_buttons.set_ranged_aiming(active)
 	_refresh_movement_ranges()
+	_refresh_charge_muzzle()
 
 
-## Tapping the knight's own tile opens the elevator only when standing on it without a held
-## charge; while charged the tap turns the knight like any other face action.
+## Tapping the knight's own tile opens the elevator when standing on it; otherwise turns the knight.
 func _refresh_tap_own_tile() -> void:
 	_gestures.tap_own_tile = (
 		floor_index < LAST_FLOOR
 		and player.cell == floor_data.elevator_cell
-		and not _player_input.charging
 	)
 
 
-func _on_charging_changed(_active: bool) -> void:
-	if player != null and floor_data != null:
-		_refresh_tap_own_tile()
-	_action_buttons.set_interact_available(can_interact())
-	_potion_button.set_available(_can_drink_potion())
+func _on_charged_mode_changed(_active: bool) -> void:
+	_refresh_ranged_buttons()
 	_refresh_movement_ranges()
+	_refresh_charge_muzzle()
+
+
+func _refresh_ranged_buttons() -> void:
+	if _action_buttons == null:
+		return
+	var owned := upgrades != null and upgrades.level(&"charged_shot") > 0
+	if not owned and _player_input.charged_mode:
+		_player_input.set_charged_mode(false)
+	_action_buttons.set_charged_shot_owned(owned)
+	_action_buttons.set_charged_mode(_player_input.charged_mode)
+
+
+func _refresh_charge_muzzle() -> void:
+	if _knight == null:
+		return
+	var active := (
+		health != null
+		and health.is_alive()
+		and not is_run_won
+		and (
+			_player_input.is_charged_aiming()
+			or (attacks != null and attacks.has_pending_charged_shot())
+		)
+	)
+	_knight.set_charge_muzzle(active)
 
 
 func _on_ranged_aiming_toggled(_active: bool) -> void:
-	if not _restoring:
+	if not _restoring and not _player_input.charged_mode:
 		sound.play(&"aim_toggle")
 
 
@@ -2057,13 +2155,15 @@ func _refresh_movement_ranges() -> void:
 		and not _elevator_popup.visible
 		and not _offer_popup.visible
 	)
-	if can_show and _player_input.charging and attacks != null:
-		# A held charge stays visible across turns, even with no AP left.
-		_movement_range_view.show_charge_line(attacks.get_charged_line_cells())
+	if can_show and attacks != null and attacks.has_pending_charged_shot():
+		_movement_range_view.show_charge_line(attacks.get_pending_charged_line_cells())
 		_control_hints.clear_tap_target()
 	elif can_show and turns.action_points > 0:
 		if _player_input.ranged_aiming and attacks != null:
-			_movement_range_view.show_aim_cone(attacks.get_ranged_cone_cells())
+			if _player_input.is_charged_aiming():
+				_movement_range_view.show_charge_line(attacks.get_charged_cone_cells())
+			else:
+				_movement_range_view.show_aim_cone(attacks.get_ranged_cone_cells())
 			_control_hints.clear_tap_target()
 		else:
 			var ranges := movement.reachable_cells()

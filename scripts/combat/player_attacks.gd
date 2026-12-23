@@ -29,9 +29,12 @@ signal noise_emitted(cell: Vector2i, loudness: int)
 signal melee_resolved(cells: Array[Vector2i], hit_targets: Array[DamageableEntity], damage: int)
 
 signal ranged_hit(target: DamageableEntity)
+## Emitted when the knight commits a delayed Charged Shot line before enemy turns run.
+signal charged_shot_committed(line: Array[Vector2i])
+## Emitted when a delayed Charged Shot actually resolves after enemy turns.
 signal charged_shot_released
 
-## Emitted when a ranged shot resolves, before TurnManager actor turns run.
+## Emitted when a ranged shot resolves (before actors for normal shots; after actors for charged shots).
 signal ranged_resolved(
 	path: Array[Vector2i],
 	stop_cell: Vector2i,
@@ -40,10 +43,15 @@ signal ranged_resolved(
 	damage: int
 )
 
+## Origin cell and facing used by the most recent resolved ranged/charged shot.
+var last_ranged_origin := Vector2i.ZERO
+var last_ranged_facing := Facing.Dir.NORTH
+
 var _grid: GridMapData
 var _player: PlayerState
 var _turns: TurnManager
 var _targets: Array[DamageableEntity] = []
+var _pending_charged_shot: Dictionary = {}
 
 
 func _init(
@@ -152,14 +160,25 @@ static func is_cell_in_cone(
 ## Returns every in-bounds, unblocked cell inside the knight's ranged aiming cone
 ## in deterministic row-major order.
 func get_ranged_cone_cells() -> Array[Vector2i]:
+	return _cone_cells(
+		CombatConfig.RANGED_CONE_RANGE, float(CombatConfig.RANGED_CONE_HALF_ANGLE_DEG)
+	)
+
+
+## Returns every in-bounds, unblocked cell inside the knight's longer, narrower Charged Shot cone
+## in deterministic row-major order.
+func get_charged_cone_cells() -> Array[Vector2i]:
+	return _cone_cells(CombatConfig.CHARGED_CONE_RANGE, CombatConfig.CHARGED_CONE_HALF_ANGLE_DEG)
+
+
+func _cone_cells(max_range: int, half_angle_deg: float) -> Array[Vector2i]:
 	var cells: Array[Vector2i] = []
-	var max_range := CombatConfig.RANGED_CONE_RANGE
 	for dy in range(-max_range, max_range + 1):
 		for dx in range(-max_range, max_range + 1):
 			var candidate := _player.cell + Vector2i(dx, dy)
 			if not _grid.is_in_bounds(candidate):
 				continue
-			if not is_cell_in_cone(_player.cell, _player.facing, candidate):
+			if not is_cell_in_cone(_player.cell, _player.facing, candidate, max_range, half_angle_deg):
 				continue
 			if _is_blocking_cell(candidate):
 				continue
@@ -262,6 +281,8 @@ func _fire_ranged_along_delta(delta: Vector2i) -> bool:
 	# Keep the first target in the existing signal. The action carries every hit.
 	var hit_target: DamageableEntity = hit_targets.front() if not hit_targets.is_empty() else null
 
+	last_ranged_origin = origin
+	last_ranged_facing = _player.facing
 	noise_emitted.emit(_player.cell, CombatConfig.RANGED_NOISE_LOUDNESS)
 	ranged_resolved.emit(path, stop_cell, stop_reason, hit_target, damage)
 	return _turns.submit_action(
@@ -277,62 +298,185 @@ func _fire_ranged_along_delta(delta: Vector2i) -> bool:
 	)
 
 
-## Cells a held Charged Shot travels through along the knight's facing: every open cell up to
-## and including the first live enemy, stopping before the first blocking cell or the grid edge.
-func get_charged_line_cells() -> Array[Vector2i]:
-	var cells: Array[Vector2i] = []
-	var step := Facing.offset(_player.facing)
-	var probe := _player.cell + step
-	while _grid.is_in_bounds(probe) and not _is_blocking_cell(probe):
-		cells.append(probe)
-		if _first_alive_target_at(probe) != null:
-			break
-		probe += step
-	return cells
+## True while a committed Charged Shot is waiting for enemies to finish acting.
+func has_pending_charged_shot() -> bool:
+	return not _pending_charged_shot.is_empty()
 
 
-## Releases a held Charged Shot straight along facing with no range limit. Hits only the first
-## live enemy for CHARGED_SHOT_DAMAGE, makes the normal shot noise and spends all remaining AP.
-## Returns false if called mid-turn or after attacking this turn.
-func try_charged_release() -> bool:
+## The committed blue line cells for the currently pending Charged Shot, or empty.
+func get_pending_charged_line_cells() -> Array[Vector2i]:
+	if _pending_charged_shot.is_empty():
+		return []
+	var cells: Array[Vector2i] = _pending_charged_shot["cells"]
+	return cells.duplicate()
+
+
+## Computes the open cells along the ray from the knight through target, extended to
+## CHARGED_CONE_RANGE or the first blocking cell (ignoring enemies, since they move first).
+func get_charged_line_toward(target: Vector2i) -> Array[Vector2i]:
+	var delta := target - _player.cell
+	if delta == Vector2i.ZERO:
+		return []
+	var traced := _trace_charged_line(_player.cell, delta)
+	return traced["cells"]
+
+
+## Commits a delayed Charged Shot straight along the knight's facing.
+func try_charged_shot() -> bool:
 	if _turns.attacked_this_turn or not _turns.is_waiting_for_player():
 		return false
+	return _commit_charged_along_delta(Facing.offset(_player.facing))
+
+
+## Commits a delayed Charged Shot along the ray through target inside the charged cone.
+## Ends the turn immediately, lets enemies act, and then resolves the shot along the committed line.
+## Hits the first live enemy still on the line for CHARGED_SHOT_DAMAGE (no piercing), or misses
+## without enemy damage if none is there.
+func try_charged_shot_at(target: Vector2i) -> bool:
+	if _turns.attacked_this_turn or not _turns.is_waiting_for_player():
+		return false
+	if (
+		not _grid.is_in_bounds(target)
+		or not is_cell_in_cone(
+			_player.cell,
+			_player.facing,
+			target,
+			CombatConfig.CHARGED_CONE_RANGE,
+			CombatConfig.CHARGED_CONE_HALF_ANGLE_DEG
+		)
+	):
+		return false
+	return _commit_charged_along_delta(target - _player.cell)
+
+
+func _commit_charged_along_delta(delta: Vector2i) -> bool:
+	var origin := _player.cell
+	var facing := _player.facing
+	var traced := _trace_charged_line(origin, delta)
+	var line_cells: Array[Vector2i] = traced["cells"]
 	var damage := CombatConfig.CHARGED_SHOT_DAMAGE
-	charged_shot_released.emit()
-	var path := get_charged_line_cells()
-	var hit_targets: Array[DamageableEntity] = []
-	var stop_cell := _player.cell
-	var stop_reason := RangedStop.NONE
-	if not path.is_empty():
-		stop_cell = path.back()
-		var target := _first_alive_target_at(stop_cell)
-		if target != null:
-			hit_targets.append(target)
-			stop_reason = RangedStop.ENTITY
-	var beyond := stop_cell + Facing.offset(_player.facing)
-	if stop_reason == RangedStop.NONE and _grid.is_in_bounds(beyond) and _is_blocking_cell(beyond):
-		stop_cell = beyond
-		stop_reason = RangedStop.BLOCKING_CELL
-	for hit in hit_targets:
-		hit.take_damage(damage)
-		ranged_hit.emit(hit)
-	if stop_reason == RangedStop.BLOCKING_CELL:
-		_damage_crate_at(stop_cell, damage)
-	var hit_target: DamageableEntity = hit_targets.front() if not hit_targets.is_empty() else null
-	noise_emitted.emit(_player.cell, CombatConfig.RANGED_NOISE_LOUDNESS)
-	ranged_resolved.emit(path, stop_cell, stop_reason, hit_target, damage)
-	return _turns.submit_action(
+	_pending_charged_shot = {
+		"origin": origin,
+		"facing": facing,
+		"cells": line_cells,
+		"stop_cell": traced["stop_cell"],
+		"stop_reason": traced["stop_reason"],
+		"crate_cell": traced["crate_cell"],
+		"damage": damage,
+	}
+	charged_shot_committed.emit(line_cells.duplicate())
+	_turns.actors_finished.connect(_on_actors_finished, Object.CONNECT_ONE_SHOT)
+	var submitted := _turns.submit_action(
 		TurnAction.ranged(
 			{
-				CELLS: path,
-				STOP_CELL: stop_cell,
-				STOP_REASON: stop_reason,
-				TARGETS: hit_targets,
+				CELLS: line_cells.duplicate(),
 				DAMAGE: damage,
 				TurnAction.ENDS_TURN: true,
 			}
 		)
 	)
+	if not submitted:
+		if _turns.actors_finished.is_connected(_on_actors_finished):
+			_turns.actors_finished.disconnect(_on_actors_finished)
+		_pending_charged_shot.clear()
+		return false
+	return true
+
+
+func _trace_charged_line(origin: Vector2i, delta: Vector2i) -> Dictionary:
+	var max_range := CombatConfig.CHARGED_CONE_RANGE
+	var max_dist_sq := max_range * max_range
+	var scale := maxi(1, ceili(float(max_range + 1) / maxf(1.0, Vector2(delta).length())))
+	var x0 := origin.x
+	var y0 := origin.y
+	var x1 := origin.x + delta.x * scale
+	var y1 := origin.y + delta.y * scale
+	var dx := absi(x1 - x0)
+	var dy := absi(y1 - y0)
+	var sx := 1 if x0 < x1 else -1
+	var sy := 1 if y0 < y1 else -1
+	var err := dx - dy
+
+	var path: Array[Vector2i] = []
+	var stop_cell := origin
+	var stop_reason := RangedStop.NONE
+	var crate_cell := _NO_CELL
+
+	while x0 != x1 or y0 != y1:
+		var prev_x := x0
+		var prev_y := y0
+		var e2 := 2 * err
+		var stepped_x := false
+		var stepped_y := false
+		if e2 > -dy:
+			err -= dy
+			x0 += sx
+			stepped_x = true
+		if e2 < dx:
+			err += dx
+			y0 += sy
+			stepped_y = true
+
+		var probe := Vector2i(x0, y0)
+		var offset := probe - origin
+		if offset.x * offset.x + offset.y * offset.y > max_dist_sq:
+			break
+		if not _grid.is_in_bounds(probe):
+			break
+		if stepped_x and stepped_y:
+			var side_a := Vector2i(prev_x + sx, prev_y)
+			var side_b := Vector2i(prev_x, prev_y + sy)
+			if _is_blocking_cell(side_a) and _is_blocking_cell(side_b):
+				stop_cell = side_a
+				stop_reason = RangedStop.BLOCKING_CELL
+				break
+		if _is_blocking_cell(probe):
+			stop_cell = probe
+			stop_reason = RangedStop.BLOCKING_CELL
+			crate_cell = probe
+			break
+		path.append(probe)
+		stop_cell = probe
+
+	return {
+		"cells": path,
+		"stop_cell": stop_cell,
+		"stop_reason": stop_reason,
+		"crate_cell": crate_cell,
+	}
+
+
+func _on_actors_finished(_turn: int) -> void:
+	if _pending_charged_shot.is_empty():
+		return
+	var pending := _pending_charged_shot
+	_pending_charged_shot = {}
+	var origin: Vector2i = pending["origin"]
+	var facing: Facing.Dir = pending["facing"]
+	var line_cells: Array[Vector2i] = pending["cells"]
+	var damage: int = pending["damage"]
+	var resolved_path: Array[Vector2i] = []
+	var hit_target: DamageableEntity = null
+	var stop_cell: Vector2i = pending["stop_cell"]
+	var stop_reason: RangedStop = pending["stop_reason"]
+	for cell in line_cells:
+		resolved_path.append(cell)
+		var target := _first_alive_target_at(cell)
+		if target != null:
+			hit_target = target
+			stop_cell = cell
+			stop_reason = RangedStop.ENTITY
+			break
+	if hit_target != null:
+		hit_target.take_damage(damage)
+		ranged_hit.emit(hit_target)
+	elif pending["crate_cell"] != _NO_CELL:
+		_damage_crate_at(pending["crate_cell"], damage)
+	last_ranged_origin = origin
+	last_ranged_facing = facing
+	charged_shot_released.emit()
+	noise_emitted.emit(origin, CombatConfig.RANGED_NOISE_LOUDNESS)
+	ranged_resolved.emit(resolved_path, stop_cell, stop_reason, hit_target, damage)
 
 
 func _has_clear_shot(from: Vector2i, to: Vector2i) -> bool:

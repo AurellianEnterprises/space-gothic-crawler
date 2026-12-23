@@ -35,6 +35,7 @@ const _MIN_ONE_EXACT: Array[StringName] = [
 	&"RANGED_DAMAGE",
 	&"CHARGED_SHOT_DAMAGE",
 	&"RANGED_CONE_RANGE",
+	&"CHARGED_CONE_RANGE",
 	&"RANGED_UNIT_RANGE",
 	&"DIAGONAL_SHOOTER_RANGE",
 	&"GRENADIER_RANGE",
@@ -66,6 +67,8 @@ const _COMBAT: Dictionary[String, Array] = {
 		&"CHARGED_SHOT_DAMAGE",
 		&"RANGED_CONE_RANGE",
 		&"RANGED_CONE_HALF_ANGLE_DEG",
+		&"CHARGED_CONE_RANGE",
+		&"CHARGED_CONE_HALF_ANGLE_DEG",
 		&"RANGED_NOISE_LOUDNESS",
 		&"DOOR_TOGGLE_NOISE",
 	],
@@ -480,6 +483,8 @@ static func _add(
 static func _step_for(field: StringName, value_type: int) -> Variant:
 	if value_type == TYPE_BOOL:
 		return 1
+	if field == &"CHARGED_CONE_HALF_ANGLE_DEG":
+		return 1.25
 	if value_type == TYPE_FLOAT:
 		return 0.02 if String(field).begins_with("STREAK_") else 0.05
 	if field == &"RANGED_CONE_HALF_ANGLE_DEG":
@@ -509,6 +514,8 @@ static func _min_for(field: StringName, value_type: int) -> Variant:
 
 
 static func _max_for(field: StringName, value_type: int) -> Variant:
+	if field == &"CHARGED_CONE_HALF_ANGLE_DEG":
+		return 180.0
 	if value_type == TYPE_FLOAT:
 		return 1.0
 	if field == &"RANGED_CONE_HALF_ANGLE_DEG":

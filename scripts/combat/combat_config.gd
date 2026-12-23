@@ -122,6 +122,11 @@ static var CHARGED_SHOT_DAMAGE: int = MELEE_DAMAGE
 static var RANGED_CONE_RANGE: int = 5
 static var RANGED_CONE_HALF_ANGLE_DEG: int = 45
 
+## Maximum range (in grid cells) and half-angle (degrees) of the Charged Shot aiming cone.
+## Longer than the normal cone and 25% narrower than 45 degrees (33.75 degrees).
+static var CHARGED_CONE_RANGE: int = 8
+static var CHARGED_CONE_HALF_ANGLE_DEG: float = 33.75
+
 ## Loudness (in grid cells) of the noise event emitted when firing a ranged shot.
 ## Melee attacks are silent and emit no noise event.
 static var DOOR_BREAK_NOISE: int = 8
