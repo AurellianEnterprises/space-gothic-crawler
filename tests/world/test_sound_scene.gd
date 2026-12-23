@@ -709,3 +709,69 @@ func test_hazard_phase_cues_play_once_per_phase_per_turn_and_silent_on_restore()
 	assert_true(restored.sound.last_played.is_empty(), "restoring floor hazards plays no sound")
 	restored.free()
 	floor2.free()
+
+
+func test_charged_shot_release_plays_charge_release_and_not_shot() -> void:
+	_clear_enemies(main)
+	var room: Rect2i = main.floor_data.rooms[0]
+	main.player.cell = room.position
+	main.player.facing = Facing.Dir.EAST
+	main.floor_data.grid.set_cell(room.position + Vector2i.RIGHT, GridMapData.Cell.FLOOR)
+	main.floor_data.grid.cover.erase(room.position + Vector2i.RIGHT)
+
+	# Normal and aimed shots still play `shot` and never `charge_release`.
+	main.sound.clear_history()
+	assert_true(main.attacks.try_ranged())
+	assert_eq(main.sound.last_played, [&"shot"] as Array[StringName])
+
+	assert_true(main.turns.submit_action(TurnAction.wait()))
+	main.sound.clear_history()
+	assert_true(main.attacks.try_ranged_at(room.position + Vector2i.RIGHT))
+	assert_eq(main.sound.last_played, [&"shot"] as Array[StringName])
+
+	# Buy Charged Shot: starting a charge plays nothing; releasing plays `charge_release` only.
+	assert_true(main.turns.submit_action(TurnAction.wait()))
+	main.upgrades.apply_purchase([&"true_aim", &"piercing_shot", &"charged_shot"] as Array[StringName])
+	main.sound.clear_history()
+	for pressed: bool in [true, false]:
+		var press_ev := InputEventAction.new()
+		press_ev.action = GameActions.RANGED
+		press_ev.pressed = pressed
+		viewport.push_input(press_ev, true)
+	Input.flush_buffered_events()
+	assert_true(main._player_input.charging)
+	assert_true(main.sound.last_played.is_empty(), "starting a charge plays nothing")
+
+	for pressed: bool in [true, false]:
+		var release_ev := InputEventAction.new()
+		release_ev.action = GameActions.RANGED
+		release_ev.pressed = pressed
+		viewport.push_input(release_ev, true)
+	Input.flush_buffered_events()
+	assert_false(main._player_input.charging)
+	assert_eq(main.sound.last_played.count(&"charge_release"), 1)
+	assert_eq(main.sound.last_played.count(&"shot"), 0)
+
+	# Muted sound blocks `charge_release`.
+	main.sound.muted = true
+	main.sound.clear_history()
+	assert_true(main.attacks.try_charged_release())
+	assert_true(main.sound.last_played.is_empty(), "muted blocks charge_release")
+
+	# Web first-gesture gate blocks `charge_release` until a user press arrives.
+	var gated := _spawn_main(42, 1)
+	_clear_enemies(gated)
+	gated.upgrades.apply_purchase([&"true_aim", &"piercing_shot", &"charged_shot"] as Array[StringName])
+	gated.sound.require_gesture_unlock = true
+	gated.sound.clear_history()
+	assert_true(gated.attacks.try_charged_release())
+	assert_true(gated.sound.last_played.is_empty(), "gesture gate blocks charge_release before press")
+
+	var tap := InputEventScreenTouch.new()
+	tap.pressed = true
+	gated.sound._input(tap)
+	assert_true(gated.sound.is_unlocked())
+	assert_true(gated.attacks.try_charged_release())
+	assert_eq(gated.sound.last_played.count(&"charge_release"), 1)
+	assert_eq(gated.sound.last_played.count(&"shot"), 0)
+	gated.free()
