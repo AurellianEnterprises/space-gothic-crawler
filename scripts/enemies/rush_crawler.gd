@@ -131,7 +131,14 @@ func take_turn(_turn: int) -> void:
 	if _try_begin_pause():
 		return
 
-	# 4. Otherwise step one cell toward a tile where rule 1 or rule 3 can apply.
+	# 4. A crate on the straight line to the knight is bashed instead (#272).
+	var crate := CrateBashing.crate_toward(_grid, cell, _player.cell)
+	if crate != cell:
+		facing = _dir_from_offset(crate - cell)
+		CrateBashing.bash(_grid, crate, CombatConfig.RUSH_CRAWLER_DAMAGE_HALF_HEARTS)
+		return
+
+	# 5. Otherwise step one cell toward a tile where rule 1 or rule 3 can apply.
 	var next_cell := _find_next_step()
 	if next_cell == cell:
 		return

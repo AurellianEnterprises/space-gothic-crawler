@@ -55,6 +55,8 @@ func take_turn(turn: int) -> void:
 		return
 	if turn < _next_move_turn:
 		return
+	if _try_bash_crate():
+		return
 	var step := _find_next_step()
 	if step == cell:
 		return
@@ -68,6 +70,10 @@ func take_turn(turn: int) -> void:
 	# Move, then act (#240): swing now if the knight is in the swing from the new tile.
 	if is_alive() and swing_for(_player.cell) != Swing.NONE:
 		attacked_player.emit(self, CombatConfig.SLOW_SWIPE_DAMAGE_HALF_HEARTS, cell, Facing.opposite(facing))
+
+
+func _crate_bash_damage() -> int:
+	return CombatConfig.SLOW_SWIPE_DAMAGE_HALF_HEARTS
 
 
 func to_dict() -> Dictionary:

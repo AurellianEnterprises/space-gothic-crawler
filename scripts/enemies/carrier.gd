@@ -42,6 +42,10 @@ func take_turn(turn: int) -> void:
 		next_move_turn = turn + 2
 
 
+func _crate_bash_damage() -> int:
+	return CombatConfig.CARRIER_BURST_HALF_HEARTS
+
+
 ## The carrier's "attack" is its burst warning: starts it when cardinally adjacent.
 func _try_attack(turn: int) -> bool:
 	var offset := _player.cell - cell
