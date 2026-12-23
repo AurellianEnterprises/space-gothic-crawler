@@ -203,7 +203,7 @@ func test_same_seed_floor_and_difficulty_give_same_rank_and_stats() -> void:
 	assert_eq(elite_a.max_hp, elite_b.max_hp)
 
 
-func test_rank_scales_hp_only_keeps_damage_currency_and_snapshot_limits() -> void:
+func test_rank_scales_hp_and_currency_keeps_damage_and_snapshot_limits() -> void:
 	var data := FloorGenerator.generate(42, 4)
 	for rank: int in [1, 2, 3]:
 		var player := PlayerState.new(data.start_cell + Vector2i.RIGHT)
@@ -222,43 +222,78 @@ func test_rank_scales_hp_only_keeps_damage_currency_and_snapshot_limits() -> voi
 			"rank %d damage must stay unchanged" % rank
 		)
 
-	# Find a natural rank-3 elite on floor 10 and verify full-HP save/reload and kill currency.
-	var rank3_seed := -1
+	# Natural rank 1, 2 and 3 elites in Main award 3, 4 and 5 kill currency on death,
+	# and keep that reward across mid-floor save/reload.
+	for pair: Array in [[1, 4, 3], [2, 6, 4], [3, 10, 5]]:
+		var target_rank: int = pair[0]
+		var depth: int = pair[1]
+		var expected_currency: int = pair[2]
+		var chosen_seed := -1
+		for seed_value in range(1, 101):
+			if EnemySpawner.choose_elite_rank(seed_value, depth, 0) == target_rank:
+				chosen_seed = seed_value
+				break
+		assert_ne(chosen_seed, -1, "expected a rank-%d elite seed on floor %d" % [target_rank, depth])
+		var fresh := _spawn_main_with_difficulty(chosen_seed, depth, 0)
+		var fresh_elite := _elite(fresh)
+		assert_not_null(fresh_elite)
+		assert_eq(fresh_elite.rank, target_rank)
+		assert_eq(fresh_elite.max_hp, CombatConfig.elite_hp_for_rank(target_rank))
+		assert_eq(fresh_elite.hp, CombatConfig.elite_hp_for_rank(target_rank))
+
+		var snap := RunSnapshot.capture(fresh)
+		var resumed := _spawn_main(100, 1)
+		assert_eq(resumed.resume_from(JSON.parse_string(JSON.stringify(snap))), OK)
+		var restored := _elite(resumed)
+		assert_eq(restored.rank, target_rank)
+		assert_eq(restored.max_hp, CombatConfig.elite_hp_for_rank(target_rank))
+		assert_eq(restored.hp, CombatConfig.elite_hp_for_rank(target_rank))
+
+		# Killing fresh and restored elites awards the exact rank currency (3, 4 or 5).
+		var fresh_before: int = fresh.currency.total
+		fresh_elite.take_damage(fresh_elite.hp)
+		assert_eq(
+			fresh.currency.total, fresh_before + expected_currency,
+			"fresh rank %d elite awards %d" % [target_rank, expected_currency]
+		)
+		var resumed_before: int = resumed.currency.total
+		restored.take_damage(restored.hp)
+		assert_eq(
+			resumed.currency.total, resumed_before + expected_currency,
+			"restored rank %d elite awards %d" % [target_rank, expected_currency]
+		)
+
+		if target_rank == 3:
+			# Over-cap HP for the saved rank is rejected.
+			var bad_hp := snap.duplicate(true)
+			for row in bad_hp.enemies:
+				if row.kind == "elite":
+					row.hp = CombatConfig.elite_hp_for_rank(3) + 1
+			assert_ne(_spawn_main(100, 1).resume_from(bad_hp), OK)
+			# Rank-1 row with rank-2 HP is also rejected.
+			var bad_rank1_hp := snap.duplicate(true)
+			for row in bad_rank1_hp.enemies:
+				if row.kind == "elite":
+					row.erase("rank")
+					row.hp = CombatConfig.elite_hp_for_rank(2)
+			assert_ne(_spawn_main(100, 1).resume_from(bad_rank1_hp), OK)
+
+	# Sanctifying a floor with a higher-rank elite dusts it without awarding currency.
+	var sanctify_seed := -1
 	for seed_value in range(1, 101):
 		if EnemySpawner.choose_elite_rank(seed_value, 10, 0) == 3:
-			rank3_seed = seed_value
+			sanctify_seed = seed_value
 			break
-	assert_ne(rank3_seed, -1, "expected a rank-3 elite seed on floor 10")
-	var main := _spawn_main_with_difficulty(rank3_seed, 10, 0)
-	var elite := _elite(main)
-	assert_not_null(elite)
-	assert_eq(elite.rank, 3)
-	assert_eq(elite.max_hp, CombatConfig.elite_hp_for_rank(3))
-	assert_eq(elite.hp, CombatConfig.elite_hp_for_rank(3))
-	var snap := RunSnapshot.capture(main)
-	var resumed := _spawn_main(100, 1)
-	assert_eq(resumed.resume_from(JSON.parse_string(JSON.stringify(snap))), OK)
-	var restored := _elite(resumed)
-	assert_eq(restored.rank, 3)
-	assert_eq(restored.max_hp, CombatConfig.elite_hp_for_rank(3))
-	assert_eq(restored.hp, CombatConfig.elite_hp_for_rank(3))
-	# Over-cap HP for the saved rank is rejected.
-	var bad_hp := snap.duplicate(true)
-	for row in bad_hp.enemies:
-		if row.kind == "elite":
-			row.hp = CombatConfig.elite_hp_for_rank(3) + 1
-	assert_ne(_spawn_main(100, 1).resume_from(bad_hp), OK)
-	# Rank-1 row with rank-2 HP is also rejected.
-	var bad_rank1_hp := snap.duplicate(true)
-	for row in bad_rank1_hp.enemies:
-		if row.kind == "elite":
-			row.erase("rank")
-			row.hp = CombatConfig.elite_hp_for_rank(2)
-	assert_ne(_spawn_main(100, 1).resume_from(bad_rank1_hp), OK)
-	# Killing the higher-rank elite awards elite-tier currency.
-	var before_currency: int = resumed.currency.total
-	restored.take_damage(restored.hp)
-	assert_eq(resumed.currency.total, before_currency + RewardConfig.ELITE_KILL_CURRENCY)
+	assert_ne(sanctify_seed, -1)
+	var sanctify_main := _spawn_main_with_difficulty(sanctify_seed, 10, 0)
+	var dusted_elite := _elite(sanctify_main)
+	assert_not_null(dusted_elite)
+	assert_eq(dusted_elite.rank, 3)
+	sanctify_main._dust_normal_enemies()
+	assert_does_not_have(sanctify_main.enemies, dusted_elite)
+	assert_eq(sanctify_main.currency.total, 0, "sanctifying a rank 3 elite awards no currency")
+	dusted_elite.take_damage(dusted_elite.hp)
+	assert_eq(sanctify_main.currency.total, 0, "dusted rank 3 elite stays unwatched")
 
 
 func _spawn_main_with_difficulty(seed_value: int, depth: int, difficulty: int) -> Node2D:

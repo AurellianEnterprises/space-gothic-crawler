@@ -19,8 +19,10 @@ static var CHEST_KILL_CURRENCY: int = 2
 ## Placeholder currency a broken crate can drop (see CrateDrops).
 static var CRATE_KILL_CURRENCY: int = 1
 
-## Placeholder values for higher tiers (not yet spawned).
+## Higher-tier kill currency values (ranks 1..3 for elites).
 static var ELITE_KILL_CURRENCY: int = 3
+static var ELITE_RANK2_KILL_CURRENCY: int = 4
+static var ELITE_RANK3_KILL_CURRENCY: int = 5
 static var CURRENCY_MINIBOSS_BONUS: int = 5
 static var MINIBOSS_KILL_CURRENCY: int = 5
 static var BOSS_KILL_CURRENCY: int = 10
@@ -45,3 +47,12 @@ static func value_for(tier: Tier) -> int:
 		Tier.BOSS:
 			return BOSS_KILL_CURRENCY
 	return 0
+
+
+## Returns the kill-currency value for an Elite of `rank` (1..3, clamped to ends).
+static func elite_value_for_rank(rank: int) -> int:
+	if rank <= 1:
+		return ELITE_KILL_CURRENCY
+	if rank == 2:
+		return ELITE_RANK2_KILL_CURRENCY
+	return ELITE_RANK3_KILL_CURRENCY

@@ -2,9 +2,9 @@ class_name RunCurrency
 extends RefCounted
 ## Tracks kill currency earned during one run.
 ##
-## Watches live DamageableEntity instances and awards RewardConfig.value_for(tier)
-## only when their `died` signal fires. Removing or freeing an enemy without
-## `died` (such as sanctification or leaving a floor) awards nothing.
+## Watches live DamageableEntity instances and awards kill currency for their tier
+## (scaled by rank for Elites) only when their `died` signal fires. Removing or freeing
+## an enemy without `died` (such as sanctification or leaving a floor) awards nothing.
 
 ## Emitted whenever the run's kill currency total changes.
 signal total_changed(total: int)
@@ -27,7 +27,9 @@ func watch(
 	if _watched.has(id):
 		return false
 	var amount := RewardConfig.value_for(tier)
-	if entity is Miniboss and entity.guards_currency:
+	if tier == RewardConfig.Tier.ELITE and entity is Elite:
+		amount = RewardConfig.elite_value_for_rank(entity.rank)
+	elif entity is Miniboss and entity.guards_currency:
 		amount += RewardConfig.CURRENCY_MINIBOSS_BONUS
 	var callback := _on_entity_died.bind(id, amount)
 	_watched[id] = {
