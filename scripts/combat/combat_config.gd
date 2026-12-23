@@ -94,6 +94,11 @@ static var ENEMY_CRATE_DAMAGE_NUMERATOR: int = 3
 static func crate_max_half_points() -> int:
 	return CRATE_HP_IN_MELEE_HITS * MELEE_DAMAGE * 2
 
+
+## Crate damage in half-points for an enemy attack dealing `damage_half_hearts` to the knight.
+static func enemy_crate_damage_half_points(damage_half_hearts: int) -> int:
+	return damage_half_hearts * ENEMY_CRATE_DAMAGE_NUMERATOR
+
 # --- Player attacks ---
 
 static var DASH_COOLDOWN_TURNS: int = 4
