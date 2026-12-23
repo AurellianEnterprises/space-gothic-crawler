@@ -6,9 +6,27 @@ extends MarginContainer
 ## InputConfig. Covers the whole screen but only the buttons themselves catch touches.
 
 
+## Smaller mode-swap button rendered behind the front ranged button. Rejects points that
+## overlap the front button's rect so the front button always wins in the shared strip.
+class _RangedBackButton extends TextureButton:
+	func _has_point(point: Vector2) -> bool:
+		if not Rect2(Vector2.ZERO, size).has_point(point):
+			return false
+		var front := get_parent() as Control
+		if front != null and Rect2(Vector2.ZERO, front.size).has_point(position + point):
+			return false
+		return true
+
+
 var _utility: PlayerUtility
 var _ranged_button: TextureButton
+var _ranged_back_button: TextureButton
 var _ranged_aiming := false
+var _charged_shot_owned := false
+var _charged_mode := false
+var _ranged_normal_icon: Texture2D
+var _ranged_charged_icon: Texture2D
+var _ranged_cancel_icon: Texture2D
 var _utility_button: TextureButton
 var _interact_button: TextureButton
 var _interact_available := false
@@ -20,15 +38,41 @@ func get_button(action: StringName) -> TextureButton:
 	return _buttons.get(action)
 
 
+## The smaller back button in the ranged slot (only visible once Charged Shot is owned).
+func get_ranged_back_button() -> TextureButton:
+	return _ranged_back_button
+
+
 func set_ranged_aiming(active: bool) -> void:
 	_ranged_aiming = active
 	_refresh_ranged()
 
 
+func set_charged_shot_owned(owned: bool) -> void:
+	_charged_shot_owned = owned
+	if not _charged_shot_owned:
+		_charged_mode = false
+	_refresh_ranged()
+
+
+func set_charged_mode(active: bool) -> void:
+	_charged_mode = active and _charged_shot_owned
+	_refresh_ranged()
+
+
 func _refresh_ranged() -> void:
 	if _ranged_button != null:
-		_ranged_button.self_modulate = (
-			InputConfig.RANGED_AIM_TINT if _ranged_aiming else Color.WHITE
+		if _ranged_aiming:
+			_ranged_button.texture_normal = _ranged_cancel_icon
+		elif _charged_mode and _charged_shot_owned:
+			_ranged_button.texture_normal = _ranged_charged_icon
+		else:
+			_ranged_button.texture_normal = _ranged_normal_icon
+		_ranged_button.self_modulate = Color.WHITE
+	if _ranged_back_button != null:
+		_ranged_back_button.visible = _charged_shot_owned
+		_ranged_back_button.texture_normal = (
+			_ranged_normal_icon if _charged_mode else _ranged_charged_icon
 		)
 
 
@@ -63,6 +107,10 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_theme_constant_override(&"margin_bottom", InputConfig.BUTTON_BOTTOM_MARGIN)
 
+	_ranged_normal_icon = load(InputConfig.RANGED_NORMAL_ICON)
+	_ranged_charged_icon = load(InputConfig.RANGED_CHARGED_ICON)
+	_ranged_cancel_icon = load(InputConfig.RANGED_CANCEL_ICON)
+
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -71,6 +119,7 @@ func _ready() -> void:
 	add_child(row)
 	for entry: Dictionary in InputConfig.BUTTONS:
 		row.add_child(_make_button(entry["action"], load(entry["icon"])))
+	_add_ranged_back_button()
 	_refresh_ranged()
 	_refresh_interact()
 
@@ -95,3 +144,30 @@ func _make_button(action: StringName, icon: Texture2D) -> TextureButton:
 	button.button_down.connect(button.set_modulate.bind(InputConfig.BUTTON_PRESSED_TINT))
 	button.button_up.connect(button.set_modulate.bind(Color.WHITE))
 	return button
+
+
+func _add_ranged_back_button() -> void:
+	if _ranged_button == null:
+		return
+	var back := _RangedBackButton.new()
+	back.name = String(GameActions.RANGED_MODE)
+	back.texture_normal = _ranged_charged_icon
+	back.ignore_texture_size = true
+	back.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
+	back.focus_mode = Control.FOCUS_NONE
+	back.show_behind_parent = true
+	back.anchor_left = 1.0
+	back.anchor_right = 1.0
+	back.anchor_top = 0.0
+	back.anchor_bottom = 0.0
+	back.offset_left = -InputConfig.RANGED_BACK_BUTTON_SIZE
+	back.offset_right = 0.0
+	back.offset_top = -InputConfig.RANGED_BACK_BUTTON_PEEK
+	back.offset_bottom = InputConfig.RANGED_BACK_BUTTON_SIZE - InputConfig.RANGED_BACK_BUTTON_PEEK
+	back.visible = _charged_shot_owned
+	back.pressed.connect(GameActions.fire.bind(GameActions.RANGED_MODE))
+	back.button_down.connect(back.set_modulate.bind(InputConfig.BUTTON_PRESSED_TINT))
+	back.button_up.connect(back.set_modulate.bind(Color.WHITE))
+	_ranged_button.add_child(back)
+	_ranged_back_button = back
+	_buttons[GameActions.RANGED_MODE] = back

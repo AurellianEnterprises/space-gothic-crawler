@@ -1,7 +1,7 @@
 class_name MovementRangeView
 extends Node2D
-## Draws reachable 1-AP short-move tiles, dash tiles, ranged aiming cone tiles, or a held
-## Charged Shot's line in four distinct colors.
+## Draws reachable 1-AP short-move tiles, dash tiles, ranged aiming cone tiles, or Charged Shot
+## blue cone/committed-line tiles in four distinct colors.
 ##
 ## Avoids red (reserved for enemy warnings). Blue is the player's charged-shot telegraph.
 ## Redraws only when show_ranges(), show_aim_cone(), show_charge_line() or clear() is called;
@@ -39,7 +39,7 @@ func show_aim_cone(cells: Array[Vector2i]) -> void:
 	queue_redraw()
 
 
-## Shows only the held charge's line (movement is refused while charged, so no move tiles).
+## Shows Charged Shot's blue tiles (either the charged aiming cone or the committed line).
 func show_charge_line(cells: Array[Vector2i]) -> void:
 	short_move_cells.clear()
 	dash_cells.clear()

@@ -11,7 +11,8 @@ extends RefCounted
 ##   2. turn_started(turn) emits.
 ##   3. player_acted(action) emits.
 ##   4. Each registered actor receives take_turn(turn) in registration order.
-##   5. Points refill and turn_ended(turn) emits.
+##   5. actors_finished(turn) emits (e.g. delayed charged shots resolve here).
+##   6. Points refill and turn_ended(turn) emits.
 ##
 ## Lifecycle for a free action or an action leaving points available:
 ##   - player_acted(action) emits; the turn counter does not advance,
@@ -19,6 +20,7 @@ extends RefCounted
 
 signal turn_started(turn: int)
 signal player_acted(action: TurnAction)
+signal actors_finished(turn: int)
 signal turn_ended(turn: int)
 
 var action_points := CombatConfig.PLAYER_ACTION_POINTS
@@ -103,6 +105,7 @@ func submit_action(action: TurnAction) -> bool:
 		turn_started.emit(_turn)
 		player_acted.emit(action)
 		_run_actor_turns(_turn)
+		actors_finished.emit(_turn)
 		action_points = 1 if pinned else CombatConfig.PLAYER_ACTION_POINTS
 		attacked_this_turn = false
 		dash.end_turn()

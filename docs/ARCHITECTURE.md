@@ -64,7 +64,8 @@ form the deterministic, event-driven turn loop core.
   `MELEE` or `RANGED` action sets `attacked_this_turn = true` and costs `1` AP instead of all
   remaining points when `upgrades` has `run_and_gun`. At zero it increments the turn counter, emits
   `turn_started(turn)`, emits `player_acted(action)`, calls `take_turn(turn)` on every registered
-  actor in deterministic registration order (FIFO), refills points, clears `attacked_this_turn`,
+  actor in deterministic registration order (FIFO), emits `actors_finished(turn)` (where committed
+  delayed Charged Shots resolve), refills points, clears `attacked_this_turn`,
   advances `dash.end_turn()`, and emits `turn_ended(turn)`. With points left it emits only
   `player_acted(action)` without advancing the turn or running actors.
 
@@ -133,9 +134,14 @@ ActionButtons --------------------------+
   so tapping/clicking a highlighted cone tile fires via `PlayerAttacks.try_ranged_at(cell)` and
   pressing `ranged` again or submitting another action cancels). `pause` isn't a turn; it emits
   `pause_requested`.
-- `ActionButtons.set_ranged_aiming(active)` tints the ranged button's `self_modulate` with
-  `InputConfig.RANGED_AIM_TINT`, and `MovementRangeView.show_aim_cone(cells)` replaces move/dash
-  highlights with a third non-red, non-blue aiming color while aim mode is active.
+- `ActionButtons.set_ranged_aiming(active)` swaps the front ranged button to a white X on red
+  cancel icon (`InputConfig.RANGED_CANCEL_ICON`) while aiming. Once `charged_shot` is owned,
+  `ActionButtons` also shows a smaller back button (`GameActions.RANGED_MODE`) partially behind
+  the front button (and clear of neighboring buttons); tapping it swaps between normal and charged
+  mode without spending AP or entering aim. `MovementRangeView.show_aim_cone(cells)` highlights the
+  normal aim cone, while `show_charge_line(cells)` draws the blue charged aim cone and committed
+  charged line. `KnightView.set_charge_muzzle(active)` shows a steady-intensity glow on the gun
+  muzzle during charged aim and until a committed shot resolves.
 - `PlayerInput.set_utility(slot)` routes L and the utility button to the same slot. Without a
   slot, utility still submits a plain turn.
 - `PlayerInput.set_interaction_handler(handler)` sets what `wait_interact` tries first. If the handler
@@ -218,8 +224,18 @@ Pure logic in `scripts/combat/`, all plain `RefCounted` classes.
     closed door, cover, or grid edge. Each hit takes the same damage and emits `ranged_hit` for
     visual feedback. The shot emits noise once and spends AP (ending the turn, or leaving 1
     move/turn-only AP with Run and Gun at full AP).
-  - Damage and combat signals resolve before `TurnManager.submit_action()`, so turn signals and
-    actors see post-attack target state.
+  - `get_charged_cone_cells()` uses `CombatConfig.CHARGED_CONE_RANGE` (8 tiles) and
+    `CombatConfig.CHARGED_CONE_HALF_ANGLE_DEG` (33.75°, 25% narrower than the normal cone) with the
+    same blocker/clear-shot checks. `try_charged_shot_at(target)` (and straight-ahead
+    `try_charged_shot()`) commits the extended ray through `target` up to range or first blocker,
+    emits `charged_shot_committed`, and submits a `TurnAction.ENDS_TURN` ranged action. After
+    enemies act, `TurnManager.actors_finished` resolves the shot along the committed line against
+    the first live enemy for `CHARGED_SHOT_DAMAGE` (single-target, no piercing; misses deal no enemy
+    damage and crates at the stop cell take damage if no enemy was hit), emitting
+    `charged_shot_released`, `noise_emitted`, and `ranged_resolved`.
+  - Normal melee and ranged damage/signals resolve before `TurnManager.submit_action()`; delayed
+    Charged Shots resolve synchronously on `TurnManager.actors_finished` before `turn_ended` and
+    autosave, so no save can occur mid-commit.
 - `NoiseBus` (`scripts/core/noise_bus.gd`) routes noise events (`emit_noise(cell, loudness)`) to
   registered listeners. Each closed door on a shortest Manhattan route reduces loudness
   by two. Ties favor fewer closed doors.

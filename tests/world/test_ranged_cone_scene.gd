@@ -84,7 +84,7 @@ func test_aim_colors_are_distinct_from_move_dash_red_and_blue() -> void:
 	# Not red (r not dominating g/b) and not blue (b not dominating r/g).
 	assert_false(aim_col.r > aim_col.g * 1.5 and aim_col.r > aim_col.b * 1.5, "not red")
 	assert_false(aim_col.b > aim_col.r * 1.2 and aim_col.b > aim_col.g * 1.2, "not blue")
-	assert_ne(InputConfig.RANGED_AIM_TINT, Color.WHITE)
+	assert_ne(InputConfig.RANGED_CANCEL_ICON, InputConfig.RANGED_NORMAL_ICON)
 
 
 func test_ranged_button_toggles_aim_mode_icon_color_and_highlights_without_spending_ap() -> void:
@@ -100,13 +100,16 @@ func test_ranged_button_toggles_aim_mode_icon_color_and_highlights_without_spend
 
 	var buttons: ActionButtons = main.get_node("Hud/ActionButtons")
 	var ranged_btn := buttons.get_button(GameActions.RANGED)
+	var normal_icon := load(InputConfig.RANGED_NORMAL_ICON)
+	var cancel_icon := load(InputConfig.RANGED_CANCEL_ICON)
 	var view: MovementRangeView = main.get_node("World/MovementRangeView")
+	assert_eq(ranged_btn.texture_normal, normal_icon)
 	assert_eq(ranged_btn.self_modulate, Color.WHITE)
 	assert_false(view.short_move_cells.is_empty())
 	assert_false(view.dash_cells.is_empty())
 	assert_true(view.aim_cells.is_empty())
 
-	# Tap ranged button -> enters aim mode, tints icon, replaces move/dash with cone highlights.
+	# Tap ranged button -> enters aim mode, shows cancel X icon, replaces move/dash with cone highlights.
 	var btn_pos := get_tree().root.get_final_transform() * ranged_btn.get_global_rect().get_center()
 	for pressed: bool in [true, false]:
 		var touch := InputEventScreenTouch.new()
@@ -116,7 +119,7 @@ func test_ranged_button_toggles_aim_mode_icon_color_and_highlights_without_spend
 	Input.flush_buffered_events()
 	assert_eq(main.turns.action_points, CombatConfig.PLAYER_ACTION_POINTS)
 	assert_eq(main.turns.get_turn(), 0)
-	assert_eq(ranged_btn.self_modulate, InputConfig.RANGED_AIM_TINT)
+	assert_eq(ranged_btn.texture_normal, cancel_icon)
 	assert_true(view.short_move_cells.is_empty())
 	assert_true(view.dash_cells.is_empty())
 	assert_has(view.aim_cells, origin + Vector2i(5, 0))
@@ -126,7 +129,7 @@ func test_ranged_button_toggles_aim_mode_icon_color_and_highlights_without_spend
 	assert_does_not_have(view.aim_cells, origin + Vector2i(-1, 0))
 	assert_does_not_have(view.aim_cells, origin + Vector2i(1, 2))
 
-	# Tap ranged button again -> exits aim mode, spends 0 AP, restores move/dash highlights.
+	# Tap ranged button again -> exits aim mode, spends 0 AP, restores icon and move/dash highlights.
 	for pressed: bool in [true, false]:
 		var touch := InputEventScreenTouch.new()
 		touch.position = btn_pos
@@ -135,7 +138,7 @@ func test_ranged_button_toggles_aim_mode_icon_color_and_highlights_without_spend
 	Input.flush_buffered_events()
 	assert_eq(main.turns.action_points, CombatConfig.PLAYER_ACTION_POINTS)
 	assert_eq(main.turns.get_turn(), 0)
-	assert_eq(ranged_btn.self_modulate, Color.WHITE)
+	assert_eq(ranged_btn.texture_normal, normal_icon)
 	assert_true(view.aim_cells.is_empty())
 	assert_false(view.short_move_cells.is_empty())
 	assert_false(view.dash_cells.is_empty())
@@ -154,16 +157,18 @@ func test_desktop_ranged_key_toggles_aim_mode_click_fires_and_key_cancels() -> v
 
 	var buttons: ActionButtons = main.get_node("Hud/ActionButtons")
 	var ranged_btn := buttons.get_button(GameActions.RANGED)
+	var normal_icon := load(InputConfig.RANGED_NORMAL_ICON)
+	var cancel_icon := load(InputConfig.RANGED_CANCEL_ICON)
 	var view: MovementRangeView = main.get_node("World/MovementRangeView")
 	var effects: AttackEffects = main.get_node("World/AttackEffects")
 	var noise_effects: Node2D = main.get_node("World/NoiseEffects")
 
 	# Press K -> enters aim mode; press K again -> cancels with 0 AP spent.
 	_key(viewport, KEY_K)
-	assert_eq(ranged_btn.self_modulate, InputConfig.RANGED_AIM_TINT)
+	assert_eq(ranged_btn.texture_normal, cancel_icon)
 	assert_has(view.aim_cells, target.cell)
 	_key(viewport, KEY_K)
-	assert_eq(ranged_btn.self_modulate, Color.WHITE)
+	assert_eq(ranged_btn.texture_normal, normal_icon)
 	assert_true(view.aim_cells.is_empty())
 	assert_eq(main.turns.get_turn(), 0)
 	assert_eq(main.turns.action_points, CombatConfig.PLAYER_ACTION_POINTS)
@@ -178,13 +183,13 @@ func test_desktop_ranged_key_toggles_aim_mode_click_fires_and_key_cancels() -> v
 		_mouse_click(viewport, _cell_screen_center(main, bad_cell))
 		assert_eq(main.turns.get_turn(), 0, "outside cone cell %s must not fire" % [bad_cell])
 		assert_eq(target.hp, CombatConfig.BASIC_DEMON_HP)
-		assert_eq(ranged_btn.self_modulate, InputConfig.RANGED_AIM_TINT)
+		assert_eq(ranged_btn.texture_normal, cancel_icon)
 
 	# Click the angled enemy inside the cone -> fires 1 bullet, deals damage, emits noise, exits aim mode.
 	_mouse_click(viewport, _cell_screen_center(main, target.cell))
 	assert_eq(main.turns.get_turn(), 1)
 	assert_eq(target.hp, CombatConfig.BASIC_DEMON_HP - CombatConfig.RANGED_DAMAGE)
-	assert_eq(ranged_btn.self_modulate, Color.WHITE)
+	assert_eq(ranged_btn.texture_normal, normal_icon)
 	assert_true(view.aim_cells.is_empty())
 	assert_false(view.short_move_cells.is_empty())
 	assert_eq(noise_effects.get_child_count(), 1)

@@ -729,33 +729,30 @@ func test_charged_shot_release_plays_charge_release_and_not_shot() -> void:
 	assert_true(main.attacks.try_ranged_at(room.position + Vector2i.RIGHT))
 	assert_eq(main.sound.last_played, [&"shot"] as Array[StringName])
 
-	# Buy Charged Shot: starting a charge plays nothing; releasing plays `charge_release` only.
+	# Buy Charged Shot: toggling mode and entering charged aim play nothing;
+	# committing plays `charge_release` once when the delayed shot resolves, and not `shot`.
 	assert_true(main.turns.submit_action(TurnAction.wait()))
 	main.upgrades.apply_purchase([&"true_aim", &"piercing_shot", &"charged_shot"] as Array[StringName])
 	main.sound.clear_history()
-	for pressed: bool in [true, false]:
-		var press_ev := InputEventAction.new()
-		press_ev.action = GameActions.RANGED
-		press_ev.pressed = pressed
-		viewport.push_input(press_ev, true)
-	Input.flush_buffered_events()
-	assert_true(main._player_input.charging)
-	assert_true(main.sound.last_played.is_empty(), "starting a charge plays nothing")
+	for action: StringName in [GameActions.RANGED_MODE, GameActions.RANGED]:
+		for pressed: bool in [true, false]:
+			var press_ev := InputEventAction.new()
+			press_ev.action = action
+			press_ev.pressed = pressed
+			viewport.push_input(press_ev, true)
+		Input.flush_buffered_events()
+	assert_true(main._player_input.is_charged_aiming())
+	assert_true(main.sound.last_played.is_empty(), "entering charged aim plays nothing")
 
-	for pressed: bool in [true, false]:
-		var release_ev := InputEventAction.new()
-		release_ev.action = GameActions.RANGED
-		release_ev.pressed = pressed
-		viewport.push_input(release_ev, true)
-	Input.flush_buffered_events()
-	assert_false(main._player_input.charging)
+	assert_true(main._player_input.try_tap_cell(room.position + Vector2i.RIGHT))
+	assert_false(main._player_input.ranged_aiming)
 	assert_eq(main.sound.last_played.count(&"charge_release"), 1)
 	assert_eq(main.sound.last_played.count(&"shot"), 0)
 
 	# Muted sound blocks `charge_release`.
 	main.sound.muted = true
 	main.sound.clear_history()
-	assert_true(main.attacks.try_charged_release())
+	assert_true(main.attacks.try_charged_shot())
 	assert_true(main.sound.last_played.is_empty(), "muted blocks charge_release")
 
 	# Web first-gesture gate blocks `charge_release` until a user press arrives.
@@ -764,14 +761,14 @@ func test_charged_shot_release_plays_charge_release_and_not_shot() -> void:
 	gated.upgrades.apply_purchase([&"true_aim", &"piercing_shot", &"charged_shot"] as Array[StringName])
 	gated.sound.require_gesture_unlock = true
 	gated.sound.clear_history()
-	assert_true(gated.attacks.try_charged_release())
+	assert_true(gated.attacks.try_charged_shot())
 	assert_true(gated.sound.last_played.is_empty(), "gesture gate blocks charge_release before press")
 
 	var tap := InputEventScreenTouch.new()
 	tap.pressed = true
 	gated.sound._input(tap)
 	assert_true(gated.sound.is_unlocked())
-	assert_true(gated.attacks.try_charged_release())
+	assert_true(gated.attacks.try_charged_shot())
 	assert_eq(gated.sound.last_played.count(&"charge_release"), 1)
 	assert_eq(gated.sound.last_played.count(&"shot"), 0)
 	gated.free()

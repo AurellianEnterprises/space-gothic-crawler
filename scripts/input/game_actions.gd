@@ -19,6 +19,8 @@ const FACE_RIGHT := &"face_right"
 
 const MELEE := &"melee"
 const RANGED := &"ranged"
+## Swaps the dual-button ranged slot between normal ranged and Charged Shot mode (never a turn).
+const RANGED_MODE := &"ranged_mode"
 const UTILITY := &"utility"
 const WAIT_INTERACT := &"wait_interact"
 const DRINK_POTION := &"drink_potion"

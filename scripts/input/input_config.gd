@@ -19,10 +19,15 @@ const TAP_DEAD_ZONE := 12.0
 ## 0.5 matches the knight's own grid cell; taps outside this zone target grid tiles.
 const TAP_TURN_HALF_TILE := 0.5
 
+## Icons for the ranged slot: normal, charged mode, and cancel (white X on red) while aiming.
+const RANGED_NORMAL_ICON := "res://assets/placeholder/button_ranged_placeholder.svg"
+const RANGED_CHARGED_ICON := "res://assets/placeholder/button_ranged_charged_placeholder.svg"
+const RANGED_CANCEL_ICON := "res://assets/placeholder/button_ranged_cancel_placeholder.svg"
+
 ## On-screen buttons, left to right: InputMap action and icon.
 const BUTTONS: Array[Dictionary] = [
 	{"action": GameActions.MELEE, "icon": "res://assets/placeholder/button_melee_placeholder.svg"},
-	{"action": GameActions.RANGED, "icon": "res://assets/placeholder/button_ranged_placeholder.svg"},
+	{"action": GameActions.RANGED, "icon": RANGED_NORMAL_ICON},
 	{"action": GameActions.UTILITY, "icon": "res://assets/placeholder/button_utility_shove_placeholder.svg"},
 	{
 		"action": GameActions.WAIT_INTERACT,
@@ -32,6 +37,11 @@ const BUTTONS: Array[Dictionary] = [
 
 ## Square button side. Four buttons plus gaps must fit in 1080 units.
 const BUTTON_SIZE := 220
+
+## Smaller back button shown partially behind the front ranged button once Charged Shot is owned.
+## Right-aligned within the ranged button's width and peeking above it so it never touches neighbors.
+const RANGED_BACK_BUTTON_SIZE := 132
+const RANGED_BACK_BUTTON_PEEK := 92
 
 ## Gap between neighboring buttons.
 const BUTTON_SPACING := 32
@@ -49,6 +59,3 @@ const BUTTON_PRESSED_TINT := Color(0.6, 0.6, 0.6)
 ## Active tint for the wait/interact button when an interaction is available.
 ## Warm gold-white: readable on the dark HUD and distinct from red (danger) and blue (intent).
 const INTERACT_ACTIVE_TINT := Color(1.0, 0.9, 0.55)
-
-## Active tint for the ranged button while ranged aim mode is active.
-const RANGED_AIM_TINT := Color(1.0, 0.88, 0.45)
