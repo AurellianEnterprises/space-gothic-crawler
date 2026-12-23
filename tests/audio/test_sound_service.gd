@@ -32,6 +32,7 @@ const EXPECTED_IDS: Array[StringName] = [
 	&"hazard_on",
 	&"crate_break",
 	&"charge_release",
+	&"crate_hit",
 ]
 
 

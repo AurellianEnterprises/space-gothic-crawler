@@ -1164,7 +1164,7 @@ func _on_door_broken(target: Vector2i) -> void:
 func _on_crate_hit(_cell: Vector2i, remaining_half_points: int) -> void:
 	_floor_view.refresh_cover()
 	if remaining_half_points > 0 and not _restoring:
-		sound.play(&"enemy_hit")
+		sound.play(&"crate_hit")
 
 
 ## A broken crate shows the floor, puffs debris, plays its cue and rolls its fixed drop once.

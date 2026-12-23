@@ -41,6 +41,7 @@ const IDS: Array[StringName] = [
 	&"hazard_on",
 	&"crate_break",
 	&"charge_release",
+	&"crate_hit",
 ]
 
 ## Tone specs for each placeholder sound.
@@ -213,6 +214,12 @@ const _DEFINITIONS: Dictionary[StringName, Variant] = {
 		"wave": &"square",
 		"gain": 0.40,
 		"notes": [[640.0, 180.0, 0.08], [180.0, 75.0, 0.10]],
+	},
+	## Short low wooden knock: lower and duller than enemy_hit, one segment unlike crate_break.
+	&"crate_hit": {
+		"wave": &"triangle",
+		"gain": 0.44,
+		"notes": [[210.0, 120.0, 0.06]],
 	},
 }
 
