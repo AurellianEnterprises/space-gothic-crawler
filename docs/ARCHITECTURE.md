@@ -66,8 +66,12 @@ form the deterministic, event-driven turn loop core.
   `turn_started(turn)`, emits `player_acted(action)`, calls `take_turn(turn)` on every registered
   actor in deterministic registration order (FIFO), emits `actors_finished(turn)` (where committed
   delayed Charged Shots resolve), refills points, clears `attacked_this_turn`,
-  advances `dash.end_turn()`, and emits `turn_ended(turn)`. With points left it emits only
-  `player_acted(action)` without advancing the turn or running actors.
+  advances `dash.end_turn()`, and emits `turn_ended(turn)`. When `defer_turn_end` returns true
+  (used by `Main` to keep a committed Charged Shot's blue line visible across a presentation beat
+  after enemies move), `submit_action` emits `turn_end_deferred(turn)` and keeps input locked
+  (`is_waiting_for_player() == false`) until `finish_turn()` completes `actors_finished` and
+  `turn_ended`. With points left it emits only `player_acted(action)` without advancing the turn or
+  running actors.
 
 ## Grid and Movement
 
@@ -234,8 +238,11 @@ Pure logic in `scripts/combat/`, all plain `RefCounted` classes.
     damage and crates at the stop cell take damage if no enemy was hit), emitting
     `charged_shot_released`, `noise_emitted`, and `ranged_resolved`.
   - Normal melee and ranged damage/signals resolve before `TurnManager.submit_action()`; delayed
-    Charged Shots resolve synchronously on `TurnManager.actors_finished` before `turn_ended` and
-    autosave, so no save can occur mid-commit.
+    Charged Shots resolve on `TurnManager.actors_finished` before `turn_ended` and autosave (never
+    cancelled, even on a lethal enemy turn). In `Main`, `defer_turn_end` holds the blue line for
+    `CHARGED_LINE_HOLD_SECONDS` across rendered frames with input locked before calling
+    `finish_turn()`; if `autosave()` runs during that hold (e.g. app pause), it flushes
+    `finish_turn()` first so saves are always post-resolution.
 - `NoiseBus` (`scripts/core/noise_bus.gd`) routes noise events (`emit_noise(cell, loudness)`) to
   registered listeners. Each closed door on a shortest Manhattan route reduces loudness
   by two. Ties favor fewer closed doors.

@@ -16,6 +16,9 @@ signal exit_requested
 signal share_card_exported(filename: String, png: PackedByteArray, record: Dictionary)
 
 const LAST_FLOOR := CombatConfig.BOSS_FLOOR
+## How long a committed Charged Shot keeps its blue line on screen after enemies move
+## before firing the shot visual and unlocking input.
+const CHARGED_LINE_HOLD_SECONDS := 0.14
 
 ## The first run of every launch uses this seed. Restarting picks a new one.
 @export var run_seed: int = 42
@@ -90,6 +93,8 @@ var _app_paused := false
 var _window_unfocused := false
 var _wake_sound_played_this_turn := false
 var _charged_shot_pending := false
+var _charged_shot_tween: Tween
+var _last_autosave_ok := false
 var _player_cell_before_enemies := Vector2i(-1, -1)
 var _pending_resume: Dictionary = {}
 var _enemy_tiers: Dictionary[DamageableEntity, RewardConfig.Tier] = {}
@@ -210,6 +215,8 @@ func _ready() -> void:
 
 func _notification(what: int) -> void:
 	match what:
+		NOTIFICATION_EXIT_TREE:
+			_cancel_charged_shot_tween()
 		NOTIFICATION_APPLICATION_PAUSED:
 			_app_paused = true
 			autosave()
@@ -257,7 +264,12 @@ func autosave() -> bool:
 		return false
 	if not health.is_alive() or is_run_won:
 		return false
-	return save_slots.write(active_slot, RunSnapshot.capture(self))
+	if turns != null and turns.has_pending_turn_end():
+		_last_autosave_ok = false
+		_flush_deferred_charged_shot()
+		return _last_autosave_ok
+	_last_autosave_ok = save_slots.write(active_slot, RunSnapshot.capture(self))
+	return _last_autosave_ok
 
 
 func _is_saving() -> bool:
@@ -506,8 +518,11 @@ func _connect_run_systems() -> void:
 	_ending.hide()
 	_camera.stop()
 
+	_cancel_charged_shot_tween()
+	turns.defer_turn_end = _should_defer_turn_end
 	turns.turn_started.connect(_on_turn_started)
 	turns.player_acted.connect(_on_player_acted)
+	turns.turn_end_deferred.connect(_on_turn_end_deferred)
 	turns.turn_ended.connect(_on_turn_ended)
 	health.health_changed.connect(_hearts.show_health)
 	health.damaged.connect(_on_player_damaged)
@@ -570,12 +585,12 @@ func _enter_floor(state: Dictionary = {}) -> void:
 	_altar.show_altar(_altar_cell(), sanctification.is_sanctified(floor_index))
 	_floor_number.text = str(floor_index)
 	_control_hints.set_floor(floor_index)
+	_cancel_charged_shot_tween()
 	_attack_effects.clear()
 	_clear_noise_effects()
 	_charged_shot_pending = false
 	attacks = PlayerAttacks.new(floor_data.grid, player, turns)
 	attacks.set_upgrades(upgrades)
-	attacks.can_resolve_charged = health.is_alive
 	attacks.melee_resolved.connect(_on_melee_resolved)
 	attacks.ranged_hit.connect(_flash_hit_target)
 	attacks.ranged_resolved.connect(_on_ranged_resolved)
@@ -1674,6 +1689,51 @@ func _on_charged_shot_committed(line: Array[Vector2i]) -> void:
 	_movement_range_view.show_charge_line(line)
 	_control_hints.clear_tap_target()
 	_refresh_charge_muzzle()
+
+
+func _should_defer_turn_end() -> bool:
+	return (
+		is_inside_tree()
+		and attacks != null
+		and attacks.has_pending_charged_shot()
+		and health != null
+		and health.is_alive()
+		and not _offer_popup.visible
+		and not _elevator_popup.visible
+	)
+
+
+func _on_turn_end_deferred(_turn: int) -> void:
+	_refresh()
+	_cancel_charged_shot_tween()
+	var tree := get_tree()
+	if tree != null:
+		tree.process_frame.connect(_start_charged_shot_hold_tween, CONNECT_ONE_SHOT)
+	else:
+		_flush_deferred_charged_shot()
+
+
+func _start_charged_shot_hold_tween() -> void:
+	if not is_inside_tree() or turns == null or not turns.has_pending_turn_end():
+		return
+	_charged_shot_tween = create_tween()
+	_charged_shot_tween.tween_interval(CHARGED_LINE_HOLD_SECONDS)
+	_charged_shot_tween.tween_callback(_flush_deferred_charged_shot)
+
+
+func _flush_deferred_charged_shot() -> void:
+	_cancel_charged_shot_tween()
+	if turns != null and turns.has_pending_turn_end():
+		turns.finish_turn()
+
+
+func _cancel_charged_shot_tween() -> void:
+	var tree := get_tree()
+	if tree != null and tree.process_frame.is_connected(_start_charged_shot_hold_tween):
+		tree.process_frame.disconnect(_start_charged_shot_hold_tween)
+	if _charged_shot_tween != null and _charged_shot_tween.is_valid():
+		_charged_shot_tween.kill()
+	_charged_shot_tween = null
 
 
 func _on_charged_shot_released() -> void:

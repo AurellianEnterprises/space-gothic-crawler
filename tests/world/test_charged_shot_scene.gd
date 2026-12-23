@@ -311,20 +311,17 @@ func test_delayed_charged_shot_resolves_after_enemies_hit_step_off_and_step_onto
 	var effects: AttackEffects = main.get_node("World/AttackEffects")
 
 	# Case 1: Two enemies stay on the committed line. Tapping a closer tile extends through them.
-	# Verify committed line + muzzle stay visible during enemy turns, shot resolves AFTER enemy turns,
-	# hits ONLY the first enemy (no piercing), and ends turn despite Run and Gun.
+	# Verify committed line + muzzle stay visible across a rendered frame with input locked before
+	# the shot visual fires, hits ONLY the first enemy (no piercing), and ends turn despite Run and Gun.
 	var first := DamageableEntity.new(origin + Vector2i(4, 0), TOUGH_HP)
 	var second := DamageableEntity.new(origin + Vector2i(7, 0), TOUGH_HP)
 	main.attacks.add_target(first)
 	main.attacks.add_target(second)
-	var during_enemy_turn := {}
+	var spy_state := {"acted_before_shot": false}
 	var spy := _CallbackActor.new(func(_turn: int) -> void:
-		during_enemy_turn["pending"] = main.attacks.has_pending_charged_shot()
-		during_enemy_turn["charge_cells"] = view.charge_cells.duplicate()
-		during_enemy_turn["muzzle"] = knight.charge_muzzle.visible
-		during_enemy_turn["first_hp"] = first.hp
-		during_enemy_turn["sounds"] = main.sound.last_played.duplicate()
-		during_enemy_turn["haptics"] = main.haptics.pulse_count
+		spy_state["acted_before_shot"] = (
+			first.hp == TOUGH_HP and main.attacks.has_pending_charged_shot()
+		)
 	)
 	main.turns.register_actor(spy)
 
@@ -334,19 +331,42 @@ func test_delayed_charged_shot_resolves_after_enemies_hit_step_off_and_step_onto
 	main.haptics.pulse_count = 0
 	effects.clear()
 	assert_true(main._player_input.try_tap_cell(origin + Vector2i(2, 0)))
+	assert_true(spy_state["acted_before_shot"], "enemies act before the shot resolves")
 
-	assert_true(during_enemy_turn.get("pending", false), "shot pending while enemies act")
-	assert_has(during_enemy_turn.get("charge_cells", []), origin + Vector2i(7, 0), "blue line extends past tapped tile")
-	assert_true(during_enemy_turn.get("muzzle", false), "muzzle stays lit until shot resolves")
-	assert_eq(during_enemy_turn.get("first_hp", -1), TOUGH_HP, "damage waits until after enemy turns")
-	assert_true((during_enemy_turn.get("sounds", []) as Array).is_empty(), "sound waits for resolution")
-	assert_eq(during_enemy_turn.get("haptics", -1), 0, "haptic waits for resolution")
+	# Across a visible presentation frame, the blue line and muzzle stay rendered before the shot,
+	# movement ranges do not overwrite them, and player input stays locked.
+	await wait_process_frames(1)
+	assert_true(main.turns.has_pending_turn_end(), "turn end deferred across visible frame")
+	assert_false(main.turns.is_waiting_for_player(), "input locked during blue line presentation")
+	assert_true(main.attacks.has_pending_charged_shot())
+	assert_has(view.charge_cells, origin + Vector2i(7, 0), "blue line extends past tapped tile on rendered frame")
+	assert_true(view.short_move_cells.is_empty(), "movement ranges do not overwrite blue line on rendered frame")
+	assert_true(knight.charge_muzzle.visible, "muzzle stays lit across visible presentation frame")
+	assert_eq(effects.get_child_count(), 0, "shot visual waits until after blue line presentation")
+	assert_eq(first.hp, TOUGH_HP, "damage waits until shot resolves")
+	assert_true(main.sound.last_played.is_empty(), "sound waits for resolution")
+	assert_eq(main.haptics.pulse_count, 0, "haptic waits for resolution")
 
+	# Input attempts during the presentation frame are ignored and cannot cancel or swap modes.
+	_press(viewport, GameActions.MELEE)
+	_press(viewport, GameActions.RANGED_MODE)
+	_press(viewport, GameActions.RANGED)
+	_press(viewport, GameActions.WAIT_INTERACT)
+	_press(viewport, GameActions.PAUSE)
+	assert_false(main._player_input.try_tap_cell(origin + Vector2i(1, 0)))
+	assert_true(main._player_input.charged_mode, "mode swap locked during hold")
+	assert_false(main._player_input.ranged_aiming)
+	assert_false(main.get_node("Hud/PauseMenu").visible, "pause locked during hold")
+
+	await wait_for_signal(main.turns.turn_ended, 1.0)
+	assert_false(main.turns.has_pending_turn_end())
+	assert_true(main.turns.is_waiting_for_player(), "input unlocks after shot resolves")
 	assert_eq(main.turns.get_turn(), 1, "charged shot ends turn even with Run and Gun")
 	assert_eq(main.turns.action_points, CombatConfig.PLAYER_ACTION_POINTS)
 	assert_false(main.attacks.has_pending_charged_shot())
 	assert_false(knight.charge_muzzle.visible, "muzzle clears after shot resolves")
 	assert_true(view.charge_cells.is_empty(), "committed blue line clears after resolution")
+	assert_false(view.short_move_cells.is_empty(), "movement ranges return after resolution")
 	assert_eq(first.hp, TOUGH_HP - CombatConfig.CHARGED_SHOT_DAMAGE, "first live enemy takes charged damage")
 	assert_eq(second.hp, TOUGH_HP, "charged shot hits one enemy only (no piercing)")
 	assert_eq(main.sound.last_played.count(&"charge_release"), 1)
@@ -369,6 +389,7 @@ func test_delayed_charged_shot_resolves_after_enemies_hit_step_off_and_step_onto
 	_press(viewport, GameActions.RANGED)
 	effects.clear()
 	assert_true(main._player_input.try_tap_cell(origin + Vector2i(4, 0)))
+	await wait_for_signal(main.turns.turn_ended, 1.0)
 	assert_eq(dodger.hp, TOUGH_HP, "enemy stepping off the line avoids all damage")
 	var miss_shot := effects.get_child(-1) as PlasmaShot
 	assert_not_null(miss_shot)
@@ -388,6 +409,7 @@ func test_delayed_charged_shot_resolves_after_enemies_hit_step_off_and_step_onto
 	main.turns.register_actor(step_onto)
 	_press(viewport, GameActions.RANGED)
 	assert_true(main._player_input.try_tap_cell(origin + Vector2i(3, 0)))
+	await wait_for_signal(main.turns.turn_ended, 1.0)
 	assert_eq(walker.hp, TOUGH_HP - CombatConfig.CHARGED_SHOT_DAMAGE, "enemy stepping onto line is hit")
 	main.turns.unregister_actor(step_onto)
 
@@ -423,12 +445,119 @@ func test_nothing_cancels_committed_shot_and_held_refusals_are_removed() -> void
 	var hp_before: int = main.health.half_hearts
 	_press(viewport, GameActions.RANGED)
 	assert_true(main._player_input.try_tap_cell(origin + Vector2i(5, 0)))
+	await wait_for_signal(main.turns.turn_ended, 1.0)
 	assert_eq(main.health.half_hearts, hp_before - 1, "enemy hit still landed")
 	assert_eq(
 		target.hp,
 		TOUGH_HP - CombatConfig.CHARGED_SHOT_DAMAGE,
 		"hit/pin did not cancel committed charged shot"
 	)
+
+
+func test_lethal_enemy_turn_still_resolves_committed_charged_shot_once() -> void:
+	var ctx := _scene()
+	var viewport: SubViewport = ctx["viewport"]
+	var main: Node2D = ctx["main"]
+	var origin := Vector2i(10, 10)
+	_clear_arena(main, origin, Facing.Dir.EAST, 10)
+	_buy_charged_shot(main)
+	main.health.half_hearts = 1
+	var target := DamageableEntity.new(origin + Vector2i(4, 0), TOUGH_HP)
+	main.attacks.add_target(target)
+	var killer := _CallbackActor.new(func(_turn: int) -> void:
+		main.apply_hit_to_player(1, origin + Vector2i.LEFT)
+	)
+	main.turns.register_actor(killer)
+	var effects: AttackEffects = main.get_node("World/AttackEffects")
+
+	_press(viewport, GameActions.RANGED_MODE)
+	_press(viewport, GameActions.RANGED)
+	main.sound.clear_history()
+	main.haptics.pulse_count = 0
+	effects.clear()
+	assert_true(main._player_input.try_tap_cell(origin + Vector2i(4, 0)))
+	assert_false(main.health.is_alive(), "enemy killed the knight")
+	assert_false(main.attacks.has_pending_charged_shot(), "shot resolved rather than staying stuck")
+	assert_eq(
+		target.hp,
+		TOUGH_HP - CombatConfig.CHARGED_SHOT_DAMAGE,
+		"committed shot still damages target even on lethal enemy turn"
+	)
+	assert_eq(main.sound.last_played.count(&"charge_release"), 1, "charge_release plays once")
+	assert_eq(main.haptics.pulse_count, 2, "lethal hit pulse plus charged release pulse")
+	assert_eq(main.haptics.last_pulse_ms, FeedbackConfig.CHARGED_RELEASE_PULSE_MS)
+	var shot := effects.get_child(-1) as PlasmaShot
+	assert_not_null(shot, "shot visual still fires on lethal enemy turn")
+	assert_eq(shot.destination, WorldConfig.cell_center(target.cell))
+
+
+func test_autosave_during_charged_line_hold_flushes_shot_and_writes_consistent_save() -> void:
+	var path := "user://test_charged_save_%d" % Time.get_ticks_usec()
+	DirAccess.make_dir_recursive_absolute(path)
+	var slots := SaveSlots.new(path)
+	var ctx := _scene(7)
+	var viewport: SubViewport = ctx["viewport"]
+	var main: Node2D = ctx["main"]
+	main.save_slots = slots
+	main.active_slot = 1
+	var room: Rect2i = main.floor_data.rooms[0]
+	var origin := Vector2i(-1, -1)
+	var target_cell := Vector2i(-1, -1)
+	for y in range(room.position.y, room.end.y):
+		for x in range(room.position.x, room.end.x - 2):
+			var c0 := Vector2i(x, y)
+			var c1 := c0 + Vector2i(1, 0)
+			var c2 := c0 + Vector2i(2, 0)
+			if (
+				main.floor_data.grid.is_walkable(c0)
+				and main.floor_data.grid.is_walkable(c1)
+				and main.floor_data.grid.is_walkable(c2)
+			):
+				origin = c0
+				target_cell = c2
+				break
+		if origin != Vector2i(-1, -1):
+			break
+	assert_ne(origin, Vector2i(-1, -1))
+	main.player.cell = origin
+	main.player.facing = Facing.Dir.EAST
+	_buy_charged_shot(main)
+	var demon: BasicDemon = null
+	for enemy in main.enemies:
+		if enemy is BasicDemon:
+			demon = enemy
+			break
+	assert_not_null(demon)
+	demon.cell = target_cell
+	demon.awake = false
+	var hp_before := demon.hp
+	main._refresh()
+
+	_press(viewport, GameActions.RANGED_MODE)
+	_press(viewport, GameActions.RANGED)
+	assert_true(main._player_input.try_tap_cell(target_cell))
+	await wait_process_frames(1)
+	assert_true(main.turns.has_pending_turn_end(), "blue line hold active before suspend save")
+
+	# App backgrounding during the hold flushes the shot first so the save is consistent.
+	main._notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	assert_false(main.turns.has_pending_turn_end(), "suspend save flushed pending shot")
+	assert_false(main.attacks.has_pending_charged_shot())
+	assert_eq(demon.hp, maxi(0, hp_before - CombatConfig.CHARGED_SHOT_DAMAGE))
+	var read_result := slots.read(1)
+	assert_eq(read_result["error"], OK)
+	var saved: Dictionary = read_result["snapshot"]
+	assert_eq(RunSnapshot.validate(saved), OK, "saved snapshot is valid")
+	assert_eq(saved["turn"], 1)
+	assert_eq(saved["action_points"], CombatConfig.PLAYER_ACTION_POINTS)
+
+	var restored: Node2D = _scene(7)["main"]
+	assert_eq(restored.resume_from(saved), OK)
+	assert_eq(restored.turns.get_turn(), 1)
+	assert_eq(restored.turns.action_points, CombatConfig.PLAYER_ACTION_POINTS)
+	assert_false(restored.attacks.has_pending_charged_shot())
+	slots.delete(1)
+	DirAccess.remove_absolute(path)
 
 
 func test_charged_release_vibration_plays_on_resolution_only() -> void:
@@ -444,6 +573,8 @@ func test_charged_release_vibration_plays_on_resolution_only() -> void:
 		_press(ctx["viewport"], GameActions.RANGED)
 		assert_eq(main.haptics.pulse_count, 0, "entering charged aim does not vibrate")
 		assert_true(main._player_input.try_tap_cell(origin + Vector2i(3, 0)))
+		assert_eq(main.haptics.pulse_count, 0, "committing does not vibrate before resolution")
+		await wait_for_signal(main.turns.turn_ended, 1.0)
 		assert_eq(main.turns.get_turn(), 1)
 		assert_eq(main.haptics.pulse_count, 1 if enabled else 0)
 		assert_eq(main.haptics.last_pulse_ms, FeedbackConfig.CHARGED_RELEASE_PULSE_MS if enabled else 0)
@@ -491,10 +622,11 @@ func _replay_charged_shot() -> Array:
 	_press(viewport, GameActions.RANGED_MODE)
 	_press(viewport, GameActions.RANGED)
 	assert_true(main._player_input.try_tap_cell(origin + Vector2i(4, 0)))
+	await wait_for_signal(main.turns.turn_ended, 1.0)
 	var result := [main.turns.get_turn(), main.turns.action_points, demon.hp, demon.cell]
 	ctx["viewport"].free()
 	return result
 
 
 func test_charged_shot_same_seed_replays_deterministically() -> void:
-	assert_eq(_replay_charged_shot(), _replay_charged_shot())
+	assert_eq(await _replay_charged_shot(), await _replay_charged_shot())

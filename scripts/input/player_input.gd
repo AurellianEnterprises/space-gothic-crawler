@@ -54,7 +54,7 @@ func set_charged_mode(active: bool) -> void:
 ## Swaps the dual-button ranged slot between normal and charged mode without spending AP,
 ## starting a charge, or entering aim mode.
 func toggle_charged_mode() -> void:
-	if not has_charged_shot():
+	if not has_charged_shot() or not _turns.is_waiting_for_player():
 		return
 	if ranged_aiming:
 		set_ranged_aiming(false, true)

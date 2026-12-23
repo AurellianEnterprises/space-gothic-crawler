@@ -20,6 +20,7 @@ extends RefCounted
 
 signal turn_started(turn: int)
 signal player_acted(action: TurnAction)
+signal turn_end_deferred(turn: int)
 signal actors_finished(turn: int)
 signal turn_ended(turn: int)
 
@@ -29,8 +30,12 @@ var dash := DashAbility.new()
 var attacked_this_turn := false
 var pinned := false
 var paused := false
+## Optional predicate checked after actors finish. When it returns true, submit_action pauses
+## before actors_finished/turn_ended (keeping is_waiting_for_player() false) until finish_turn().
+var defer_turn_end: Callable
 var _turn: int = 0
 var _is_resolving: bool = false
+var _turn_end_pending: bool = false
 var _actors: Array[Object] = []
 
 
@@ -52,6 +57,21 @@ func set_turn(turn: int, points: int = CombatConfig.PLAYER_ACTION_POINTS) -> boo
 ## Returns true when idle and ready to accept the next player action.
 func is_waiting_for_player() -> bool:
 	return not paused and not _is_resolving
+
+
+## Returns true while a turn has run actor turns and is waiting for finish_turn().
+func has_pending_turn_end() -> bool:
+	return _turn_end_pending
+
+
+## Completes a deferred turn end: emits actors_finished, refills AP, and emits turn_ended.
+func finish_turn() -> bool:
+	if not _turn_end_pending:
+		return false
+	_turn_end_pending = false
+	_complete_turn()
+	_is_resolving = false
+	return true
 
 
 ## Registers an actor implementing take_turn(turn: int).
@@ -105,15 +125,23 @@ func submit_action(action: TurnAction) -> bool:
 		turn_started.emit(_turn)
 		player_acted.emit(action)
 		_run_actor_turns(_turn)
-		actors_finished.emit(_turn)
-		action_points = 1 if pinned else CombatConfig.PLAYER_ACTION_POINTS
-		attacked_this_turn = false
-		dash.end_turn()
-		turn_ended.emit(_turn)
+		if defer_turn_end.is_valid() and bool(defer_turn_end.call()):
+			_turn_end_pending = true
+			turn_end_deferred.emit(_turn)
+			return true
+		_complete_turn()
 	else:
 		player_acted.emit(action)
 	_is_resolving = false
 	return true
+
+
+func _complete_turn() -> void:
+	actors_finished.emit(_turn)
+	action_points = 1 if pinned else CombatConfig.PLAYER_ACTION_POINTS
+	attacked_this_turn = false
+	dash.end_turn()
+	turn_ended.emit(_turn)
 
 
 ## Resets the turn counter to 0 and clears all registered actors.

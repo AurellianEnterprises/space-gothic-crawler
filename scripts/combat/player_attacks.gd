@@ -43,8 +43,6 @@ signal ranged_resolved(
 	damage: int
 )
 
-## Optional predicate checked before resolving a delayed Charged Shot (e.g. player still alive).
-var can_resolve_charged: Callable
 ## Origin cell and facing used by the most recent resolved ranged/charged shot.
 var last_ranged_origin := Vector2i.ZERO
 var last_ranged_facing := Facing.Dir.NORTH
@@ -453,8 +451,6 @@ func _on_actors_finished(_turn: int) -> void:
 		return
 	var pending := _pending_charged_shot
 	_pending_charged_shot = {}
-	if can_resolve_charged.is_valid() and not bool(can_resolve_charged.call()):
-		return
 	var origin: Vector2i = pending["origin"]
 	var facing: Facing.Dir = pending["facing"]
 	var line_cells: Array[Vector2i] = pending["cells"]

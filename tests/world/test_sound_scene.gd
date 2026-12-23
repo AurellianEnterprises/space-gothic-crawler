@@ -746,6 +746,8 @@ func test_charged_shot_release_plays_charge_release_and_not_shot() -> void:
 
 	assert_true(main._player_input.try_tap_cell(room.position + Vector2i.RIGHT))
 	assert_false(main._player_input.ranged_aiming)
+	assert_true(main.sound.last_played.is_empty(), "charge_release waits for resolution")
+	await wait_for_signal(main.turns.turn_ended, 1.0)
 	assert_eq(main.sound.last_played.count(&"charge_release"), 1)
 	assert_eq(main.sound.last_played.count(&"shot"), 0)
 
@@ -753,6 +755,7 @@ func test_charged_shot_release_plays_charge_release_and_not_shot() -> void:
 	main.sound.muted = true
 	main.sound.clear_history()
 	assert_true(main.attacks.try_charged_shot())
+	await wait_for_signal(main.turns.turn_ended, 1.0)
 	assert_true(main.sound.last_played.is_empty(), "muted blocks charge_release")
 
 	# Web first-gesture gate blocks `charge_release` until a user press arrives.
@@ -762,6 +765,7 @@ func test_charged_shot_release_plays_charge_release_and_not_shot() -> void:
 	gated.sound.require_gesture_unlock = true
 	gated.sound.clear_history()
 	assert_true(gated.attacks.try_charged_shot())
+	await wait_for_signal(gated.turns.turn_ended, 1.0)
 	assert_true(gated.sound.last_played.is_empty(), "gesture gate blocks charge_release before press")
 
 	var tap := InputEventScreenTouch.new()
@@ -769,6 +773,7 @@ func test_charged_shot_release_plays_charge_release_and_not_shot() -> void:
 	gated.sound._input(tap)
 	assert_true(gated.sound.is_unlocked())
 	assert_true(gated.attacks.try_charged_shot())
+	await wait_for_signal(gated.turns.turn_ended, 1.0)
 	assert_eq(gated.sound.last_played.count(&"charge_release"), 1)
 	assert_eq(gated.sound.last_played.count(&"shot"), 0)
 	gated.free()
