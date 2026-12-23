@@ -379,12 +379,16 @@ func test_electric_fire_and_vacuum_grenades_splash_crates_once_and_break_in_six_
 	var next_to_two := Vector2i(6, 5)
 	_place_cover(grid, on_blast, GridMapData.Cover.CRATE)
 	_place_cover(grid, next_to_two, GridMapData.Cover.CRATE)
+	main.sound.clear_history()
 	main._on_grenade_landed(
 		Grenadier.Type.ELECTRIC,
 		[on_blast, Vector2i(6, 4), Vector2i(6, 6)] as Array[Vector2i]
 	)
 	assert_eq(grid.get_crate_hp(on_blast), 13, "crate on blast cell takes 3 half-points once")
 	assert_eq(grid.get_crate_hp(next_to_two), 13, "crate next to two blast cells takes 3 half-points once")
+	assert_eq(main.sound.last_played.count(&"crate_hit"), 2, "each non-breaking grenade crate hit knocks once")
+	assert_eq(main.sound.last_played.count(&"enemy_hit"), 0)
+	assert_eq(main.sound.last_played.count(&"crate_break"), 0)
 
 
 func test_grenade_blasts_leave_pillars_and_diagonal_crates_intact() -> void:
@@ -582,18 +586,21 @@ func test_enemy_broken_crate_gives_same_feedback_and_drop_as_knight_and_reload_d
 			if shot_idx == 1:
 				assert_eq(grid.get_crate_hp(crate), 13)
 				assert_eq(view.crate_damage_stage(crate), 1)
-				assert_eq(main.sound.last_played.count(&"enemy_hit"), 1)
+				assert_eq(main.sound.last_played.count(&"crate_hit"), 1)
+				assert_eq(main.sound.last_played.count(&"enemy_hit"), 0)
 				assert_eq(main.sound.last_played.count(&"crate_break"), 0)
 			elif shot_idx == 3:
 				assert_eq(grid.get_crate_hp(crate), 7)
 				assert_eq(view.crate_damage_stage(crate), 2)
-				assert_eq(main.sound.last_played.count(&"enemy_hit"), 1)
+				assert_eq(main.sound.last_played.count(&"crate_hit"), 1)
+				assert_eq(main.sound.last_played.count(&"enemy_hit"), 0)
 				assert_eq(main.sound.last_played.count(&"crate_break"), 0)
 
 		assert_false(grid.cover.has(crate))
 		assert_eq(grid.get_cell(crate), GridMapData.Cell.FLOOR)
 		assert_eq(view.crate_damage_stage(crate), 0)
 		assert_eq(main.sound.last_played.count(&"crate_break"), 1)
+		assert_eq(main.sound.last_played.count(&"crate_hit"), 0, "the breaking shot plays only crate_break")
 		assert_eq(_dust(main).size(), 1)
 		match drop:
 			CrateDrops.Drop.POTION:

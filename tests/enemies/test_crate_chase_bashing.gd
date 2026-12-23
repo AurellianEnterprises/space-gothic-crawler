@@ -222,3 +222,34 @@ func test_crate_broken_by_bashing_drops_its_normal_reward() -> void:
 		else:
 			assert_eq(main.potions.size(), potions_before)
 			assert_eq(main.currency.total - currency_before, RewardConfig.CRATE_KILL_CURRENCY)
+
+
+func test_non_breaking_bash_plays_crate_hit_not_enemy_hit() -> void:
+	var found := _find_crate(CrateDrops.Drop.NONE)
+	assert_false(found.is_empty())
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(1080, 1920)
+	add_child_autofree(viewport)
+	var main: Node2D = load("res://scenes/main.tscn").instantiate()
+	main.run_seed = found["seed"]
+	main.floor_index = found["depth"]
+	viewport.add_child(main)
+	var crate: Vector2i = found["cell"]
+	var floor_grid: GridMapData = main.floor_data.grid
+	var from := Vector2i(-1, -1)
+	var step := Vector2i.ZERO
+	for dir: Facing.Dir in Facing.Dir.values():
+		step = Facing.offset(dir)
+		if floor_grid.is_walkable(crate - step):
+			from = crate - step
+			break
+	assert_ne(from, Vector2i(-1, -1), "crate has an open side")
+	var target := PlayerState.new(crate + step * 3)
+	var demon := BasicDemon.new(from, floor_grid, target)
+	demon.awake = true
+	main.sound.clear_history()
+	demon.take_turn(1)
+	assert_eq(floor_grid.get_crate_hp(crate), CombatConfig.crate_max_half_points() - 3)
+	assert_eq(main.sound.last_played.count(&"crate_hit"), 1)
+	assert_eq(main.sound.last_played.count(&"enemy_hit"), 0)
+	assert_eq(main.sound.last_played.count(&"crate_break"), 0)
