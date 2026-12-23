@@ -15,6 +15,32 @@ static func beacon_room(floor_data: FloorData) -> Rect2i:
 	return Rect2i()
 
 
+## Doorway cells directly bordering the beacon room, in deterministic row-major order.
+static func beacon_room_doors(floor_data: FloorData) -> Array[Vector2i]:
+	var room := beacon_room(floor_data)
+	if not room.has_area():
+		return []
+	var grid := floor_data.grid
+	var doors: Array[Vector2i] = []
+	for y in range(room.position.y - 1, room.end.y + 1):
+		for x in range(room.position.x - 1, room.end.x + 1):
+			var cell := Vector2i(x, y)
+			if room.has_point(cell):
+				continue
+			var type := grid.get_cell(cell)
+			if (
+				type != GridMapData.Cell.DOOR_OPEN
+				and type != GridMapData.Cell.DOOR_CLOSED
+				and type != GridMapData.Cell.DOOR_BROKEN
+			):
+				continue
+			for dir: Facing.Dir in Facing.Dir.values():
+				if room.has_point(cell + Facing.offset(dir)):
+					doors.append(cell)
+					break
+	return doors
+
+
 ## A free cell of the beacon room other than the beacon, or NO_CELL if this isn't the
 ## boss floor or every cell is taken.
 static func choose_spawn_cell(

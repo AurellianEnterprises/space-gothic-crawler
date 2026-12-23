@@ -82,7 +82,8 @@ func take_turn(turn: int) -> void:
 		if not BasicDemon.has_line_of_sight(_grid, cell, _player.cell):
 			return
 		if offer_on_sight:
-			surrender_offered.emit(self)
+			if _room.has_point(_player.cell):
+				surrender_offered.emit(self)
 			return
 		awake = true
 		woke_up.emit(self)

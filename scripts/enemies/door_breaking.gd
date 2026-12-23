@@ -4,12 +4,14 @@ extends RefCounted
 
 static func can_enter(grid: GridMapData, cell: Vector2i) -> bool:
 	return grid.is_walkable(cell) or (
-		grid.get_cell(cell) == GridMapData.Cell.DOOR_CLOSED and cell != grid.movement_blocker
+		grid.get_cell(cell) == GridMapData.Cell.DOOR_CLOSED
+		and not grid.is_door_sealed(cell)
+		and cell != grid.movement_blocker
 	)
 
 
 static func try_break(grid: GridMapData, target: Vector2i) -> bool:
-	if grid.get_cell(target) != GridMapData.Cell.DOOR_CLOSED:
+	if grid.get_cell(target) != GridMapData.Cell.DOOR_CLOSED or grid.is_door_sealed(target):
 		return false
 	grid.set_cell(target, GridMapData.Cell.DOOR_BROKEN)
 	grid.door_broken.emit(target)

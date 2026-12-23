@@ -56,6 +56,25 @@ func _draw_cover() -> void:
 				_overlay.draw_line(center + Vector2(x, -8), center + Vector2(x, 8), Color("a9b7ce"), 2)
 			for y in [-10, 7]:
 				_overlay.draw_rect(Rect2(center + Vector2(-10, y), Vector2(20, 3)), Color("d3d8e6"))
+	_draw_sealed_doors()
+
+
+## Placeholder look for sealed boss doors: dark iron rim, crimson crossbars and gold lock sigil.
+func _draw_sealed_doors() -> void:
+	if _grid == null:
+		return
+	for cell: Vector2i in _grid.sealed_doors:
+		var center := WorldConfig.cell_center(cell)
+		_overlay.draw_rect(Rect2(center - Vector2(11, 11), Vector2(22, 22)), Color("1a1523"), false, 2.0)
+		_overlay.draw_line(center + Vector2(-9, -9), center + Vector2(9, 9), Color("c43b4b"), 2.0)
+		_overlay.draw_line(center + Vector2(9, -9), center + Vector2(-9, 9), Color("c43b4b"), 2.0)
+		_overlay.draw_rect(Rect2(center - Vector2(4, 4), Vector2(8, 8)), Color("e5c158"))
+		_overlay.draw_rect(Rect2(center - Vector2(1, 1), Vector2(2, 3)), Color("1a1523"))
+
+
+## True when `cell` is drawn with the sealed boss-door lock overlay.
+func is_door_sealed(cell: Vector2i) -> bool:
+	return _grid != null and _grid.is_door_sealed(cell)
 
 
 ## How battered a crate looks: 0 = full HP, 1 = damaged, 2 = below half HP.

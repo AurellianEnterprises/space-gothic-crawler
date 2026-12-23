@@ -7,6 +7,8 @@ extends Node2D
 signal miniboss_defeated
 ## Emitted once when the final boss on the last floor dies.
 signal boss_defeated
+## Emitted when the floor 10 boss room doors slam shut and seal after rejecting the offer.
+signal boss_doors_sealed
 signal run_won(kind: EndingRules.Kind, sanctified_count: int)
 ## Emitted when a run started from the slot screen ends and the player asks to go back.
 signal exit_requested
@@ -1121,6 +1123,8 @@ func _can_toggle_door() -> bool:
 	var cell_type := floor_data.grid.get_cell(target)
 	if cell_type != GridMapData.Cell.DOOR_OPEN and cell_type != GridMapData.Cell.DOOR_CLOSED:
 		return false
+	if floor_data.grid.is_door_sealed(target):
+		return false
 	return not _is_door_occupied(target)
 
 
@@ -1208,6 +1212,7 @@ func _resolve_offer(accepted: bool) -> void:
 	boss.offer_on_sight = false
 	boss.passive = accepted
 	if not accepted:
+		_seal_boss_doors()
 		# Finish the interrupted wake turn without charging another player action.
 		boss.take_turn(turns.get_turn())
 	turns.paused = false
@@ -1215,6 +1220,32 @@ func _resolve_offer(accepted: bool) -> void:
 	_show_exit()
 	_refresh()
 	autosave()
+
+
+func _seal_boss_doors() -> void:
+	if floor_index != LAST_FLOOR or floor_data == null:
+		return
+	var sealed_any := false
+	for door in BossSpawner.beacon_room_doors(floor_data):
+		if floor_data.grid.seal_door(door):
+			_floor_view.update_cell(door, GridMapData.Cell.DOOR_CLOSED)
+			sealed_any = true
+	if sealed_any:
+		_floor_view.refresh_cover()
+		sound.play(&"door_close")
+		boss_doors_sealed.emit()
+
+
+func _unseal_boss_doors() -> void:
+	if floor_data == null or floor_data.grid.sealed_doors.is_empty():
+		return
+	var unsealed_any := false
+	for door: Vector2i in floor_data.grid.sealed_doors.keys():
+		if floor_data.grid.unseal_door(door):
+			_floor_view.update_cell(door, GridMapData.Cell.DOOR_OPEN)
+			unsealed_any = true
+	if unsealed_any:
+		_floor_view.refresh_cover()
 
 
 func _can_light_beacon() -> bool:
@@ -1691,6 +1722,7 @@ func _on_boss_died() -> void:
 		_offer_popup.hide()
 		turns.paused = false
 		_player_input.set_process_unhandled_input(true)
+	_unseal_boss_doors()
 	_show_exit()
 	_action_buttons.set_interact_available(can_interact())
 	_big_kill_shake()
