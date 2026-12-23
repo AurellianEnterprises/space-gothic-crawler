@@ -33,6 +33,10 @@ const IDS: Array[StringName] = [
 	&"hazard_hit",
 	&"aim_toggle",
 	&"enemy_wake",
+	&"acid_place",
+	&"acid_expire",
+	&"sawblade_move",
+	&"boss_door_seal",
 	&"hazard_warn",
 	&"hazard_on",
 	&"crate_break",
@@ -169,6 +173,26 @@ const _DEFINITIONS: Dictionary[StringName, Variant] = {
 		"wave": &"triangle",
 		"gain": 0.36,
 		"notes": [[380.0, 680.0, 0.07]],
+	},
+	&"acid_place": {
+		"wave": &"triangle",
+		"gain": 0.36,
+		"notes": [[1150.0, 190.0, 0.055], [320.0, 760.0, 0.035], [540.0, 150.0, 0.045]],
+	},
+	&"acid_expire": {
+		"wave": &"square",
+		"gain": 0.16,
+		"notes": [[1700.0, 970.0, 0.03], [1430.0, 810.0, 0.025], [960.0, 430.0, 0.02]],
+	},
+	&"sawblade_move": {
+		"wave": &"square",
+		"gain": 0.18,
+		"notes": [[135.0, 260.0, 0.03], [140.0, 270.0, 0.03], [145.0, 230.0, 0.03]],
+	},
+	&"boss_door_seal": {
+		"wave": &"square",
+		"gain": 0.38,
+		"notes": [[330.0, 110.0, 0.055], [155.0, 52.0, 0.19]],
 	},
 	&"hazard_warn": {
 		"wave": &"sine",

@@ -2,6 +2,8 @@ class_name HazardField
 extends RefCounted
 
 signal changed
+signal acid_expired
+signal blade_moved
 signal phase_entered(phase: Hazard.Phase)
 
 var hazards: Array[Hazard] = []
@@ -109,6 +111,7 @@ func advance(player: PlayerState, enemies: Array[DamageableEntity], hit_player: 
 	if hazards.is_empty():
 		return
 	var entered_warn := false
+	var expired_acid := false
 	var entered_on := false
 	# A carrier killed by a plate can add acid during this pass.
 	for hazard: Hazard in hazards.duplicate():
@@ -136,6 +139,8 @@ func advance(player: PlayerState, enemies: Array[DamageableEntity], hit_player: 
 				_hit_player_with(hazard, hit_player, player.cell)
 		if (hazard is AcidPool or hazard is BossHazard) and hazard.remaining <= 0:
 			hazards.erase(hazard)
+			if hazard is AcidPool:
+				expired_acid = true
 		if not hazard.affects_enemies:
 			continue
 		for enemy: DamageableEntity in enemies.duplicate():
@@ -143,6 +148,8 @@ func advance(player: PlayerState, enemies: Array[DamageableEntity], hit_player: 
 				continue
 			if hazard.cells.has(enemy.cell):
 				enemy.take_damage(CombatConfig.HAZARD_ENEMY_DAMAGE)
+	if expired_acid:
+		acid_expired.emit()
 	if entered_warn:
 		phase_entered.emit(Hazard.Phase.WARN)
 	if entered_on:
@@ -157,6 +164,7 @@ func _advance_blade(
 ) -> void:
 	_cut_with_blade(blade, player, enemies, hit_player)
 	blade.advance()
+	blade_moved.emit()
 	_cut_with_blade(blade, player, enemies, hit_player)
 
 

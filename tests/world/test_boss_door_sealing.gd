@@ -144,7 +144,10 @@ func test_rejecting_offer_seals_every_beacon_room_doorway_and_emits_signal() -> 
 	assert_true(main._offer_popup.visible)
 	assert_signal_not_emitted(main, "boss_doors_sealed")
 
+	main.sound.clear_history()
 	main._offer_popup._cancel()
+	assert_eq(main.sound.last_played.count(&"boss_door_seal"), 1)
+	assert_eq(main.sound.last_played.count(&"door_close"), 0)
 	assert_signal_emit_count(main, "boss_doors_sealed", 1)
 	assert_true(boss.awake)
 	for door in all_doors:
@@ -278,7 +281,9 @@ func test_save_and_restore_keeps_sealed_doors_and_older_saves_load_unchanged() -
 
 	# Restoring preserves sealed state, visual lock and unsealing upon boss defeat.
 	var restored := _spawn_floor_ten(1)
+	restored.sound.clear_history()
 	assert_eq(RunSnapshot.restore(restored, sealed_snap), OK)
+	assert_true(restored.sound.last_played.is_empty())
 	var restored_view: FloorView = restored.get_node("World/FloorView")
 	for door in doors:
 		assert_true(restored.floor_data.grid.is_door_sealed(door))
