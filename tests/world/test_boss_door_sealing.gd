@@ -55,6 +55,16 @@ func _door_geometry(main: Node2D) -> Dictionary:
 	return {}
 
 
+func test_boss_seal_vibration() -> void:
+	for enabled in [true, false]:
+		var main := _spawn_floor_ten()
+		main.haptics.enabled = enabled
+		main._seal_boss_doors()
+		assert_false(main.floor_data.grid.sealed_doors.is_empty())
+		assert_eq(main.haptics.pulse_count, 1 if enabled else 0)
+		assert_eq(main.haptics.last_pulse_ms, FeedbackConfig.BOSS_SEAL_PULSE_MS if enabled else 0)
+
+
 func test_offer_waits_until_knight_steps_inside_beacon_room() -> void:
 	var main := _spawn_floor_ten(42)
 	var boss := _boss_of(main)
