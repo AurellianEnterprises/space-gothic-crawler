@@ -453,6 +453,12 @@ func test_grenade_blast_plays_once_on_landing() -> void:
 		main.sound.clear_history()
 		grenadier.take_turn(turn + CombatConfig.DEFAULT_WARNING_TURNS)
 		assert_eq(main.sound.last_played.count(&"grenade_blast"), 1)
+		if grenade_type == Grenadier.Type.ACID:
+			var pools: Array = main.hazard_field.hazards.filter(func(h: Hazard) -> bool: return h is AcidPool)
+			assert_gt(pools.size(), 1)
+			assert_eq(main.sound.last_played.count(&"acid_place"), 1)
+		else:
+			assert_eq(main.sound.last_played.count(&"acid_place"), 0)
 		main.turns.unregister_actor(grenadier)
 		main._remove_enemy(grenadier)
 
@@ -667,13 +673,13 @@ func test_hazard_phase_cues_play_once_per_phase_per_turn_and_silent_on_restore()
 	assert_eq(vent.phase(), Hazard.Phase.ON)
 	assert_eq(main.sound.last_played, [&"hazard_on"] as Array[StringName])
 
-	# Entering OFF plays neither hazard_warn nor hazard_on (and spikes/acid stay silent).
+	# Entering OFF coincides with acid expiry. Only the expiry cue plays.
 	for _i in range(CombatConfig.HAZARD_ON_TURNS - 1):
 		assert_true(main.turns.submit_action(TurnAction.wait()))
 	main.sound.clear_history()
 	assert_true(main.turns.submit_action(TurnAction.wait()))
 	assert_eq(strip_a.phase(), Hazard.Phase.OFF)
-	assert_true(main.sound.last_played.is_empty())
+	assert_eq(main.sound.last_played, [&"acid_expire"] as Array[StringName])
 
 	# One hazard entering WARN and another entering ON on the same turn play once each.
 	main.hazard_field.clear()
@@ -709,6 +715,44 @@ func test_hazard_phase_cues_play_once_per_phase_per_turn_and_silent_on_restore()
 	assert_true(restored.sound.last_played.is_empty(), "restoring floor hazards plays no sound")
 	restored.free()
 	floor2.free()
+
+
+func test_acid_refresh_and_simultaneous_expiry() -> void:
+	_clear_enemies(main)
+	main.hazard_field.clear()
+	var room: Rect2i = main.floor_data.rooms[0]
+	main.player.cell = room.position
+	var tiles: Array[Vector2i] = [room.position + Vector2i.RIGHT, room.position + Vector2i.DOWN]
+	main.sound.clear_history()
+	main._add_acid_pools(tiles)
+	assert_eq(main.sound.last_played, [&"acid_place"] as Array[StringName])
+	assert_true(main.turns.submit_action(TurnAction.wait()))
+	main.sound.clear_history()
+	main._add_acid_pools(tiles)
+	assert_eq(main.sound.last_played, [&"acid_place"] as Array[StringName])
+	assert_eq(main.hazard_field.hazards.size(), 2)
+	main.sound.clear_history()
+	for i in CombatConfig.ACID_TURNS:
+		assert_true(main.turns.submit_action(TurnAction.wait()))
+		assert_eq(main.sound.last_played.count(&"acid_expire"), int(i == CombatConfig.ACID_TURNS - 1))
+	assert_true(main.hazard_field.hazards.is_empty())
+	assert_eq(main.sound.last_played.count(&"sawblade_move"), 0)
+
+
+func test_blade_steps_and_acid_restore_silently() -> void:
+	var floor5 := _spawn_main(1337, 5)
+	var tile: Vector2i = floor5.player.cell + Vector2i.RIGHT
+	floor5._add_acid_pools([tile] as Array[Vector2i])
+	var snap := RunSnapshot.capture(floor5)
+	floor5.free()
+	main.sound.clear_history()
+	assert_eq(RunSnapshot.restore(main, snap), OK)
+	assert_true(main.sound.last_played.is_empty())
+	for i in 4:
+		main.sound.clear_history()
+		assert_true(main.turns.submit_action(TurnAction.wait()))
+		assert_eq(main.sound.last_played.count(&"sawblade_move"), 1)
+		assert_eq(main.sound.last_played.count(&"acid_expire"), int(i == CombatConfig.ACID_TURNS - 1))
 
 
 func test_charged_shot_release_plays_charge_release_and_not_shot() -> void:
