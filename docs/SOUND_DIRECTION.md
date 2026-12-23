@@ -37,6 +37,7 @@ without changing gameplay hooks.
 | `enemy_wake` | Enemy wakes or is alerted by an ally (at most once per turn) | Short rising triangle chirp | `WakeMarker` bone `!` above the waking enemy |
 | `hazard_warn` | Cycling floor hazard enters WARN phase (at most once per turn) | Two-step rising sine hum | `HazardView` warning plate art |
 | `hazard_on` | Cycling floor hazard enters ON phase (at most once per turn) | Two-step descending square crackle | `HazardView` active live plate art |
+| `charge_release` | Knight releases a Charged Shot | Heavy two-step descending square blast | `AttackEffects.show_ranged` full-line flash + `NoiseBubble` + heavy haptic pulse |
 
 ## Web autoplay handling
 
@@ -64,7 +65,6 @@ stays below every sound-effect peak and below the choir bed, so it never masks g
 ## Planned (not yet in v1)
 
 - Music philosophy and ambient space-gothic drone/layers (minimal, tension-supporting, never drowning cues)
-- Additional enemy cues (charge release)
 - Additional hazard cues (acid pool placement/expiry)
 - Corruption / sanctification ambient contrast and boss phase audio
 - Settings toggle in the pause menu (tracked separately)

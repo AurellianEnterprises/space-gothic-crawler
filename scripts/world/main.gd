@@ -89,6 +89,7 @@ var _run_tuned := false
 var _app_paused := false
 var _window_unfocused := false
 var _wake_sound_played_this_turn := false
+var _charged_shot_pending := false
 var _player_cell_before_enemies := Vector2i(-1, -1)
 var _pending_resume: Dictionary = {}
 var _enemy_tiers: Dictionary[DamageableEntity, RewardConfig.Tier] = {}
@@ -573,12 +574,13 @@ func _enter_floor(state: Dictionary = {}) -> void:
 	_control_hints.set_floor(floor_index)
 	_attack_effects.clear()
 	_clear_noise_effects()
+	_charged_shot_pending = false
 	attacks = PlayerAttacks.new(floor_data.grid, player, turns)
 	attacks.set_upgrades(upgrades)
 	attacks.melee_resolved.connect(_on_melee_resolved)
 	attacks.ranged_hit.connect(_flash_hit_target)
 	attacks.ranged_resolved.connect(_on_ranged_resolved)
-	attacks.charged_shot_released.connect(haptics.pulse.bind(FeedbackConfig.CHARGED_RELEASE_PULSE_MS))
+	attacks.charged_shot_released.connect(_on_charged_shot_released)
 	attacks.noise_emitted.connect(noise_bus.emit_noise)
 	demonstration = null
 	_currency_marker.hide()
@@ -1663,6 +1665,11 @@ func _on_melee_resolved(
 		_flash_hit_target(target)
 
 
+func _on_charged_shot_released() -> void:
+	_charged_shot_pending = true
+	haptics.pulse(FeedbackConfig.CHARGED_RELEASE_PULSE_MS)
+
+
 func _on_ranged_resolved(
 	path: Array[Vector2i],
 	stop_cell: Vector2i,
@@ -1671,7 +1678,9 @@ func _on_ranged_resolved(
 	_damage: int
 ) -> void:
 	_attack_effects.show_ranged(player.cell, player.facing, path, stop_cell, stop_reason, hit_target)
-	sound.play(&"shot")
+	var cue := &"charge_release" if _charged_shot_pending else &"shot"
+	_charged_shot_pending = false
+	sound.play(cue)
 
 
 func _on_shoved(_origin: Vector2i, _destination: Vector2i) -> void:
