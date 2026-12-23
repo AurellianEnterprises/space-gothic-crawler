@@ -235,7 +235,7 @@ func _choose_step(distance: int) -> Vector2i:
 	var delta := _player.cell - cell
 	if distance == 2 and (delta.x == 0 or delta.y == 0):
 		var between := cell + delta.sign()
-		if _grid.get_cell(between) == GridMapData.Cell.DOOR_CLOSED:
+		if _grid.get_cell(between) == GridMapData.Cell.DOOR_CLOSED and not _grid.is_door_sealed(between):
 			return between
 	if distance < CombatConfig.RANGED_UNIT_MIN_DISTANCE:
 		for neighbor in _grid.get_walkable_neighbors(cell):

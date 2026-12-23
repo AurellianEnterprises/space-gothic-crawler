@@ -18,6 +18,8 @@ var cover: Dictionary[Vector2i, Cover] = {}
 var crate_hp: Dictionary[Vector2i, int] = {}
 ## Cells whose crates were broken on this floor (tracked for mid-floor saves).
 var broken_crates: Dictionary[Vector2i, bool] = {}
+## Door cells sealed by boss encounter rules (cannot be opened or broken until unsealed).
+var sealed_doors: Dictionary[Vector2i, bool] = {}
 
 enum Cell {
 	WALL,
@@ -137,6 +139,29 @@ func damage_crate(cell: Vector2i, half_points: int) -> bool:
 	crate_hp[cell] = remaining
 	crate_hit.emit(cell, remaining)
 	return false
+
+
+## True when `cell` is a sealed door that cannot be opened or broken.
+func is_door_sealed(cell: Vector2i) -> bool:
+	return sealed_doors.has(cell)
+
+
+## Closes and seals a doorway cell so neither the knight nor enemies can open or break it.
+func seal_door(cell: Vector2i) -> bool:
+	var type := get_cell(cell)
+	if type != Cell.DOOR_OPEN and type != Cell.DOOR_CLOSED and type != Cell.DOOR_BROKEN:
+		return false
+	set_cell(cell, Cell.DOOR_CLOSED)
+	sealed_doors[cell] = true
+	return true
+
+
+## Unseals a sealed doorway cell and leaves it open.
+func unseal_door(cell: Vector2i) -> bool:
+	if not sealed_doors.erase(cell):
+		return false
+	set_cell(cell, Cell.DOOR_OPEN)
+	return true
 
 
 func _index(cell: Vector2i) -> int:

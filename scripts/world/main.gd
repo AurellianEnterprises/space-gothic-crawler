@@ -7,6 +7,8 @@ extends Node2D
 signal miniboss_defeated
 ## Emitted once when the final boss on the last floor dies.
 signal boss_defeated
+## Emitted when the floor 10 boss room doors slam shut and seal after rejecting the offer.
+signal boss_doors_sealed
 signal run_won(kind: EndingRules.Kind, sanctified_count: int)
 ## Emitted when a run started from the slot screen ends and the player asks to go back.
 signal exit_requested
@@ -1128,6 +1130,8 @@ func _can_toggle_door() -> bool:
 	var cell_type := floor_data.grid.get_cell(target)
 	if cell_type != GridMapData.Cell.DOOR_OPEN and cell_type != GridMapData.Cell.DOOR_CLOSED:
 		return false
+	if floor_data.grid.is_door_sealed(target):
+		return false
 	return not _is_door_occupied(target)
 
 
@@ -1215,6 +1219,7 @@ func _resolve_offer(accepted: bool) -> void:
 	boss.offer_on_sight = false
 	boss.passive = accepted
 	if not accepted:
+		_seal_boss_doors()
 		# Finish the interrupted wake turn without charging another player action.
 		boss.take_turn(turns.get_turn())
 	turns.paused = false
@@ -1222,6 +1227,84 @@ func _resolve_offer(accepted: bool) -> void:
 	_show_exit()
 	_refresh()
 	autosave()
+
+
+func _seal_boss_doors() -> void:
+	if floor_index != LAST_FLOOR or floor_data == null:
+		return
+	var room := BossSpawner.beacon_room(floor_data)
+	var doors := BossSpawner.beacon_room_doors(floor_data)
+	var sealed_any := false
+	for door in doors:
+		_vacate_boss_door(door, room, doors)
+		if _is_door_occupied(door):
+			continue
+		if floor_data.grid.seal_door(door):
+			_floor_view.update_cell(door, GridMapData.Cell.DOOR_CLOSED)
+			sealed_any = true
+	if sealed_any:
+		_floor_view.refresh_cover()
+		sound.play(&"door_close")
+		boss_doors_sealed.emit()
+
+
+## Pushes any living enemy standing on a sealing boss doorway to the nearest free walkable
+## tile (preferring outside the beacon room) and clears position-bound telegraphs so the
+## door can seal immediately without leaving an enemy on a non-walkable tile.
+func _vacate_boss_door(door: Vector2i, room: Rect2i, doors: Array[Vector2i]) -> void:
+	for enemy: DamageableEntity in enemies:
+		if not enemy.is_alive() or enemy.cell != door:
+			continue
+		var dest := _find_door_eviction_cell(door, room, doors, true)
+		if dest == Vector2i(-1, -1):
+			dest = _find_door_eviction_cell(door, room, doors, false)
+		if dest == Vector2i(-1, -1):
+			continue
+		_clear_displaced_telegraph(enemy)
+		enemy.cell = dest
+
+
+func _find_door_eviction_cell(
+	door: Vector2i, room: Rect2i, doors: Array[Vector2i], outside_only: bool
+) -> Vector2i:
+	var grid := floor_data.grid
+	var queue: Array[Vector2i] = [door]
+	var visited: Dictionary[Vector2i, bool] = {door: true}
+	var head := 0
+	while head < queue.size():
+		var current := queue[head]
+		head += 1
+		for tile in grid.get_neighbors(current):
+			if visited.has(tile) or not grid.is_walkable(tile):
+				continue
+			if outside_only and room.has_point(tile):
+				continue
+			visited[tile] = true
+			if not doors.has(tile) and not _is_door_occupied(tile):
+				return tile
+			queue.append(tile)
+	return Vector2i(-1, -1)
+
+
+func _clear_displaced_telegraph(enemy: DamageableEntity) -> void:
+	if enemy is RushCrawler:
+		enemy.cancel_pause()
+	elif enemy is Grenadier:
+		enemy.cancel_grenade()
+	elif enemy.get("attack") is TelegraphedAttack:
+		(enemy.get("attack") as TelegraphedAttack).cancel()
+
+
+func _unseal_boss_doors() -> void:
+	if floor_data == null or floor_data.grid.sealed_doors.is_empty():
+		return
+	var unsealed_any := false
+	for door: Vector2i in floor_data.grid.sealed_doors.keys():
+		if floor_data.grid.unseal_door(door):
+			_floor_view.update_cell(door, GridMapData.Cell.DOOR_OPEN)
+			unsealed_any = true
+	if unsealed_any:
+		_floor_view.refresh_cover()
 
 
 func _can_light_beacon() -> bool:
@@ -1800,6 +1883,7 @@ func _on_boss_died() -> void:
 		_offer_popup.hide()
 		turns.paused = false
 		_player_input.set_process_unhandled_input(true)
+	_unseal_boss_doors()
 	_show_exit()
 	_action_buttons.set_interact_available(can_interact())
 	_big_kill_shake()

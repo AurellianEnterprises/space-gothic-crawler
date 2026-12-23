@@ -181,6 +181,9 @@ static func capture(main: Node) -> Dictionary:
 	var broken_crates := _capture_broken_crates(main.floor_data.grid)
 	if not broken_crates.is_empty():
 		snapshot.broken_crates = broken_crates
+	var sealed_doors := _capture_sealed_doors(main.floor_data.grid)
+	if not sealed_doors.is_empty():
+		snapshot.sealed_doors = sealed_doors
 	return snapshot
 
 
@@ -512,7 +515,7 @@ static func _parse_with_defaults(data: Variant) -> Dictionary:
 		if dict.has("acid_pools") or dict.has("boss_hazards"):
 			return _fail()
 		# Preserve the floor-start contract without accepting a mislabelled mid-floor save.
-		for field in floor_fields + ["doors", "electric_phases", "fire_vent_phases", "breach_phases", "spike_cells", "chests", "potions", "crate_hp", "broken_crates"]:
+		for field in floor_fields + ["doors", "sealed_doors", "electric_phases", "fire_vent_phases", "breach_phases", "spike_cells", "chests", "potions", "crate_hp", "broken_crates"]:
 			if dict.has(field):
 				return _fail()
 		state.run_won = false
@@ -574,6 +577,8 @@ static func _parse_with_defaults(data: Variant) -> Dictionary:
 	else:
 		# Legacy pre-door v2 autosaves expect every generated doorway to be open.
 		_open_all_doors(terrain.grid)
+	if not _apply_sealed_doors(dict, floor_index, state, terrain):
+		return _fail()
 	var initial := EnemySpawner.initial_roster(terrain, seed_value, floor_index,
 			PlayerState.new(terrain.start_cell), TelegraphBoard.new(), difficulty)
 	var demo := DemonstrationDemon.place(terrain, seed_value, floor_index, initial)
@@ -1189,6 +1194,48 @@ static func _apply_doors(raw_doors: Variant, grid: GridMapData) -> bool:
 		return false
 	for door_cell: Vector2i in updates:
 		grid.set_cell(door_cell, updates[door_cell])
+	return true
+
+
+static func _capture_sealed_doors(grid: GridMapData) -> Array:
+	var cells: Array[Vector2i] = []
+	for cell: Vector2i in grid.sealed_doors:
+		cells.append(cell)
+	cells.sort()
+	var result: Array = []
+	for cell: Vector2i in cells:
+		result.append([cell.x, cell.y])
+	return result
+
+
+static func _apply_sealed_doors(
+	dict: Dictionary, floor_index: int, state: Dictionary, terrain: FloorData
+) -> bool:
+	var raw: Variant = dict.get("sealed_doors", [])
+	if not raw is Array:
+		return false
+	if raw.is_empty():
+		return true
+	if (
+		floor_index != CombatConfig.BOSS_FLOOR
+		or state.boss_defeated
+		or not state.offer_resolved
+		or state.offer_accepted
+	):
+		return false
+	var allowed := BossSpawner.beacon_room_doors(terrain)
+	var seen: Dictionary[Vector2i, bool] = {}
+	for entry: Variant in raw:
+		if not _pair(entry):
+			return false
+		var door_cell := Vector2i(entry[0], entry[1])
+		if seen.has(door_cell) or not allowed.has(door_cell):
+			return false
+		if terrain.grid.get_cell(door_cell) != GridMapData.Cell.DOOR_CLOSED:
+			return false
+		seen[door_cell] = true
+	for door_cell: Vector2i in seen:
+		terrain.grid.seal_door(door_cell)
 	return true
 
 

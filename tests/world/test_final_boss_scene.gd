@@ -117,6 +117,7 @@ func test_rejection_is_deterministic_and_legacy_fights_stay_awake() -> void:
 		if legacy:
 			rejected.erase("offer_resolved")
 			rejected.erase("offer_accepted")
+			rejected.erase("sealed_doors")
 		_load_main(CombatConfig.BOSS_FLOOR)
 		assert_eq(main.resume_from(rejected), OK)
 		assert_eq(main.offer_resolved, not legacy)
