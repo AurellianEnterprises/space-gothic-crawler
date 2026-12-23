@@ -1225,8 +1225,13 @@ func _resolve_offer(accepted: bool) -> void:
 func _seal_boss_doors() -> void:
 	if floor_index != LAST_FLOOR or floor_data == null:
 		return
+	var room := BossSpawner.beacon_room(floor_data)
+	var doors := BossSpawner.beacon_room_doors(floor_data)
 	var sealed_any := false
-	for door in BossSpawner.beacon_room_doors(floor_data):
+	for door in doors:
+		_vacate_boss_door(door, room, doors)
+		if _is_door_occupied(door):
+			continue
 		if floor_data.grid.seal_door(door):
 			_floor_view.update_cell(door, GridMapData.Cell.DOOR_CLOSED)
 			sealed_any = true
@@ -1234,6 +1239,53 @@ func _seal_boss_doors() -> void:
 		_floor_view.refresh_cover()
 		sound.play(&"door_close")
 		boss_doors_sealed.emit()
+
+
+## Pushes any living enemy standing on a sealing boss doorway to the nearest free walkable
+## tile (preferring outside the beacon room) and clears position-bound telegraphs so the
+## door can seal immediately without leaving an enemy on a non-walkable tile.
+func _vacate_boss_door(door: Vector2i, room: Rect2i, doors: Array[Vector2i]) -> void:
+	for enemy: DamageableEntity in enemies:
+		if not enemy.is_alive() or enemy.cell != door:
+			continue
+		var dest := _find_door_eviction_cell(door, room, doors, true)
+		if dest == Vector2i(-1, -1):
+			dest = _find_door_eviction_cell(door, room, doors, false)
+		if dest == Vector2i(-1, -1):
+			continue
+		_clear_displaced_telegraph(enemy)
+		enemy.cell = dest
+
+
+func _find_door_eviction_cell(
+	door: Vector2i, room: Rect2i, doors: Array[Vector2i], outside_only: bool
+) -> Vector2i:
+	var grid := floor_data.grid
+	var queue: Array[Vector2i] = [door]
+	var visited: Dictionary[Vector2i, bool] = {door: true}
+	var head := 0
+	while head < queue.size():
+		var current := queue[head]
+		head += 1
+		for tile in grid.get_neighbors(current):
+			if visited.has(tile) or not grid.is_walkable(tile):
+				continue
+			if outside_only and room.has_point(tile):
+				continue
+			visited[tile] = true
+			if not doors.has(tile) and not _is_door_occupied(tile):
+				return tile
+			queue.append(tile)
+	return Vector2i(-1, -1)
+
+
+func _clear_displaced_telegraph(enemy: DamageableEntity) -> void:
+	if enemy is RushCrawler:
+		enemy.cancel_pause()
+	elif enemy is Grenadier:
+		enemy.cancel_grenade()
+	elif enemy.get("attack") is TelegraphedAttack:
+		(enemy.get("attack") as TelegraphedAttack).cancel()
 
 
 func _unseal_boss_doors() -> void:

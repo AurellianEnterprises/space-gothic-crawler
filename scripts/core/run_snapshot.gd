@@ -1216,7 +1216,12 @@ static func _apply_sealed_doors(
 		return false
 	if raw.is_empty():
 		return true
-	if floor_index != CombatConfig.BOSS_FLOOR or state.boss_defeated or state.offer_accepted:
+	if (
+		floor_index != CombatConfig.BOSS_FLOOR
+		or state.boss_defeated
+		or not state.offer_resolved
+		or state.offer_accepted
+	):
 		return false
 	var allowed := BossSpawner.beacon_room_doors(terrain)
 	var seen: Dictionary[Vector2i, bool] = {}

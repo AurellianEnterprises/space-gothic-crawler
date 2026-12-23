@@ -321,6 +321,109 @@ func test_save_and_restore_keeps_sealed_doors_and_older_saves_load_unchanged() -
 	bad_accepted["offer_accepted"] = true
 	assert_eq(RunSnapshot.validate(bad_accepted), ERR_INVALID_DATA)
 
+	var bad_no_resolved := sealed_snap.duplicate(true)
+	bad_no_resolved.erase("offer_resolved")
+	bad_no_resolved.erase("offer_accepted")
+	assert_eq(RunSnapshot.validate(bad_no_resolved), ERR_INVALID_DATA)
+
+	var bad_unresolved := sealed_snap.duplicate(true)
+	bad_unresolved["offer_resolved"] = false
+	bad_unresolved.erase("offer_accepted")
+	assert_eq(RunSnapshot.validate(bad_unresolved), ERR_INVALID_DATA)
+
+	var bad_pending := sealed_snap.duplicate(true)
+	bad_pending.erase("offer_resolved")
+	bad_pending.erase("offer_accepted")
+	bad_pending["offer_pending"] = true
+	assert_eq(RunSnapshot.validate(bad_pending), ERR_INVALID_DATA)
+
+
+func test_rejecting_offer_evicts_pursuing_enemy_from_doorway_and_saves_cleanly() -> void:
+	var main := _spawn_floor_ten(42)
+	var boss := _boss_of(main)
+	assert_not_null(boss)
+	var geom := _door_geometry(main)
+	var door: Vector2i = geom["door"]
+	var inside: Vector2i = geom["inside"]
+	var outside: Vector2i = geom["outside"]
+	var room := BossSpawner.beacon_room(main.floor_data)
+	var grid: GridMapData = main.floor_data.grid
+
+	# Pick an existing ranged pursuer so we also verify position-bound telegraphs cancel cleanly.
+	var pursuer: RangedUnit = null
+	for enemy: DamageableEntity in main.enemies:
+		if enemy is RangedUnit and enemy.is_alive():
+			pursuer = enemy as RangedUnit
+			break
+	assert_not_null(pursuer)
+
+	# Trigger the offer while the knight is inside the beacon room, then place the pursuer
+	# directly on the doorway with an active warning aimed from the threshold.
+	main.player.cell = main.floor_data.elevator_cell
+	assert_true(main.turns.submit_action(TurnAction.wait()))
+	assert_true(main._offer_popup.visible)
+	pursuer.awake = true
+	pursuer.cell = door
+	pursuer.attack.begin(door, [inside], CombatConfig.RANGED_UNIT_DAMAGE_HALF_HEARTS, main.turns.get_turn())
+	assert_true(pursuer.attack.is_active())
+	assert_eq(RunSnapshot.validate(RunSnapshot.capture(main)), OK)
+
+	watch_signals(main)
+	main._offer_popup._cancel()
+
+	assert_signal_emit_count(main, "boss_doors_sealed", 1)
+	assert_true(grid.is_door_sealed(door), "doorway still seals immediately")
+	assert_eq(grid.get_cell(door), GridMapData.Cell.DOOR_CLOSED)
+	assert_ne(pursuer.cell, door, "pursuer was pushed off the sealed doorway")
+	assert_false(pursuer.attack.is_active(), "displaced pursuer warning is cancelled")
+	assert_true(grid.is_walkable(pursuer.cell), "pursuer landed on a walkable cell")
+	assert_false(room.has_point(pursuer.cell), "pursuer was pushed outside the beacon room")
+	assert_eq(pursuer.cell, outside, "pursuer was pushed to the corridor tile outside the door")
+
+	var snap: Dictionary = JSON.parse_string(JSON.stringify(RunSnapshot.capture(main)))
+	assert_eq(RunSnapshot.validate(snap), OK, "autosave after eviction is valid")
+	var evicted_cell := pursuer.cell
+	main.free()
+
+	var restored := _spawn_floor_ten(1)
+	assert_eq(RunSnapshot.restore(restored, snap), OK, "autosave restores cleanly")
+	assert_true(restored.floor_data.grid.is_door_sealed(door))
+	assert_eq(restored.floor_data.grid.get_cell(door), GridMapData.Cell.DOOR_CLOSED)
+	var found_evicted := false
+	for enemy: DamageableEntity in restored.enemies:
+		assert_ne(enemy.cell, door)
+		if enemy.cell == evicted_cell:
+			found_evicted = true
+	assert_true(found_evicted, "restored roster preserves the evicted pursuer")
+	restored.free()
+
+
+func test_rejecting_offer_skips_doorway_occupied_by_movement_blocker_and_saves_cleanly() -> void:
+	var main := _spawn_floor_ten(42)
+	var boss := _boss_of(main)
+	assert_not_null(boss)
+	var geom := _door_geometry(main)
+	var door: Vector2i = geom["door"]
+	var grid: GridMapData = main.floor_data.grid
+
+	main.player.cell = main.floor_data.elevator_cell
+	assert_true(main.turns.submit_action(TurnAction.wait()))
+	assert_true(main._offer_popup.visible)
+
+	grid.movement_blocker = door
+	main._offer_popup._cancel()
+
+	assert_false(grid.is_door_sealed(door), "doorway with movement_blocker is not sealed")
+	assert_eq(grid.get_cell(door), GridMapData.Cell.DOOR_OPEN)
+	var snap: Dictionary = JSON.parse_string(JSON.stringify(RunSnapshot.capture(main)))
+	assert_eq(RunSnapshot.validate(snap), OK)
+	main.free()
+
+	var restored := _spawn_floor_ten(1)
+	assert_eq(RunSnapshot.restore(restored, snap), OK)
+	assert_false(restored.floor_data.grid.is_door_sealed(door))
+	restored.free()
+
 
 func test_boss_door_sealing_is_deterministic_for_same_seed() -> void:
 	var snaps := []
