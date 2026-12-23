@@ -832,7 +832,25 @@ func test_elite_restores_investigation_and_reward() -> void:
 	assert_not_null(restored)
 	assert_eq(restored.to_dict(), elite.to_dict())
 	restored.take_damage(restored.hp)
-	assert_eq(resumed.currency.total, RewardConfig.ELITE_KILL_CURRENCY)
+	assert_eq(resumed.currency.total, RewardConfig.elite_value_for_rank(restored.rank))
+
+	# Restored higher-rank elite awards its rank's kill currency.
+	var rank2_seed := -1
+	for seed_value in range(1, 101):
+		if EnemySpawner.choose_elite_rank(seed_value, 6, 0) == 2:
+			rank2_seed = seed_value
+			break
+	assert_ne(rank2_seed, -1, "expected a rank-2 elite seed on floor 6")
+	var rank2_main := _spawn_main(rank2_seed, 6)
+	var rank2_resumed := _round_trip(rank2_main)
+	var rank2_restored: Elite
+	for enemy in rank2_resumed.enemies:
+		if enemy is Elite:
+			rank2_restored = enemy
+	assert_not_null(rank2_restored)
+	assert_eq(rank2_restored.rank, 2)
+	rank2_restored.take_damage(rank2_restored.hp)
+	assert_eq(rank2_resumed.currency.total, RewardConfig.ELITE_RANK2_KILL_CURRENCY)
 
 
 func test_ranged_investigation_survives_midfloor_save() -> void:

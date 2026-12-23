@@ -5,12 +5,43 @@ func test_reward_config_values_for_every_tier() -> void:
 	assert_eq(RewardConfig.NORMAL_KILL_CURRENCY, 1)
 	assert_eq(RewardConfig.CHEST_KILL_CURRENCY, 2)
 	assert_eq(RewardConfig.ELITE_KILL_CURRENCY, 3)
+	assert_eq(RewardConfig.ELITE_RANK2_KILL_CURRENCY, 4)
+	assert_eq(RewardConfig.ELITE_RANK3_KILL_CURRENCY, 5)
 	assert_eq(RewardConfig.MINIBOSS_KILL_CURRENCY, 5)
 	assert_eq(RewardConfig.BOSS_KILL_CURRENCY, 10)
 	assert_eq(RewardConfig.value_for(RewardConfig.Tier.NORMAL), RewardConfig.NORMAL_KILL_CURRENCY)
 	assert_eq(RewardConfig.value_for(RewardConfig.Tier.ELITE), RewardConfig.ELITE_KILL_CURRENCY)
 	assert_eq(RewardConfig.value_for(RewardConfig.Tier.MINIBOSS), RewardConfig.MINIBOSS_KILL_CURRENCY)
 	assert_eq(RewardConfig.value_for(RewardConfig.Tier.BOSS), RewardConfig.BOSS_KILL_CURRENCY)
+	assert_eq(RewardConfig.elite_value_for_rank(0), RewardConfig.ELITE_KILL_CURRENCY)
+	assert_eq(RewardConfig.elite_value_for_rank(1), RewardConfig.ELITE_KILL_CURRENCY)
+	assert_eq(RewardConfig.elite_value_for_rank(2), RewardConfig.ELITE_RANK2_KILL_CURRENCY)
+	assert_eq(RewardConfig.elite_value_for_rank(3), RewardConfig.ELITE_RANK3_KILL_CURRENCY)
+	assert_eq(RewardConfig.elite_value_for_rank(4), RewardConfig.ELITE_RANK3_KILL_CURRENCY)
+
+
+func test_elite_kills_award_currency_by_rank_and_unwatched_elites_award_nothing() -> void:
+	var data := FloorGenerator.generate(42, 4)
+	var player := PlayerState.new(data.start_cell)
+	var board := TelegraphBoard.new()
+	var currency := RunCurrency.new()
+	var expected_total := 0
+	for pair: Array in [[1, 3], [2, 4], [3, 5]]:
+		var rank: int = pair[0]
+		var expected_award: int = pair[1]
+		var elite := Elite.new(data.start_cell, data.grid, player, board, rank)
+		assert_true(currency.watch(elite, RewardConfig.Tier.ELITE))
+		elite.take_damage(elite.hp)
+		expected_total += expected_award
+		assert_eq(currency.total, expected_total, "rank %d elite awards %d" % [rank, expected_award])
+
+	# Unwatched (e.g. sanctified or removed) higher-rank elites still award nothing.
+	for rank: int in [2, 3]:
+		var dusted := Elite.new(data.start_cell, data.grid, player, board, rank)
+		assert_true(currency.watch(dusted, RewardConfig.Tier.ELITE))
+		currency.unwatch(dusted)
+		dusted.take_damage(dusted.hp)
+		assert_eq(currency.total, expected_total, "unwatched rank %d elite awards nothing" % rank)
 
 
 func test_normal_kill_awards_configured_value_and_partial_damage_awards_nothing() -> void:
