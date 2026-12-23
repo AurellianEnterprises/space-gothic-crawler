@@ -146,6 +146,8 @@ func _ready() -> void:
 	_floor_view.add_child(_currency_marker)
 	$World/HazardView.setup(hazard_field)
 	hazard_field.phase_entered.connect(_on_hazard_phase_entered)
+	hazard_field.acid_expired.connect(_play_hazard_cue.bind(&"acid_expire"))
+	hazard_field.blade_moved.connect(_play_hazard_cue.bind(&"sawblade_move"))
 	telegraph_board.warning_added.connect(_on_warning_added)
 	noise_bus.noise.connect(_on_noise_emitted)
 	_world.scale = Vector2.ONE * WorldConfig.PIXEL_SCALE
@@ -939,15 +941,17 @@ func register_enemy(
 func _leave_acid(source: WeakRef) -> void:
 	var carrier := source.get_ref() as Carrier
 	if carrier != null:
-		_add_acid_pool(carrier.cell)
+		_add_acid_pools([carrier.cell])
 
 
 func _add_acid_pools(cells: Array[Vector2i]) -> void:
 	for tile in cells:
-		_add_acid_pool(tile)
+		_place_or_refresh_acid(tile)
+	if not cells.is_empty():
+		_play_hazard_cue(&"acid_place")
 
 
-func _add_acid_pool(tile: Vector2i) -> void:
+func _place_or_refresh_acid(tile: Vector2i) -> void:
 	for hazard: Hazard in hazard_field.hazards:
 		if hazard is AcidPool and hazard.cells[0] == tile:
 			hazard.remaining = maxi(hazard.remaining, CombatConfig.ACID_TURNS)
@@ -1248,7 +1252,8 @@ func _seal_boss_doors() -> void:
 			sealed_any = true
 	if sealed_any:
 		_floor_view.refresh_cover()
-		sound.play(&"door_close")
+		if not _restoring:
+			sound.play(&"boss_door_seal")
 		boss_doors_sealed.emit()
 
 
@@ -1732,6 +1737,11 @@ func _on_enemy_woke_up(_enemy: Variant = null) -> void:
 		return
 	_wake_sound_played_this_turn = true
 	sound.play(&"enemy_wake")
+
+
+func _play_hazard_cue(cue: StringName) -> void:
+	if not _restoring:
+		sound.play(cue)
 
 
 func _on_hazard_phase_entered(phase: Hazard.Phase) -> void:

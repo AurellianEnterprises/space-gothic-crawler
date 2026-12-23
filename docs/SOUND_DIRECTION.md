@@ -35,6 +35,10 @@ without changing gameplay hooks.
 | `victory` | Floor 10 beacon lit | Bright four-note major arpeggio | `EndingScreen` emblem and 10 sanctification pips |
 | `game_over` | Knight dies | Descending four-note minor cadence | `GameOverScreen` overlay + empty `HeartsHud` |
 | `enemy_wake` | Enemy wakes or is alerted by an ally (at most once per turn) | Short rising triangle chirp | `WakeMarker` bone `!` above the waking enemy |
+| `acid_place` | Carrier or grenade places or refreshes pools, once per event | Bouncing triangle splat | Acid pool tiles in `HazardView` |
+| `acid_expire` | One or more pools expire on a turn | Short descending fizz | Pool tiles disappear |
+| `sawblade_move` | Sawblade steps at turn end | Three short square sweeps | Blade moves along its rails and the amber warning advances |
+| `boss_door_seal` | Boss room doors seal together | Two-part low slam | Sealed-door overlays in `FloorView` |
 | `hazard_warn` | Cycling floor hazard enters WARN phase (at most once per turn) | Two-step rising sine hum | `HazardView` warning plate art |
 | `hazard_on` | Cycling floor hazard enters ON phase (at most once per turn) | Two-step descending square crackle | `HazardView` active live plate art |
 | `charge_release` | Knight releases a Charged Shot | Heavy two-step descending square blast | `AttackEffects.show_ranged` full-line flash + `NoiseBubble` + heavy haptic pulse |
@@ -65,7 +69,6 @@ stays below every sound-effect peak and below the choir bed, so it never masks g
 ## Planned (not yet in v1)
 
 - Music philosophy and ambient space-gothic drone/layers (minimal, tension-supporting, never drowning cues)
-- Additional hazard cues (acid pool placement/expiry)
 - Corruption / sanctification ambient contrast and boss phase audio
 - Settings toggle in the pause menu (tracked separately)
 - Final authored SFX replacing placeholder tones in `SoundConfig`
