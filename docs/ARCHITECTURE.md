@@ -554,6 +554,20 @@ Main
   emits a quarter of that radius rounded up. Both produce bubbles and can wake swarms.
   Broken frames stay walkable and cannot be toggled. Snapshot v2 stores them as open with
   an optional `broken: true` flag. Older rows without the flag remain intact doors.
+- **Cover: destructible crates, indestructible pillars** (#269–#272) — `GridMapData.cover` marks
+  `PILLAR` and `CRATE` cells (both also `WALL`, so they block movement, paths, sight and shots).
+  Only crates take damage: `GridMapData.damage_crate(cell, half_points)` tracks HP in half-points
+  (`CombatConfig.crate_max_half_points()`, base 16) so enemy hits at 1.5x stay exact, emits
+  `crate_hit` and, at 0, turns the cell to `FLOOR` and emits `crate_broken`. Main redraws the
+  cracked look, plays the cues, puffs debris and rolls the fixed `CrateDrops` reward. Knight melee
+  and shots deal 2x their damage in half-points; enemy telegraphs, shots and electric, fire and
+  vacuum grenades deal `enemy_crate_damage_half_points` (attack half-hearts x 3). Chasing melee
+  enemies (basic demon, carrier, swarm, rush crawler, slow swipe, elite, Warden and final boss)
+  call `CrateBashing.crate_toward` before stepping: a crate cardinally next to them on the
+  centre-to-centre line to the knight (its longer axis; an exact diagonal only when boxed in) is
+  bashed in place for the same 1.5x damage, spending the move like a door break. Path costs are
+  unchanged; sleeping, patrolling and investigating enemies never bash, nor do rush jumps or swings.
+  Snapshots store damaged `crate_hp` and `broken_crates` on top of the seed-regenerated cover.
 - **Audio** (`scripts/audio/sound_config.gd`, `scripts/audio/sound_service.gd`) — `SoundConfig`
   maps combat, progression, potion, door, grenade, chest, hazard hit and aim cues
   to cached deterministic `AudioStreamWAV` placeholder tones (replaceable later with audio asset

@@ -117,6 +117,11 @@ func take_turn(turn: int) -> void:
 	if _try_attack():
 		return
 	for step in CombatConfig.SWARM_MOVE_TILES:
+		var crate := CrateBashing.crate_toward(_grid, cell, _player.cell)
+		if crate != cell:
+			facing = _dir_from_offset(crate - cell)
+			CrateBashing.bash(_grid, crate, CombatConfig.SWARM_UNIT_DAMAGE_HALF_HEARTS)
+			return
 		var next_cell := _find_next_step()
 		if next_cell == cell:
 			return

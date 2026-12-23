@@ -97,6 +97,8 @@ func take_turn(_turn: int) -> void:
 
 	if _try_attack(_turn):
 		return
+	if _try_bash_crate():
+		return
 
 	var next_cell := _find_next_step()
 	if next_cell == cell:
@@ -126,6 +128,22 @@ func _try_attack(_turn: int) -> bool:
 			)
 			return true
 	return false
+
+
+## Chase only (#272): bashes a crate on the straight line to the knight instead of
+## stepping around it. Returns true if it bashed (the turn is spent).
+func _try_bash_crate() -> bool:
+	var crate := CrateBashing.crate_toward(_grid, cell, _player.cell)
+	if crate == cell:
+		return false
+	facing = _dir_from_offset(crate - cell)
+	CrateBashing.bash(_grid, crate, _crate_bash_damage())
+	return true
+
+
+## Half-hearts this enemy's attack deals; crate bashes deal 1.5x this.
+func _crate_bash_damage() -> int:
+	return CombatConfig.NORMAL_DEMON_DAMAGE_HALF_HEARTS
 
 
 ## Returns true if a straight Bresenham line between `from` and `to` has no

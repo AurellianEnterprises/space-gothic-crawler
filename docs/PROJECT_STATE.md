@@ -36,7 +36,9 @@ details.
   larger floors (pitch 12, a shuffled mix of 5, 7 and 9 tile sides,
   6 rooms on floors 1–3 growing by two rooms at
   floors 4, 7 and 10), corridors, landmarks, solid room cover (pillars and crates from
-  floor 3), doors, hazards, pickups and enemy placements. A normal turn grants two action
+  floor 3; pillars are indestructible, while crates crack and break under knight melee and
+  shots, enemy telegraphs, shots and grenades, and chasing melee enemies' bashes, sometimes
+  dropping a potion or currency), doors, hazards, pickups and enemy placements. A normal turn grants two action
   points (shown as lightning icons on the HUD): 1-tile moves, 1–2 tile short moves, turns
   and Shove spend 1 AP, while 3–5 tile free dashes, attacks and waiting spend all remaining
   AP (unless discounted by Spirit upgrades). Swarm hits pin for one turn, leaving 1 AP

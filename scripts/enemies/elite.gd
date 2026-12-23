@@ -82,6 +82,8 @@ func take_turn(turn: int) -> void:
 		_patrol_step()
 		return
 	var chasing := not investigating
+	if chasing and _try_bash_crate():
+		return
 	var target := investigate_cell if investigating else _player.cell
 	var from_cell := cell
 	var progressed := cell != target and _step_toward(target)
@@ -101,6 +103,10 @@ func _try_begin_warning(turn: int) -> bool:
 	facing = _dir_from_offset(offset)
 	attack.begin(cell, [_player.cell], CombatConfig.ELITE_OR_MINIBOSS_DAMAGE_HALF_HEARTS, turn)
 	return true
+
+
+func _crate_bash_damage() -> int:
+	return CombatConfig.ELITE_OR_MINIBOSS_DAMAGE_HALF_HEARTS
 
 
 func _patrol_step() -> void:

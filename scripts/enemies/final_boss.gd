@@ -98,6 +98,13 @@ func take_turn(turn: int) -> void:
 	if _face(_player.cell - cell):
 		return
 
+	# Chase only (#272): bash a crate on the straight line to the knight instead of moving.
+	var crate := CrateBashing.crate_toward(_grid, cell, _player.cell)
+	if crate != cell and _room.has_point(crate):
+		_face(crate - cell)
+		CrateBashing.bash(_grid, crate, CombatConfig.BOSS_ARC_DAMAGE_HALF_HEARTS)
+		return
+
 	var next := _next_step()
 	if next != cell:
 		_face(next - cell)
