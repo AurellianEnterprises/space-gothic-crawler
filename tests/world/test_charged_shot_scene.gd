@@ -118,6 +118,22 @@ func test_charge_is_free_turning_keeps_it_and_movement_is_refused() -> void:
 	assert_has(view.charge_cells, origin + Vector2i(0, -3))
 
 
+func test_charged_release_vibration() -> void:
+	assert_gte(FeedbackConfig.CHARGED_RELEASE_PULSE_MS, FeedbackConfig.HEAVY_HIT_PULSE_MS)
+	for enabled in [true, false]:
+		var ctx := _scene()
+		var main: Node2D = ctx["main"]
+		_clear_arena(main, Vector2i(8, 8))
+		_buy_charged_shot(main)
+		main.haptics.enabled = enabled
+		_press(ctx["viewport"], GameActions.RANGED)
+		assert_eq(main.haptics.pulse_count, 0, "charging is silent")
+		_press(ctx["viewport"], GameActions.RANGED)
+		assert_eq(main.turns.get_turn(), 1)
+		assert_eq(main.haptics.pulse_count, 1 if enabled else 0)
+		assert_eq(main.haptics.last_pulse_ms, FeedbackConfig.CHARGED_RELEASE_PULSE_MS if enabled else 0)
+
+
 func test_release_hits_first_enemy_only_stops_at_walls_and_ends_turn() -> void:
 	var ctx := _scene()
 	var viewport: SubViewport = ctx["viewport"]

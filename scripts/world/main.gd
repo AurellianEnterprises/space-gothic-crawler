@@ -40,7 +40,7 @@ var demonstration: DemonstrationDemon
 var telegraph_board := TelegraphBoard.new()
 var hazard_field := HazardField.new()
 var noise_bus := NoiseBus.new()
-## Phone vibration for hits. Turn off with haptics.enabled = false.
+## Phone vibration for hits, charged shots and boss door sealing.
 var haptics := Haptics.new()
 var enemies: Array[DamageableEntity] = []
 var chests: Array[TreasureChest] = []
@@ -134,6 +134,7 @@ var music := MusicPlayer.new()
 
 
 func _ready() -> void:
+	boss_doors_sealed.connect(haptics.pulse.bind(FeedbackConfig.BOSS_SEAL_PULSE_MS))
 	$World/TelegraphView.setup(telegraph_board)
 	_secret_marker.name = "SecretDoor"
 	_secret_marker.texture = preload("res://assets/placeholder/secret_door_placeholder.svg")
@@ -577,6 +578,7 @@ func _enter_floor(state: Dictionary = {}) -> void:
 	attacks.melee_resolved.connect(_on_melee_resolved)
 	attacks.ranged_hit.connect(_flash_hit_target)
 	attacks.ranged_resolved.connect(_on_ranged_resolved)
+	attacks.charged_shot_released.connect(haptics.pulse.bind(FeedbackConfig.CHARGED_RELEASE_PULSE_MS))
 	attacks.noise_emitted.connect(noise_bus.emit_noise)
 	demonstration = null
 	_currency_marker.hide()

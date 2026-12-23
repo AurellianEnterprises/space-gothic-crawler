@@ -29,6 +29,7 @@ signal noise_emitted(cell: Vector2i, loudness: int)
 signal melee_resolved(cells: Array[Vector2i], hit_targets: Array[DamageableEntity], damage: int)
 
 signal ranged_hit(target: DamageableEntity)
+signal charged_shot_released
 
 ## Emitted when a ranged shot resolves, before TurnManager actor turns run.
 signal ranged_resolved(
@@ -297,6 +298,7 @@ func try_charged_release() -> bool:
 	if _turns.attacked_this_turn or not _turns.is_waiting_for_player():
 		return false
 	var damage := CombatConfig.CHARGED_SHOT_DAMAGE
+	charged_shot_released.emit()
 	var path := get_charged_line_cells()
 	var hit_targets: Array[DamageableEntity] = []
 	var stop_cell := _player.cell
