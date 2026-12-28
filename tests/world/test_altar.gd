@@ -77,6 +77,9 @@ func test_art_matches_the_tile_size() -> void:
 
 
 func test_planting_dusts_every_normal_enemy_without_kills_or_currency() -> void:
+	var warden_enc: MinibossEncounter = main.get_miniboss_encounter(MinibossEncounter.Kind.WARDEN)
+	if warden_enc != null and warden_enc.state == MinibossEncounter.State.PENDING:
+		main._begin_miniboss_encounter(warden_enc, false)
 	var dusted: Array[DamageableEntity] = []
 	var survivors: Array[DamageableEntity] = []
 	for enemy: DamageableEntity in main.enemies:

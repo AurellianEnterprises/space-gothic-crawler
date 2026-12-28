@@ -135,10 +135,8 @@ func test_melee_key_kills_front_arc_demons_without_letting_them_act() -> void:
 	var demon_f: BasicDemon = main.enemies[1]
 	var demon_w: BasicDemon = main.enemies[2]
 	var other_enemies: Array[DamageableEntity] = main.enemies.slice(3)
-	var minibosses := 1 + int(main.floor_data.currency_room.has_area())
-	assert_eq(other_enemies.size(), CombatConfig.SWARM_GROUP_SIZE + 2 + minibosses)
+	assert_eq(other_enemies.size(), CombatConfig.SWARM_GROUP_SIZE + 2)
 	assert_true(other_enemies.any(func(e: Object) -> bool: return e is RangedUnit))
-	assert_true(other_enemies.back() is Miniboss)
 	demon_fl.cell = front_left
 	demon_f.cell = front
 	demon_w.cell = flank_west

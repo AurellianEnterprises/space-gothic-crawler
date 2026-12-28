@@ -5,6 +5,7 @@ extends TileMapLayer
 const _SOURCE_ID := 0
 var _cover: Dictionary[Vector2i, GridMapData.Cover] = {}
 var _grid: GridMapData
+var _lock_skulls: Dictionary[Vector2i, bool] = {}
 var _overlay := Node2D.new()
 
 
@@ -28,6 +29,7 @@ func show_grid(grid: GridMapData, sector: Dictionary = {}) -> void:
 	_apply_sector(sector)
 	_grid = grid
 	_cover = grid.cover
+	_lock_skulls.clear()
 	_overlay.queue_redraw()
 	clear()
 	for y in grid.size.y:
@@ -57,24 +59,89 @@ func _draw_cover() -> void:
 			for y in [-10, 7]:
 				_overlay.draw_rect(Rect2(center + Vector2(-10, y), Vector2(20, 3)), Color("d3d8e6"))
 	_draw_sealed_doors()
+	_draw_lock_skulls()
 
 
-## Placeholder look for sealed boss doors: dark iron rim, crimson crossbars and gold lock sigil.
+## Placeholder look for sealed doors: yellow/black diagonal caution tape for miniboss lock-ins,
+## and dark iron rim / crimson crossbars / gold lock sigil for the floor 10 final boss.
 func _draw_sealed_doors() -> void:
 	if _grid == null:
 		return
 	for cell: Vector2i in _grid.sealed_doors:
 		var center := WorldConfig.cell_center(cell)
-		_overlay.draw_rect(Rect2(center - Vector2(11, 11), Vector2(22, 22)), Color("1a1523"), false, 2.0)
-		_overlay.draw_line(center + Vector2(-9, -9), center + Vector2(9, 9), Color("c43b4b"), 2.0)
-		_overlay.draw_line(center + Vector2(9, -9), center + Vector2(-9, 9), Color("c43b4b"), 2.0)
-		_overlay.draw_rect(Rect2(center - Vector2(4, 4), Vector2(8, 8)), Color("e5c158"))
-		_overlay.draw_rect(Rect2(center - Vector2(1, 1), Vector2(2, 3)), Color("1a1523"))
+		if _grid.is_miniboss_door_sealed(cell):
+			_draw_caution_tape_door(center)
+		else:
+			_overlay.draw_rect(Rect2(center - Vector2(11, 11), Vector2(22, 22)), Color("1a1523"), false, 2.0)
+			_overlay.draw_line(center + Vector2(-9, -9), center + Vector2(9, 9), Color("c43b4b"), 2.0)
+			_overlay.draw_line(center + Vector2(9, -9), center + Vector2(-9, 9), Color("c43b4b"), 2.0)
+			_overlay.draw_rect(Rect2(center - Vector2(4, 4), Vector2(8, 8)), Color("e5c158"))
+			_overlay.draw_rect(Rect2(center - Vector2(1, 1), Vector2(2, 3)), Color("1a1523"))
 
 
-## True when `cell` is drawn with the sealed boss-door lock overlay.
+## Placeholder yellow/black diagonal caution-tape overlay for miniboss-locked doorways.
+func _draw_caution_tape_door(center: Vector2) -> void:
+	var band := Rect2(center - Vector2(10, 10), Vector2(20, 20))
+	_overlay.draw_rect(Rect2(center - Vector2(11, 11), Vector2(22, 22)), Color("14131a"))
+	_overlay.draw_rect(band, Color("f2c929"))
+	var stripe := Color("14131a")
+	for offset in [-10.0, -2.0, 6.0]:
+		var p1 := Vector2(clampf(offset, -10.0, 10.0), clampf(-10.0 - (offset - clampf(offset, -10.0, 10.0)), -10.0, 10.0))
+		var p2 := Vector2(clampf(offset + 20.0, -10.0, 10.0), clampf(10.0 - ((offset + 20.0) - clampf(offset + 20.0, -10.0, 10.0)), -10.0, 10.0))
+		_overlay.draw_line(center + p1, center + p2, stripe, 3.0)
+	_overlay.draw_rect(Rect2(center - Vector2(11, 11), Vector2(22, 22)), stripe, false, 2.0)
+
+
+## Placeholder skull icon on hallway-side floor tiles immediately outside locked miniboss doors.
+func _draw_lock_skulls() -> void:
+	var outline := Color("1a1523")
+	var bone := Color("e8e2d0")
+	for cell: Vector2i in _lock_skulls:
+		var center := WorldConfig.cell_center(cell)
+		_overlay.draw_circle(center + Vector2(0, -2), 7.0, outline)
+		_overlay.draw_rect(Rect2(center + Vector2(-4, 2), Vector2(8, 5)), outline)
+		_overlay.draw_circle(center + Vector2(0, -2), 5.5, bone)
+		_overlay.draw_rect(Rect2(center + Vector2(-3, 2), Vector2(6, 4)), bone)
+		_overlay.draw_rect(Rect2(center + Vector2(-3.5, -3.5), Vector2(2.5, 2.5)), outline)
+		_overlay.draw_rect(Rect2(center + Vector2(1.0, -3.5), Vector2(2.5, 2.5)), outline)
+		_overlay.draw_rect(Rect2(center + Vector2(-1.0, 0.0), Vector2(2.0, 2.0)), outline)
+
+
+## True when `cell` is drawn with any sealed-door overlay (boss or miniboss).
 func is_door_sealed(cell: Vector2i) -> bool:
 	return _grid != null and _grid.is_door_sealed(cell)
+
+
+## True when `cell` is drawn with the miniboss caution-tape overlay.
+func is_miniboss_door_sealed(cell: Vector2i) -> bool:
+	return _grid != null and _grid.is_miniboss_door_sealed(cell)
+
+
+## True when `cell` is drawn with the floor 10 final-boss lock overlay.
+func is_boss_door_sealed(cell: Vector2i) -> bool:
+	return _grid != null and _grid.is_boss_door_sealed(cell)
+
+
+## Sets the hallway-side cells displaying the locked-room skull icon.
+func set_lock_skulls(cells: Array[Vector2i]) -> void:
+	_lock_skulls.clear()
+	for cell: Vector2i in cells:
+		_lock_skulls[cell] = true
+	_overlay.queue_redraw()
+
+
+## True when `cell` currently displays the hallway-side locked-room skull icon.
+func has_lock_skull(cell: Vector2i) -> bool:
+	return _lock_skulls.has(cell)
+
+
+## Returns all cells currently showing a locked-room skull icon.
+func lock_skull_cells() -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	for cell: Vector2i in _lock_skulls:
+		cells.append(cell)
+	cells.sort()
+	return cells
 
 
 ## How battered a crate looks: 0 = full HP, 1 = damaged, 2 = below half HP.

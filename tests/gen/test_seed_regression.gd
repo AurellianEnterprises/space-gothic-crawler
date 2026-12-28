@@ -153,12 +153,22 @@ func _fingerprint_of(main: Node2D) -> String:
 	for potion: HealingPotion in main.potions:
 		potions.append(_cell(potion.cell))
 	parts.append("potions=" + " ".join(potions))
-	var enemies := PackedStringArray()
+	var enemies: Array[String] = []
 	for enemy: DamageableEntity in main.enemies:
 		enemies.append("%s@%s" % [_type_name(enemy), _cell(enemy.cell)])
+	var pending: Array[MinibossEncounter] = []
+	for enc: MinibossEncounter in main.miniboss_encounters:
+		if enc.state == MinibossEncounter.State.PENDING and enc.roster_index >= 0:
+			pending.append(enc)
+	pending.sort_custom(
+		func(a: MinibossEncounter, b: MinibossEncounter) -> bool:
+			return a.roster_index < b.roster_index
+	)
+	for enc: MinibossEncounter in pending:
+		enemies.insert(mini(enc.roster_index, enemies.size()), "Miniboss@%s" % _cell(enc.planned_cell))
 	if main.demonstration != null:
 		enemies.append("DemonstrationDemon@%s" % _cell(main.demonstration.cell))
-	parts.append("enemies=" + " ".join(enemies))
+	parts.append("enemies=" + " ".join(PackedStringArray(enemies)))
 	return "\n".join(parts)
 
 

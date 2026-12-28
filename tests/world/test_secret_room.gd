@@ -48,11 +48,16 @@ func test_door_guard_and_loot_round_trip() -> void:
 			break
 	main._enter_floor()
 	var data: FloorData = main.floor_data
+	var marker: Sprite2D = main.get_node("World/FloorView/SecretDoor")
+	assert_true(marker.visible, "marker is visible while the secret guard is pending")
+	assert_null(_guard(main), "secret guard stays unspawned until the knight steps inside")
+	var enc: MinibossEncounter = main.get_miniboss_encounter(MinibossEncounter.Kind.SECRET)
+	assert_not_null(enc)
+	main._begin_miniboss_encounter(enc, false)
 	var guard := _guard(main)
 	assert_not_null(guard)
 	if guard == null:
 		return
-	var marker: Sprite2D = main.get_node("World/FloorView/SecretDoor")
 	assert_true(marker.visible)
 	assert_eq(marker.position, WorldConfig.cell_center(data.secret_door))
 	assert_eq(marker.texture, load("res://assets/placeholder/secret_door_placeholder.svg"))

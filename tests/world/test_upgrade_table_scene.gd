@@ -68,8 +68,12 @@ func _move_enemies_away() -> void:
 
 func _find_warden() -> Miniboss:
 	for enemy in main.enemies:
-		if enemy is Miniboss:
+		if enemy is Miniboss and not enemy.is_optional():
 			return enemy
+	var enc: MinibossEncounter = main.get_miniboss_encounter(MinibossEncounter.Kind.WARDEN)
+	if enc != null and enc.state == MinibossEncounter.State.PENDING:
+		main._begin_miniboss_encounter(enc, false)
+		return enc.enemy
 	return null
 
 
