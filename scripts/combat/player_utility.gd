@@ -27,6 +27,13 @@ func equip(next: UtilityAbility) -> void:
 	changed.emit()
 
 
+## Swaps the equipped ability but keeps the slot's shared cooldown and used-this-turn state,
+## so cycling utilities never resets or bypasses the cooldown.
+func swap(next: UtilityAbility) -> void:
+	ability = next
+	changed.emit()
+
+
 func used_this_turn() -> bool:
 	return _used_on_turn == _turns.get_turn() + 1
 

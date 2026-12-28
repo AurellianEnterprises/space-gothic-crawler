@@ -22,6 +22,8 @@ const RANGED := &"ranged"
 ## Swaps the dual-button ranged slot between normal ranged and Charged Shot mode (never a turn).
 const RANGED_MODE := &"ranged_mode"
 const UTILITY := &"utility"
+## Equips the next owned utility in purchase order from the dual-button utility slot (never a turn).
+const UTILITY_CYCLE := &"utility_cycle"
 const WAIT_INTERACT := &"wait_interact"
 const DRINK_POTION := &"drink_potion"
 const PAUSE := &"pause"

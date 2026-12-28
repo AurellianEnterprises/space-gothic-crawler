@@ -37,6 +37,8 @@ var turns: TurnManager
 var movement: PlayerMovement
 var attacks: PlayerAttacks
 var utility: PlayerUtility
+## Owned utilities in purchase order and which one is equipped. Outlives each floor's PlayerUtility.
+var utility_cycle := UtilityCycle.new()
 var currency := RunCurrency.new()
 var sanctification: Sanctification
 var demonstration: DemonstrationDemon
@@ -182,6 +184,7 @@ func _ready() -> void:
 	_player_input.ranged_aiming_changed.connect(_on_ranged_aiming_changed)
 	_player_input.ranged_aiming_toggled.connect(_on_ranged_aiming_toggled)
 	_player_input.charged_mode_changed.connect(_on_charged_mode_changed)
+	_player_input.utility_cycle_requested.connect(_on_utility_cycle_requested)
 	_pause_menu.resume_requested.connect(_resume_play)
 	_pause_menu.restart_requested.connect(restart)
 	_pause_menu.tune_requested.connect(_tunables_panel.open)
@@ -362,6 +365,7 @@ func _apply_run_snapshot_with_defaults(state: Dictionary) -> void:
 	health.restore(state["health_current"], state["health_max"], state["directional_defense"])
 	upgrades = RunUpgrades.new(health)
 	upgrades.restore_levels(state["upgrades"])
+	utility_cycle.restore(state["utility_order"], state["utility_id"])
 	currency.reset()
 	currency.set_total(state["currency"])
 	sanctification = Sanctification.new()
@@ -437,6 +441,7 @@ func _start_run() -> void:
 	turns = TurnManager.new()
 	health = PlayerHealth.new()
 	upgrades = RunUpgrades.new(health)
+	utility_cycle.reset()
 	currency.reset()
 	sanctification = Sanctification.new()
 	is_run_won = false
@@ -658,13 +663,9 @@ func _enter_floor(state: Dictionary = {}) -> void:
 			potions.append(HealingPotion.new(Vector2i(pair[0], pair[1])))
 	_chest_view.show_chests(chests)
 	_potion_view.show_potions(potions)
-	var preferred_utility: StringName = state.get(
-		"utility_id",
-		utility.ability.id if utility != null and utility.ability != null else &""
-	)
 	utility = PlayerUtility.new(floor_data.grid, player, turns, attacks)
 	_connect_turn_autosave()
-	_sync_utility(preferred_utility)
+	_sync_utility()
 	_player_input.set_utility(utility)
 	_action_buttons.set_utility(utility)
 	movement = PlayerMovement.new(floor_data.grid, player, turns, _on_move_step)
@@ -1380,47 +1381,58 @@ func _try_open_upgrade_table() -> bool:
 	return turns.submit_action(TurnAction.interact())
 
 
+## Equips the cycle's front utility (or `preferred`, if owned), dropping any utility no longer owned.
 func _sync_utility(preferred: StringName = &"") -> void:
-	var has_lunge := upgrades.level(&"lunge") > 0
-	var has_freeze := upgrades.level(&"freeze") > 0
-	var current_id: StringName = utility.ability.id if utility.ability != null else &""
-	var target_id := preferred if preferred != &"" else current_id
-	if target_id == &"lunge" and has_lunge:
-		_equip_lunge()
-		return
-	if target_id == &"freeze" and has_freeze:
-		_equip_freeze()
-		return
-	if has_lunge:
-		_equip_lunge()
-		return
-	if has_freeze:
-		_equip_freeze()
-		return
-	_equip_shove()
+	var kept: Array[StringName] = []
+	for id: StringName in utility_cycle.order:
+		if id == UtilityCycle.SHOVE or upgrades.level(id) > 0:
+			kept.append(id)
+	if kept.size() != utility_cycle.size():
+		utility_cycle.restore(kept, utility_cycle.equipped())
+	if preferred != &"":
+		utility_cycle.select(preferred)
+	_equip_utility(utility_cycle.equipped(), false)
 
 
-func _equip_lunge() -> void:
-	if utility.ability is LungeAbility:
-		return
-	var lunge := LungeAbility.new(upgrades, turns, _on_move_step)
-	lunge.lunged.connect(_on_lunged)
-	utility.equip(lunge)
+## Equips `id`. A cycle keeps the shared slot cooldown; a purchase or new floor starts it fresh.
+func _equip_utility(id: StringName, keep_cooldown: bool) -> void:
+	if utility.ability == null or utility.ability.id != id:
+		var ability := _make_utility(id)
+		if keep_cooldown:
+			utility.swap(ability)
+		else:
+			utility.equip(ability)
+	_refresh_utility_next()
 
 
-func _equip_freeze() -> void:
-	if utility.ability is FreezeAbility:
-		return
-	utility.equip(FreezeAbility.new())
-
-
-func _equip_shove() -> void:
-	if utility.ability is ShoveAbility:
-		return
+func _make_utility(id: StringName) -> UtilityAbility:
+	match id:
+		&"lunge":
+			var lunge := LungeAbility.new(upgrades, turns, _on_move_step)
+			lunge.lunged.connect(_on_lunged)
+			return lunge
+		&"freeze":
+			return FreezeAbility.new()
 	var shove := ShoveAbility.new(upgrades)
 	shove.shoved.connect(_attack_effects.show_shove)
 	shove.shoved.connect(_on_shoved)
-	utility.equip(shove)
+	return shove
+
+
+func _refresh_utility_next() -> void:
+	if _action_buttons == null:
+		return
+	_action_buttons.set_utility_next(
+		UtilityCycle.icon_path(utility_cycle.next()) if utility_cycle.size() > 1 else ""
+	)
+
+
+## The utility back button: equips the next owned utility. Free; never uses one or ends the turn.
+func _on_utility_cycle_requested() -> void:
+	if utility == null or utility_cycle.size() < 2 or not turns.is_waiting_for_player():
+		return
+	_equip_utility(utility_cycle.cycle(), true)
+	autosave()
 
 
 func _on_respecced() -> void:
@@ -1448,11 +1460,11 @@ func _discovered_upgrades() -> Array:
 
 
 func _on_upgrades_purchased(basket: Array[StringName]) -> void:
-	var preferred: StringName = &""
+	# Newly bought utilities join the purchase order; the last one bought is equipped.
 	for id: StringName in basket:
-		if id == &"lunge" or id == &"freeze":
-			preferred = id
-	_sync_utility(preferred)
+		if UtilityCycle.PURCHASABLE.has(id):
+			utility_cycle.add(id)
+	_sync_utility()
 	_mark_tuned_if_active()
 	_refresh_upgrade_visuals()
 	if _is_saving() and not _is_run_tuned() and not save_slots.record_purchase(active_slot, basket):

@@ -38,6 +38,10 @@ static func capture(main: Node) -> Dictionary:
 		utility_cooldown = main.utility.cooldown_remaining
 		if main.utility.ability != null:
 			utility_id = String(main.utility.ability.id)
+	# Owned utilities in purchase order, so the cycle and back button survive save/load.
+	var utility_order: Array = []
+	for id: StringName in main.utility_cycle.order:
+		utility_order.append(String(id))
 
 	var groups := {}
 	var enemies := []
@@ -149,6 +153,7 @@ static func capture(main: Node) -> Dictionary:
 			"id": utility_id,
 			"cooldown": utility_cooldown,
 			"used_this_turn": main.utility != null and main.utility.used_this_turn(),
+			"order": utility_order,
 		},
 		"boss_defeated": bool(main.is_boss_defeated),
 		"run_won": bool(main.is_run_won),
@@ -213,6 +218,27 @@ static func _layout_from_dict(raw: Variant) -> Dictionary[StringName, Vector2i]:
 		if not _is_int(value[0]) or not _is_int(value[1]):
 			return {}
 		result[StringName(raw_key)] = Vector2i(int(value[0]), int(value[1]))
+	return result
+
+
+## Reads a saved utility purchase order: Shove first, then each owned Freeze/Lunge exactly once.
+## Returns an empty array for malformed data or a mismatch with the owned upgrades.
+static func _parse_utility_order(raw: Variant, owned: Dictionary) -> Array[StringName]:
+	var result: Array[StringName] = []
+	if typeof(raw) != TYPE_ARRAY:
+		return result
+	for entry: Variant in raw:
+		if typeof(entry) != TYPE_STRING and typeof(entry) != TYPE_STRING_NAME:
+			return []
+		var id := StringName(entry)
+		if result.has(id) or (id != UtilityCycle.SHOVE and not UtilityCycle.PURCHASABLE.has(id)):
+			return []
+		result.append(id)
+	if result.is_empty() or result[0] != UtilityCycle.SHOVE:
+		return []
+	for id: StringName in UtilityCycle.PURCHASABLE:
+		if result.has(id) != owned.has(id):
+			return []
 	return result
 
 
@@ -392,8 +418,14 @@ static func _parse_with_defaults(data: Variant) -> Dictionary:
 		return _fail()
 	if utility_id == &"lunge" and not has_lunge:
 		return _fail()
-	if utility_id in [&"shove", &"dash"] and (has_freeze or has_lunge):
+	# Shove stays selectable after Freeze or Lunge is bought, so it may be equipped alongside them.
+	if utility_id == &"dash" and (has_freeze or has_lunge):
 		return _fail()
+	var utility_order := UtilityCycle.legacy_order(upgrades_levels)
+	if utility_dict.has("order"):
+		utility_order = _parse_utility_order(utility_dict["order"], upgrades_levels)
+		if utility_order.is_empty():
+			return _fail()
 	if not _is_int(utility_dict["cooldown"]):
 		return _fail()
 	var utility_cooldown := int(utility_dict["cooldown"])
@@ -484,6 +516,7 @@ static func _parse_with_defaults(data: Variant) -> Dictionary:
 		"upgrades": upgrades_levels,
 		"skill_layout": skill_layout,
 		"utility_id": utility_id,
+		"utility_order": utility_order,
 		"utility_cooldown": utility_cooldown,
 		"boss_defeated": bool(dict["boss_defeated"]),
 		"run_won": bool(dict["run_won"]),

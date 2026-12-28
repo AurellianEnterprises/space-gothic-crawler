@@ -6,9 +6,10 @@ extends MarginContainer
 ## InputConfig. Covers the whole screen but only the buttons themselves catch touches.
 
 
-## Smaller mode-swap button rendered behind the front ranged button. Rejects points that
-## overlap the front button's rect so the front button always wins in the shared strip.
-class _RangedBackButton extends TextureButton:
+## Smaller back button rendered behind a front slot button (ranged mode swap, utility cycle).
+## Rejects points that overlap the front button's rect so the front button always wins in the
+## shared strip.
+class _BackButton extends TextureButton:
 	func _has_point(point: Vector2) -> bool:
 		if not Rect2(Vector2.ZERO, size).has_point(point):
 			return false
@@ -28,6 +29,8 @@ var _ranged_normal_icon: Texture2D
 var _ranged_charged_icon: Texture2D
 var _ranged_cancel_icon: Texture2D
 var _utility_button: TextureButton
+var _utility_back_button: TextureButton
+var _utility_next_icon_path := ""
 var _interact_button: TextureButton
 var _interact_available := false
 var _buttons := {}
@@ -41,6 +44,26 @@ func get_button(action: StringName) -> TextureButton:
 ## The smaller back button in the ranged slot (only visible once Charged Shot is owned).
 func get_ranged_back_button() -> TextureButton:
 	return _ranged_back_button
+
+
+## The smaller back button in the utility slot (only visible once two utilities are owned).
+func get_utility_back_button() -> TextureButton:
+	return _utility_back_button
+
+
+## Shows the utility back button with the next utility's icon; an empty path hides it.
+func set_utility_next(icon_path: String) -> void:
+	_utility_next_icon_path = icon_path
+	_refresh_utility_back()
+
+
+func _refresh_utility_back() -> void:
+	if _utility_back_button == null:
+		return
+	_utility_back_button.visible = not _utility_next_icon_path.is_empty()
+	_utility_back_button.texture_normal = (
+		load(_utility_next_icon_path) if _utility_back_button.visible else null
+	)
 
 
 func set_ranged_aiming(active: bool) -> void:
@@ -119,8 +142,10 @@ func _ready() -> void:
 	add_child(row)
 	for entry: Dictionary in InputConfig.BUTTONS:
 		row.add_child(_make_button(entry["action"], load(entry["icon"])))
-	_add_ranged_back_button()
+	_ranged_back_button = _add_back_button(_ranged_button, GameActions.RANGED_MODE)
+	_utility_back_button = _add_back_button(_utility_button, GameActions.UTILITY_CYCLE)
 	_refresh_ranged()
+	_refresh_utility_back()
 	_refresh_interact()
 
 
@@ -146,12 +171,13 @@ func _make_button(action: StringName, icon: Texture2D) -> TextureButton:
 	return button
 
 
-func _add_ranged_back_button() -> void:
-	if _ranged_button == null:
-		return
-	var back := _RangedBackButton.new()
-	back.name = String(GameActions.RANGED_MODE)
-	back.texture_normal = _ranged_charged_icon
+## Adds a smaller back button peeking out from the top-right of `front`, firing `action`.
+## Both dual-button slots share this layout so they always match.
+func _add_back_button(front: TextureButton, action: StringName) -> TextureButton:
+	if front == null:
+		return null
+	var back := _BackButton.new()
+	back.name = String(action)
 	back.ignore_texture_size = true
 	back.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
 	back.focus_mode = Control.FOCUS_NONE
@@ -164,10 +190,10 @@ func _add_ranged_back_button() -> void:
 	back.offset_right = 0.0
 	back.offset_top = -InputConfig.RANGED_BACK_BUTTON_PEEK
 	back.offset_bottom = InputConfig.RANGED_BACK_BUTTON_SIZE - InputConfig.RANGED_BACK_BUTTON_PEEK
-	back.visible = _charged_shot_owned
-	back.pressed.connect(GameActions.fire.bind(GameActions.RANGED_MODE))
+	back.visible = false
+	back.pressed.connect(GameActions.fire.bind(action))
 	back.button_down.connect(back.set_modulate.bind(InputConfig.BUTTON_PRESSED_TINT))
 	back.button_up.connect(back.set_modulate.bind(Color.WHITE))
-	_ranged_button.add_child(back)
-	_ranged_back_button = back
-	_buttons[GameActions.RANGED_MODE] = back
+	front.add_child(back)
+	_buttons[action] = back
+	return back

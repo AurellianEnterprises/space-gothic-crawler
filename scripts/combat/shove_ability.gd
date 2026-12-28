@@ -3,13 +3,15 @@ extends UtilityAbility
 
 signal shoved(origin: Vector2i, destination: Vector2i)
 
+const ICON := "res://assets/placeholder/button_utility_shove_placeholder.svg"
+
 var _upgrades: RunUpgrades
 
 
 func _init(upgrades: RunUpgrades = null) -> void:
 	_upgrades = upgrades
 	id = &"shove"
-	icon_path = "res://assets/placeholder/button_utility_shove_placeholder.svg"
+	icon_path = ICON
 	cooldown_turns = CombatConfig.SHOVE_COOLDOWN_TURNS
 
 
