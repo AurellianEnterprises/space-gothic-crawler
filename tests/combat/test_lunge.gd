@@ -315,9 +315,10 @@ func test_lunge_save_restore_legacy_layout_respec_and_freeze_coexistence() -> vo
 	var no_upgrade := snap.duplicate(true)
 	no_upgrade.upgrades.erase("lunge")
 	assert_eq(RunSnapshot.validate(no_upgrade), ERR_INVALID_DATA)
+	# #305: Shove can be equipped again alongside Lunge, so such a save is valid.
 	var shove_with_lunge := snap.duplicate(true)
 	shove_with_lunge.utility.id = "shove"
-	assert_eq(RunSnapshot.validate(shove_with_lunge), ERR_INVALID_DATA)
+	assert_eq(RunSnapshot.validate(shove_with_lunge), OK)
 
 
 func test_same_seed_lunge_replays_identically() -> void:

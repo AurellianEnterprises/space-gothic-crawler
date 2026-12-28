@@ -211,6 +211,11 @@ Pure logic in `scripts/combat/`, all plain `RefCounted` classes.
 - `DamageableEntity` is a minimal damageable target (used as a training dummy in v0) holding a grid
   `cell`, `max_hp`, `hp`, `is_alive()`, `take_damage(amount)`, and `damaged` / `died` signals.
 - `PlayerUtility` equips one `UtilityAbility` and counts down on subsequent `turn_ended` signals.
+  `Main.utility_cycle` (`UtilityCycle`) keeps the owned utilities in purchase order (Shove first)
+  across floors. With two or more owned, `ActionButtons` shows a utility back button with the same
+  layout as the ranged back button; it fires `utility_cycle`, which `PlayerInput` turns into
+  `utility_cycle_requested` on the player's turn. Main then calls `PlayerUtility.swap()`, which
+  changes the ability but keeps the slot's shared cooldown (`equip()` resets it).
   Shove checks the live attack targets and grid before moving the front enemy. A failed press is free.
   A sleeping target stays asleep through that turn. An interrupted ranged unit cancels its warning
   and cannot immediately replace it. Other awake enemies respond normally.
@@ -442,7 +447,8 @@ Main
   `_process` only while a shake is active and always ends at the exact offset it started from. It
   never uses the gameplay RNG, so shake and vibration can't change a seeded run.
   `ScreenShake.reduce_motion` turns shaking off.
-- **Utility:** Each floor equips Shove. The Spirit Dash upgrade is passive. PlayerMovement
+- **Utility:** Each floor re-equips the utility that was equipped before (Shove at run start).
+  Snapshots store the purchase order as optional `utility.order`. The Spirit Dash upgrade is passive. PlayerMovement
   uses the same tile paths for discounted dashes, charging 1 AP when ready. TurnManager
   keeps DashAbility across floors and counts four full turns after the activation turn.
   Run and Gun reduces the attack cost to 1 AP. TurnManager restricts any remaining point

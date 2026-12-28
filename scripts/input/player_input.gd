@@ -13,6 +13,8 @@ signal ranged_aiming_changed(active: bool)
 signal ranged_aiming_toggled(active: bool)
 ## Emitted whenever the dual-button ranged slot swaps between normal and charged mode.
 signal charged_mode_changed(active: bool)
+## Emitted when the player presses the utility back button while it is their turn.
+signal utility_cycle_requested
 
 var ranged_aiming := false
 ## Active mode in the dual-button ranged slot once the charged_shot upgrade is owned.
@@ -59,6 +61,13 @@ func toggle_charged_mode() -> void:
 	if ranged_aiming:
 		set_ranged_aiming(false, true)
 	set_charged_mode(not charged_mode)
+
+
+## Asks for the next owned utility without spending AP, using a utility or ending the turn.
+func request_utility_cycle() -> void:
+	if _turns == null or not _turns.is_waiting_for_player():
+		return
+	utility_cycle_requested.emit()
 
 
 ## Whether the knight currently owns the Charged Shot upgrade.
@@ -169,6 +178,8 @@ func _submit(event: InputEvent) -> bool:
 			_turns.submit_action(TurnAction.melee())
 	elif event.is_action_pressed(GameActions.RANGED_MODE):
 		toggle_charged_mode()
+	elif event.is_action_pressed(GameActions.UTILITY_CYCLE):
+		request_utility_cycle()
 	elif event.is_action_pressed(GameActions.RANGED):
 		if _attacks != null:
 			if ranged_aiming:
