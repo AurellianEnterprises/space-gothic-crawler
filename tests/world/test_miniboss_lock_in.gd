@@ -6,6 +6,35 @@ const MAIN_SCENE := "res://scenes/main.tscn"
 var viewport: SubViewport
 
 
+class _StepOntoActor extends BasicDemon:
+	var target_cell: Vector2i
+	var tracked_door: Vector2i
+	var effects_node: Node
+	var saw_door_sealed := false
+	var saw_fire_before_turn := false
+
+	func _init(
+		start_cell: Vector2i,
+		dest: Vector2i,
+		door: Vector2i,
+		effects: Node,
+		grid: GridMapData,
+		p: PlayerState,
+		t: TurnManager
+	) -> void:
+		super(start_cell, grid, p, t)
+		target_cell = dest
+		tracked_door = door
+		effects_node = effects
+
+	func take_turn(_turn: int) -> void:
+		saw_door_sealed = _grid.is_miniboss_door_sealed(tracked_door)
+		for child in effects_node.get_children():
+			if child is MinibossFireEffect:
+				saw_fire_before_turn = true
+		cell = target_cell
+
+
 func before_each() -> void:
 	viewport = SubViewport.new()
 	viewport.size = Vector2i(1080, 1920)
@@ -483,6 +512,71 @@ func test_save_load_pending_locked_telegraphing_and_legacy_saves() -> void:
 	restored_tele.free()
 	restored_locked.free()
 	restored_legacy.free()
+	main.free()
+
+
+func test_last_ap_entry_resolves_fire_and_spawn_after_actor_moves_onto_planned_cell() -> void:
+	var main := _spawn_main(42, 1)
+	_clear_live_enemies(main)
+	main.instant_miniboss_telegraph = false
+	var enc: MinibossEncounter = main.get_miniboss_encounter(MinibossEncounter.Kind.WARDEN)
+	var planned: Vector2i = enc.planned_cell
+	var room: Rect2i = main.floor_data.upgrade_table_room
+	var grid: GridMapData = main.floor_data.grid
+	var effects: AttackEffects = main.get_node("World/AttackEffects")
+	var geom := _door_geometry(main, room)
+	var door: Vector2i = geom["door"]
+	var inside: Vector2i = geom["inside"]
+	var dir_in: Facing.Dir = geom["dir_in"]
+	assert_ne(inside, planned, "planned spawn starts free when knight steps onto entry tile")
+	grid.set_cell(door, GridMapData.Cell.DOOR_OPEN)
+
+	# Place a live actor on another room tile that moves onto `planned` on its turn.
+	var actor_start := Vector2i(-1, -1)
+	for y in range(room.position.y, room.end.y):
+		for x in range(room.position.x, room.end.x):
+			var tile := Vector2i(x, y)
+			if tile != planned and tile != inside and tile != room.get_center() and grid.is_walkable(tile):
+				actor_start = tile
+				break
+		if actor_start != Vector2i(-1, -1):
+			break
+	assert_ne(actor_start, Vector2i(-1, -1), "found free starting tile for actor")
+
+	var mover := _StepOntoActor.new(
+		actor_start, planned, door, effects, grid, main.player, main.turns
+	)
+	main._register_floor_enemy(mover, RewardConfig.Tier.NORMAL)
+
+	# Spend the knight's last AP to step inside the room.
+	assert_true(main.turns.set_turn(0, 1))
+	main.player.cell = door
+	main.player.facing = dir_in
+	assert_true(main.movement.try_move(dir_in))
+
+	# Entrance sealed before actors ran; fire waited until after actor moved onto `planned`.
+	assert_true(mover.saw_door_sealed, "doorway sealed immediately on step-in before actor turns")
+	assert_false(mover.saw_fire_before_turn, "fire telegraph waited until after actor turns")
+	assert_eq(mover.cell, planned, "actor moved onto the planned spawn tile during the turn")
+	assert_true(main.is_miniboss_telegraph_active())
+
+	var fire_cells: Array[Vector2i] = []
+	for child in effects.get_children():
+		if child is MinibossFireEffect:
+			fire_cells.append((child as MinibossFireEffect).cell)
+	assert_eq(fire_cells.size(), 1, "exactly one fire telegraph played")
+	var fire_cell := fire_cells[0]
+	assert_eq(fire_cell, main.telegraphing_miniboss_cell())
+	assert_ne(fire_cell, planned, "fire reflects post-actor fallback tile instead of occupied planned tile")
+	assert_true(room.has_point(fire_cell))
+	assert_ne(fire_cell, room.get_center())
+
+	# Finishing the telegraph spawns the miniboss on the exact same tile as the fire.
+	assert_true(main.finish_miniboss_telegraph())
+	assert_eq(enc.state, MinibossEncounter.State.LOCKED)
+	assert_not_null(enc.enemy)
+	assert_eq(enc.enemy.cell, fire_cell, "fire telegraph tile and actual miniboss spawn agree")
+	assert_ne(enc.enemy.cell, planned)
 	main.free()
 
 

@@ -1531,21 +1531,35 @@ func _begin_miniboss_encounter(enc: MinibossEncounter, turn_finishing: bool) -> 
 			sealed.append(door)
 	enc.entrances = sealed
 	enc.state = MinibossEncounter.State.TELEGRAPHING
-	_telegraph_spawn_cell = _resolve_miniboss_spawn_cell(enc, enc.planned_cell)
 	_telegraphing_encounter = enc
+	_telegraph_spawn_cell = Vector2i(-1, -1)
 	_refresh_lock_skulls()
 	_floor_view.refresh_cover()
-	_attack_effects.add_child(MinibossFireEffect.new(_telegraph_spawn_cell))
 	turns.paused = true
 	_player_input.set_process_unhandled_input(false)
 	if turn_finishing:
 		_telegraph_waiting_for_turn_end = true
 	else:
 		_telegraph_waiting_for_turn_end = false
-		if instant_miniboss_telegraph:
-			finish_miniboss_telegraph()
-		else:
-			_start_miniboss_telegraph_tween()
+		_start_miniboss_telegraph()
+
+
+func _start_miniboss_telegraph() -> void:
+	if (
+		_telegraphing_encounter == null
+		or floor_data == null
+		or health == null
+		or not health.is_alive()
+		or is_run_won
+	):
+		return
+	var enc := _telegraphing_encounter
+	_telegraph_spawn_cell = _resolve_miniboss_spawn_cell(enc, enc.planned_cell)
+	_attack_effects.add_child(MinibossFireEffect.new(_telegraph_spawn_cell))
+	if instant_miniboss_telegraph:
+		finish_miniboss_telegraph()
+	else:
+		_start_miniboss_telegraph_tween()
 
 
 func _start_miniboss_telegraph_tween() -> void:
@@ -1574,6 +1588,8 @@ func finish_miniboss_telegraph() -> bool:
 	_telegraph_waiting_for_turn_end = false
 	if floor_data == null or health == null or not health.is_alive() or is_run_won:
 		return false
+	if not enc.room.has_point(preferred):
+		preferred = enc.planned_cell
 	var spawn_cell := _resolve_miniboss_spawn_cell(enc, preferred)
 	if not _restoring:
 		sound.play(&"miniboss_spawn")
@@ -1934,10 +1950,7 @@ func _on_turn_ended(_turn: int) -> void:
 		_try_pickup_potion()
 	if _telegraphing_encounter != null and _telegraph_waiting_for_turn_end:
 		_telegraph_waiting_for_turn_end = false
-		if instant_miniboss_telegraph:
-			finish_miniboss_telegraph()
-		else:
-			_start_miniboss_telegraph_tween()
+		_start_miniboss_telegraph()
 	elif health.is_alive():
 		_check_miniboss_triggers(false)
 	_wake_sound_played_this_turn = false

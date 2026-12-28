@@ -1257,9 +1257,10 @@ static func _capture_locked_minibosses(main: Node) -> Array:
 				"entrances": serialized_doors,
 			}
 			if enc.state == MinibossEncounter.State.TELEGRAPHING:
+				var active_cell: Vector2i = main.telegraphing_miniboss_cell()
 				var cell: Vector2i = (
-					main.telegraphing_miniboss_cell()
-					if main.is_miniboss_telegraph_active()
+					active_cell
+					if main.is_miniboss_telegraph_active() and enc.room.has_point(active_cell)
 					else enc.planned_cell
 				)
 				entry["cell"] = [cell.x, cell.y]
