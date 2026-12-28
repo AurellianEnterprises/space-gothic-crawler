@@ -122,7 +122,10 @@ func test_back_button_layout_matches_ranged_and_tap_cycles_for_free() -> void:
 	for other_action: StringName in [GameActions.MELEE, GameActions.RANGED, GameActions.WAIT_INTERACT]:
 		assert_false(back_rect.intersects(buttons.get_button(other_action).get_global_rect()))
 	# The front button wins the shared strip.
-	assert_false(back._has_point(front_rect.get_center() - back_rect.position))
+	var shared_point := front_rect.intersection(back_rect).get_center()
+	assert_true(back_rect.has_point(shared_point), "shared point lies inside the back button")
+	assert_true(front_rect.has_point(shared_point), "shared point lies inside the front button")
+	assert_false(back._has_point(shared_point - back_rect.position))
 
 	var points: int = main.turns.action_points
 	var back_tap := Vector2(back_rect.get_center().x, back_rect.position.y + 20.0)
@@ -138,7 +141,9 @@ func test_back_button_layout_matches_ranged_and_tap_cycles_for_free() -> void:
 	# Shove can be used again after Lunge is owned, through the front button.
 	var target := DamageableEntity.new(Vector2i(11, 10), 99)
 	main.attacks.add_target(target)
-	_tap_root_point(front_rect.get_center())
+	# Tap the strip shared with the back button: the front button must win it.
+	_tap_root_point(shared_point)
+	assert_true(main.utility.ability is ShoveAbility, "shared-strip tap does not cycle")
 	assert_true(main.utility.used_this_turn(), "front button uses the equipped Shove")
 	assert_ne(target.cell, Vector2i(11, 10), "Shove pushed the target")
 	assert_eq(main.utility.cooldown_remaining, main.upgrades.shove_cooldown_turns())
