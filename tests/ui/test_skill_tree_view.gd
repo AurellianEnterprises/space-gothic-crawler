@@ -258,6 +258,9 @@ func test_upgrade_screen_toggle_tree_taps_and_confirm_update() -> void:
 	await wait_process_frames(2)
 
 	# Clear room, unlock table, give plenty of currency, and open table with real key.
+	var warden_enc: MinibossEncounter = main.get_miniboss_encounter(MinibossEncounter.Kind.WARDEN)
+	if warden_enc != null and warden_enc.state == MinibossEncounter.State.PENDING:
+		main._begin_miniboss_encounter(warden_enc, false)
 	for enemy: DamageableEntity in main.enemies:
 		if enemy is Miniboss:
 			enemy.take_damage(99)
@@ -361,6 +364,9 @@ func test_upgrade_screen_toggle_tree_taps_and_confirm_update() -> void:
 	# Opening a fresh table on floor 2 shows the confirmed state in tree view too.
 	main.floor_index = 2
 	main._enter_floor()
+	var warden_enc2: MinibossEncounter = main.get_miniboss_encounter(MinibossEncounter.Kind.WARDEN)
+	if warden_enc2 != null and warden_enc2.state == MinibossEncounter.State.PENDING:
+		main._begin_miniboss_encounter(warden_enc2, false)
 	for enemy: DamageableEntity in main.enemies:
 		if enemy is Miniboss:
 			enemy.take_damage(99)

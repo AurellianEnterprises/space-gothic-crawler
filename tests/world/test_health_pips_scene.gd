@@ -37,8 +37,12 @@ func _pips_for(enemy: DamageableEntity) -> HealthPips:
 
 func _warden() -> Miniboss:
 	for enemy: DamageableEntity in main.enemies:
-		if enemy is Miniboss:
+		if enemy is Miniboss and not enemy.is_optional():
 			return enemy as Miniboss
+	var enc: MinibossEncounter = main.get_miniboss_encounter(MinibossEncounter.Kind.WARDEN)
+	if enc != null and enc.state == MinibossEncounter.State.PENDING:
+		main._begin_miniboss_encounter(enc, false)
+		return enc.enemy
 	return null
 
 

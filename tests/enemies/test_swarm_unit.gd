@@ -208,29 +208,25 @@ func test_main_scene_spawns_draws_and_kills_swarm_units_through_enemy_path() -> 
 	var swarm_tex: Texture2D = load(WorldConfig.SWARM_UNIT_TEXTURE)
 	assert_eq(swarm_tex.get_size(), Vector2.ONE * WorldConfig.TILE_SIZE)
 
-	# Floor 1: no swarm units.
+	# Floor 1: no swarm units (minibosses stay pending until their room is entered).
 	var main_f1: Node2D = load("res://scenes/main.tscn").instantiate()
 	add_child_autofree(main_f1)
 	var f1_demons := 2 * CombatConfig.demon_pack_count_for_floor(1)
-	var f1_minibosses := 1 + int(main_f1.floor_data.currency_room.has_area())
-	assert_eq(main_f1.enemies.size(), f1_demons + f1_minibosses)
+	assert_eq(main_f1.enemies.size(), f1_demons)
 	for i in f1_demons:
 		assert_true(main_f1.enemies[i] is BasicDemon)
-	for i in range(f1_demons, main_f1.enemies.size()):
-		assert_true(main_f1.enemies[i] is Miniboss)
 	assert_false(main_f1.enemies.any(func(enemy: Object) -> bool: return enemy is SwarmUnit))
 
-	# Floor 2: two packs including a ranged unit first, then 1 swarm group of 3, then minibosses, all registered identically.
+	# Floor 2: two packs including a ranged unit first, then 1 swarm group of 3, all registered identically.
 	var main_f2: Node2D = load("res://scenes/main.tscn").instantiate()
 	main_f2.floor_index = 2
 	add_child_autofree(main_f2)
 	var demon_count := 2 * CombatConfig.demon_pack_count_for_floor(2) + 1
 	var swarm_count := CombatConfig.swarm_group_count_for_floor(2) * CombatConfig.SWARM_GROUP_SIZE
-	var f2_minibosses := 1 + int(main_f2.floor_data.currency_room.has_area())
-	assert_eq(main_f2.enemies.size(), demon_count + swarm_count + f2_minibosses)
+	assert_eq(main_f2.enemies.size(), demon_count + swarm_count)
 	assert_eq(main_f2.turns.get_actors(), main_f2.enemies)
 	assert_eq(main_f2.attacks.get_targets(), main_f2.enemies)
-	assert_eq(main_f2.get_node("World/Enemies").get_child_count(), demon_count + swarm_count + f2_minibosses)
+	assert_eq(main_f2.get_node("World/Enemies").get_child_count(), demon_count + swarm_count)
 
 	var first_swarm: SwarmUnit = main_f2.enemies[demon_count]
 	assert_true(first_swarm is SwarmUnit)

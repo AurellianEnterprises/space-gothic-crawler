@@ -42,6 +42,7 @@ const IDS: Array[StringName] = [
 	&"crate_break",
 	&"charge_release",
 	&"crate_hit",
+	&"miniboss_spawn",
 ]
 
 ## Tone specs for each placeholder sound.
@@ -220,6 +221,17 @@ const _DEFINITIONS: Dictionary[StringName, Variant] = {
 		"wave": &"triangle",
 		"gain": 0.44,
 		"notes": [[210.0, 120.0, 0.06]],
+	},
+	## 8-bit crackling fire cue played when a locked room's miniboss appears.
+	&"miniboss_spawn": {
+		"wave": &"square",
+		"gain": 0.36,
+		"notes": [
+			[190.0, 520.0, 0.05],
+			[340.0, 140.0, 0.04],
+			[480.0, 210.0, 0.05],
+			[260.0, 95.0, 0.08],
+		],
 	},
 }
 

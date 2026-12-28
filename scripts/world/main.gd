@@ -56,6 +56,10 @@ var _hazard_start_occupied: Array[Vector2i] = []
 ## True once this floor's Warden is dead, or if the floor has none.
 var is_miniboss_defeated := false
 var currency_reward_granted := false
+## Pending, telegraphing, locked or defeated non-final miniboss encounters on this floor.
+var miniboss_encounters: Array[MinibossEncounter] = []
+## When true, miniboss spawn telegraphs finish deterministically without waiting on tweens.
+var instant_miniboss_telegraph: bool = DisplayServer.get_name() == "headless"
 var floor_currency_chance: float = RewardConfig.CURRENCY_MINIBOSS_BASE_CHANCE
 var _secret_marker := Sprite2D.new()
 var _currency_marker := Sprite2D.new()
@@ -96,6 +100,10 @@ var _window_unfocused := false
 var _wake_sound_played_this_turn := false
 var _charged_shot_pending := false
 var _charged_shot_tween: Tween
+var _telegraphing_encounter: MinibossEncounter = null
+var _telegraph_spawn_cell := Vector2i(-1, -1)
+var _telegraph_tween: Tween
+var _telegraph_waiting_for_turn_end := false
 var _last_autosave_ok := false
 var _player_cell_before_enemies := Vector2i(-1, -1)
 var _pending_resume: Dictionary = {}
@@ -457,7 +465,7 @@ func _start_run() -> void:
 
 
 func _open_pause() -> void:
-	if _game_over.visible or _ending.visible or _upgrade_screen.visible:
+	if _game_over.visible or _ending.visible or _upgrade_screen.visible or _telegraphing_encounter != null:
 		return
 	if not turns.is_waiting_for_player():
 		return
@@ -526,6 +534,7 @@ func _connect_run_systems() -> void:
 	_camera.stop()
 
 	_cancel_charged_shot_tween()
+	_cancel_miniboss_telegraph()
 	turns.defer_turn_end = _should_defer_turn_end
 	turns.turn_started.connect(_on_turn_started)
 	turns.player_acted.connect(_on_player_acted)
@@ -593,6 +602,8 @@ func _enter_floor(state: Dictionary = {}) -> void:
 	_floor_number.text = str(floor_index)
 	_control_hints.set_floor(floor_index)
 	_cancel_charged_shot_tween()
+	_cancel_miniboss_telegraph()
+	miniboss_encounters.clear()
 	_attack_effects.clear()
 	_clear_noise_effects()
 	_charged_shot_pending = false
@@ -620,7 +631,10 @@ func _enter_floor(state: Dictionary = {}) -> void:
 	_upgrade_table_view.show_table(_upgrade_table_cell(), upgrade_table.state)
 	_upgrade_screen.hide()
 	if state.is_empty():
-		demonstration = DemonstrationDemon.place(floor_data, run_seed, floor_index, enemies)
+		demonstration = DemonstrationDemon.place(
+			floor_data, run_seed, floor_index, _enemies_for_placement()
+		)
+		_update_fear()
 	else:
 		demonstration = state.demo
 		_update_fear()
@@ -630,22 +644,30 @@ func _enter_floor(state: Dictionary = {}) -> void:
 	_place_floor_hazards(state)
 	if state.is_empty():
 		var guard := MinibossSpawner.currency_guard(
-			floor_data, player, telegraph_board, enemies, hazard_field.hazards
+			floor_data, player, telegraph_board, _enemies_for_placement(), hazard_field.hazards
 		)
 		if guard != null:
-			_register_floor_enemy(guard, RewardConfig.Tier.MINIBOSS)
+			var c_room := floor_data.currency_room
+			miniboss_encounters.append(MinibossEncounter.new(
+				MinibossEncounter.Kind.CURRENCY,
+				c_room,
+				MinibossEncounter.room_doors(floor_data.grid, c_room),
+				guard.cell,
+				MinibossEncounter.State.PENDING,
+				enemies.size() + miniboss_encounters.size()
+			))
 		chests = ChestPlacer.place(
-			floor_data, run_seed, floor_index, enemies, demonstration, hazard_field.hazards
+			floor_data, run_seed, floor_index, _enemies_for_placement(), demonstration, hazard_field.hazards
 		)
 		potions = PotionPlacer.place(
-			floor_data, run_seed, floor_index, enemies, demonstration, hazard_field.hazards, chests
+			floor_data, run_seed, floor_index, _enemies_for_placement(), demonstration, hazard_field.hazards, chests
 		)
 		_spawn_diagonal_shooter()
 		_place_switch_hazard()
 		_place_sawblade()
 		if floor_data.secret_room.has_area():
 			var taken := DiagonalShooter.floor_start_taken(
-				player.cell, enemies, demonstration, hazard_field.hazards, chests, potions
+				player.cell, _enemies_for_placement(), demonstration, hazard_field.hazards, chests, potions
 			)
 			if sawblade() != null:
 				taken.append_array(sawblade().track)
@@ -653,7 +675,15 @@ func _enter_floor(state: Dictionary = {}) -> void:
 				taken.append(switch_hazard().console)
 			var secret := MinibossSpawner.secret_guard(floor_data, player, telegraph_board, taken)
 			if secret != null:
-				_register_floor_enemy(secret, RewardConfig.Tier.MINIBOSS)
+				var s_room := floor_data.secret_room
+				miniboss_encounters.append(MinibossEncounter.new(
+					MinibossEncounter.Kind.SECRET,
+					s_room,
+					MinibossEncounter.room_doors(floor_data.grid, s_room),
+					secret.cell,
+					MinibossEncounter.State.PENDING,
+					enemies.size() + miniboss_encounters.size()
+				))
 	else:
 		chests = []
 		for row: Dictionary in state.get("chests", []):
@@ -661,6 +691,10 @@ func _enter_floor(state: Dictionary = {}) -> void:
 		potions = []
 		for pair: Array in state.get("potions", []):
 			potions.append(HealingPotion.new(Vector2i(pair[0], pair[1])))
+		_restore_miniboss_encounters(state)
+	_refresh_miniboss_markers()
+	_refresh_lock_skulls()
+	_floor_view.refresh_cover()
 	_chest_view.show_chests(chests)
 	_potion_view.show_potions(potions)
 	utility = PlayerUtility.new(floor_data.grid, player, turns, attacks)
@@ -681,7 +715,7 @@ func _place_floor_hazards(state: Dictionary) -> void:
 	var breaches: Array[VacuumBreach] = []
 	var spikes: Array[SpikeTrap] = []
 	if state.is_empty():
-		var occupied := HazardPlacer.floor_start_occupied(enemies, demonstration)
+		var occupied := HazardPlacer.floor_start_occupied(_enemies_for_placement(), demonstration)
 		_hazard_start_occupied = occupied
 		strips = HazardPlacer.place(floor_data, run_seed, floor_index, occupied)
 		vents = HazardPlacer.place_fire_vents(floor_data, run_seed, floor_index, occupied, strips)
@@ -780,14 +814,25 @@ func _spawn_enemies(state: Dictionary) -> void:
 	if state.is_empty():
 		is_miniboss_defeated = true
 		is_boss_defeated = floor_index == LAST_FLOOR
-		for enemy in EnemySpawner.initial_roster(
+		var roster := EnemySpawner.initial_roster(
 			floor_data, run_seed, floor_index, player, telegraph_board, streak_difficulty
-		):
-			var tier := RewardConfig.Tier.NORMAL
+		)
+		for i in roster.size():
+			var enemy := roster[i]
 			if enemy is Miniboss:
 				is_miniboss_defeated = false
-				tier = RewardConfig.Tier.MINIBOSS
-			elif enemy is FinalBoss:
+				var room := floor_data.upgrade_table_room
+				miniboss_encounters.append(MinibossEncounter.new(
+					MinibossEncounter.Kind.WARDEN,
+					room,
+					MinibossEncounter.room_doors(floor_data.grid, room),
+					enemy.cell,
+					MinibossEncounter.State.PENDING,
+					i
+				))
+				continue
+			var tier := RewardConfig.Tier.NORMAL
+			if enemy is FinalBoss:
 				is_boss_defeated = false
 				tier = RewardConfig.Tier.BOSS
 			elif enemy is Elite:
@@ -833,7 +878,7 @@ func _spawn_diagonal_shooter() -> void:
 	if sanctification.is_sanctified(floor_index):
 		return
 	var taken := DiagonalShooter.floor_start_taken(
-		player.cell, enemies, demonstration, hazard_field.hazards, chests, potions
+		player.cell, _enemies_for_placement(), demonstration, hazard_field.hazards, chests, potions
 	)
 	var shooter := DiagonalShooter.spawn(
 		floor_data, run_seed, floor_index, player, telegraph_board, taken
@@ -843,7 +888,8 @@ func _spawn_diagonal_shooter() -> void:
 
 
 func _on_secret_guard_died() -> void:
-	_secret_marker.hide()
+	_complete_miniboss_encounter(MinibossEncounter.Kind.SECRET)
+	_refresh_miniboss_markers()
 	chests.append(TreasureChest.new(floor_data.secret_chest))
 	potions.append(HealingPotion.new(floor_data.secret_potion))
 	_chest_view.show_chests(chests)
@@ -853,7 +899,8 @@ func _on_secret_guard_died() -> void:
 
 func _on_currency_guard_died() -> void:
 	currency_reward_granted = true
-	_currency_marker.hide()
+	_complete_miniboss_encounter(MinibossEncounter.Kind.CURRENCY)
+	_refresh_miniboss_markers()
 	_big_kill_shake()
 
 
@@ -1325,11 +1372,297 @@ func _unseal_boss_doors() -> void:
 		return
 	var unsealed_any := false
 	for door: Vector2i in floor_data.grid.sealed_doors.keys():
+		if not floor_data.grid.is_boss_door_sealed(door):
+			continue
 		if floor_data.grid.unseal_door(door):
 			_floor_view.update_cell(door, GridMapData.Cell.DOOR_OPEN)
 			unsealed_any = true
 	if unsealed_any:
 		_floor_view.refresh_cover()
+
+
+## Live enemies plus placeholders at pending miniboss spawn cells so floor-start placement
+## (demonstration demon, hazards, chests, potions, diagonal shooter) never shifts for a seed.
+func _enemies_for_placement() -> Array[DamageableEntity]:
+	var list: Array[DamageableEntity] = enemies.duplicate()
+	for enc: MinibossEncounter in miniboss_encounters:
+		if enc.state == MinibossEncounter.State.PENDING:
+			list.append(DamageableEntity.new(enc.planned_cell, 1))
+	return list
+
+
+## Returns the active encounter of `kind`, or null if this floor has none.
+func get_miniboss_encounter(kind: MinibossEncounter.Kind) -> MinibossEncounter:
+	for enc: MinibossEncounter in miniboss_encounters:
+		if enc.kind == kind:
+			return enc
+	return null
+
+
+## True while a miniboss room's spawn fire telegraph is playing and waiting to finish.
+func is_miniboss_telegraph_active() -> bool:
+	return _telegraphing_encounter != null
+
+
+## The cell where the currently telegraphing miniboss will appear, or (-1, -1).
+func telegraphing_miniboss_cell() -> Vector2i:
+	return _telegraph_spawn_cell
+
+
+func _find_living_miniboss(kind: MinibossEncounter.Kind) -> Miniboss:
+	for enemy in enemies:
+		if not enemy is Miniboss or not enemy.is_alive():
+			continue
+		var mb := enemy as Miniboss
+		if kind == MinibossEncounter.Kind.CURRENCY and mb.guards_currency:
+			return mb
+		if kind == MinibossEncounter.Kind.SECRET and mb.guards_secret:
+			return mb
+		if kind == MinibossEncounter.Kind.WARDEN and not mb.is_optional():
+			return mb
+	return null
+
+
+func _restore_miniboss_encounters(state: Dictionary) -> void:
+	for row: Dictionary in state.get("pending_minibosses", []):
+		var kind_int := MinibossEncounter.kind_from_name(String(row.kind))
+		if kind_int < 0:
+			continue
+		var kind := kind_int as MinibossEncounter.Kind
+		var room := MinibossEncounter.room_for(kind, floor_data)
+		miniboss_encounters.append(MinibossEncounter.new(
+			kind,
+			room,
+			MinibossEncounter.room_doors(floor_data.grid, room),
+			Vector2i(row.cell[0], row.cell[1]),
+			MinibossEncounter.State.PENDING
+		))
+	for row: Dictionary in state.get("locked_minibosses", []):
+		var kind_int := MinibossEncounter.kind_from_name(String(row.kind))
+		if kind_int < 0:
+			continue
+		var kind := kind_int as MinibossEncounter.Kind
+		var room := MinibossEncounter.room_for(kind, floor_data)
+		var entrances: Array[Vector2i] = []
+		for pair: Array in row.entrances:
+			entrances.append(Vector2i(pair[0], pair[1]))
+		var planned := (
+			Vector2i(row.cell[0], row.cell[1]) if row.has("cell") else Vector2i(-1, -1)
+		)
+		var enc := MinibossEncounter.new(
+			kind, room, entrances, planned, MinibossEncounter.State.LOCKED
+		)
+		miniboss_encounters.append(enc)
+		if row.has("cell"):
+			# Saved mid-telegraph: keep the room locked and finish spawning on load.
+			var spawn_cell := _resolve_miniboss_spawn_cell(enc, planned)
+			var guard := enc.make_miniboss(spawn_cell, floor_data.grid, player, telegraph_board)
+			enc.enemy = guard
+			_register_floor_enemy(guard, RewardConfig.Tier.MINIBOSS)
+		else:
+			enc.enemy = _find_living_miniboss(kind)
+
+
+func _refresh_miniboss_markers() -> void:
+	if floor_data == null:
+		return
+	var currency_enc := get_miniboss_encounter(MinibossEncounter.Kind.CURRENCY)
+	var show_currency := (
+		floor_data.currency_room.has_area()
+		and not currency_reward_granted
+		and (
+			(currency_enc != null and currency_enc.state != MinibossEncounter.State.DEFEATED)
+			or _find_living_miniboss(MinibossEncounter.Kind.CURRENCY) != null
+		)
+	)
+	if show_currency:
+		_currency_marker.position = WorldConfig.cell_center(floor_data.currency_door)
+		_currency_marker.show()
+	else:
+		_currency_marker.hide()
+
+	var secret_enc := get_miniboss_encounter(MinibossEncounter.Kind.SECRET)
+	var show_secret := (
+		floor_data.secret_room.has_area()
+		and (
+			(secret_enc != null and secret_enc.state != MinibossEncounter.State.DEFEATED)
+			or _find_living_miniboss(MinibossEncounter.Kind.SECRET) != null
+		)
+	)
+	if show_secret:
+		_secret_marker.position = WorldConfig.cell_center(floor_data.secret_door)
+		_secret_marker.show()
+	else:
+		_secret_marker.hide()
+
+
+func _refresh_lock_skulls() -> void:
+	if _floor_view == null or floor_data == null:
+		return
+	var skulls: Array[Vector2i] = []
+	for enc: MinibossEncounter in miniboss_encounters:
+		if enc.state in [MinibossEncounter.State.TELEGRAPHING, MinibossEncounter.State.LOCKED]:
+			for tile: Vector2i in enc.hallway_skull_cells(floor_data.grid):
+				if not skulls.has(tile):
+					skulls.append(tile)
+	_floor_view.set_lock_skulls(skulls)
+
+
+func _check_miniboss_triggers(turn_finishing: bool) -> bool:
+	if floor_data == null or player == null or health == null or not health.is_alive() or is_run_won:
+		return false
+	if _telegraphing_encounter != null:
+		return false
+	for enc: MinibossEncounter in miniboss_encounters:
+		if enc.state == MinibossEncounter.State.PENDING and enc.room.has_point(player.cell):
+			_begin_miniboss_encounter(enc, turn_finishing)
+			return true
+	return false
+
+
+func _begin_miniboss_encounter(enc: MinibossEncounter, turn_finishing: bool) -> void:
+	var doors := MinibossEncounter.room_doors(floor_data.grid, enc.room)
+	var sealed: Array[Vector2i] = []
+	for door: Vector2i in doors:
+		_vacate_boss_door(door, enc.room, doors)
+		if _is_door_occupied(door):
+			continue
+		if floor_data.grid.seal_door(door, GridMapData.SealKind.MINIBOSS):
+			_floor_view.update_cell(door, GridMapData.Cell.DOOR_CLOSED)
+			sealed.append(door)
+	enc.entrances = sealed
+	enc.state = MinibossEncounter.State.TELEGRAPHING
+	_telegraphing_encounter = enc
+	_telegraph_spawn_cell = Vector2i(-1, -1)
+	_refresh_lock_skulls()
+	_floor_view.refresh_cover()
+	turns.paused = true
+	_player_input.set_process_unhandled_input(false)
+	if turn_finishing:
+		_telegraph_waiting_for_turn_end = true
+	else:
+		_telegraph_waiting_for_turn_end = false
+		_start_miniboss_telegraph()
+
+
+func _start_miniboss_telegraph() -> void:
+	if (
+		_telegraphing_encounter == null
+		or floor_data == null
+		or health == null
+		or not health.is_alive()
+		or is_run_won
+	):
+		return
+	var enc := _telegraphing_encounter
+	_telegraph_spawn_cell = _resolve_miniboss_spawn_cell(enc, enc.planned_cell)
+	_attack_effects.add_child(MinibossFireEffect.new(_telegraph_spawn_cell))
+	if instant_miniboss_telegraph:
+		finish_miniboss_telegraph()
+	else:
+		_start_miniboss_telegraph_tween()
+
+
+func _start_miniboss_telegraph_tween() -> void:
+	if _telegraph_tween != null and _telegraph_tween.is_valid():
+		_telegraph_tween.kill()
+	if not is_inside_tree() or _telegraphing_encounter == null:
+		finish_miniboss_telegraph()
+		return
+	_telegraph_tween = create_tween()
+	_telegraph_tween.tween_interval(MinibossFireEffect.DURATION)
+	_telegraph_tween.tween_callback(finish_miniboss_telegraph)
+
+
+## Finishes the active miniboss spawn telegraph: plays the burning cue, registers the miniboss,
+## unlocks input and refreshes the scene. Safe to call directly in tests.
+func finish_miniboss_telegraph() -> bool:
+	if _telegraphing_encounter == null:
+		return false
+	if _telegraph_tween != null and _telegraph_tween.is_valid():
+		_telegraph_tween.kill()
+	_telegraph_tween = null
+	var enc := _telegraphing_encounter
+	var preferred := _telegraph_spawn_cell
+	_telegraphing_encounter = null
+	_telegraph_spawn_cell = Vector2i(-1, -1)
+	_telegraph_waiting_for_turn_end = false
+	if floor_data == null or health == null or not health.is_alive() or is_run_won:
+		return false
+	if not enc.room.has_point(preferred):
+		preferred = enc.planned_cell
+	var spawn_cell := _resolve_miniboss_spawn_cell(enc, preferred)
+	if not _restoring:
+		sound.play(&"miniboss_spawn")
+	var guard := enc.make_miniboss(spawn_cell, floor_data.grid, player, telegraph_board)
+	enc.enemy = guard
+	enc.state = MinibossEncounter.State.LOCKED
+	_register_floor_enemy(guard, RewardConfig.Tier.MINIBOSS)
+	if (
+		not _pause_menu.visible
+		and not _offer_popup.visible
+		and not _elevator_popup.visible
+	):
+		turns.paused = false
+		if not _upgrade_screen.visible:
+			_player_input.set_process_unhandled_input(true)
+	_refresh_miniboss_markers()
+	_refresh_lock_skulls()
+	_refresh()
+	if not _restoring and turns.is_waiting_for_player():
+		autosave()
+	return true
+
+
+func _cancel_miniboss_telegraph() -> void:
+	if _telegraph_tween != null and _telegraph_tween.is_valid():
+		_telegraph_tween.kill()
+	_telegraph_tween = null
+	_telegraphing_encounter = null
+	_telegraph_spawn_cell = Vector2i(-1, -1)
+	_telegraph_waiting_for_turn_end = false
+
+
+func _resolve_miniboss_spawn_cell(enc: MinibossEncounter, preferred: Vector2i) -> Vector2i:
+	var occupied: Dictionary[Vector2i, bool] = {}
+	if player != null:
+		occupied[player.cell] = true
+	for enemy: DamageableEntity in enemies:
+		if enemy.is_alive():
+			occupied[enemy.cell] = true
+	return MinibossEncounter.choose_spawn_cell_or_fallback(
+		enc.kind, enc.room, floor_data.grid, preferred, occupied
+	)
+
+
+func _complete_miniboss_encounter(kind: MinibossEncounter.Kind) -> void:
+	var enc := get_miniboss_encounter(kind)
+	if enc == null or enc.state == MinibossEncounter.State.DEFEATED:
+		return
+	enc.state = MinibossEncounter.State.DEFEATED
+	enc.enemy = null
+	var unsealed_any := false
+	for door: Vector2i in enc.entrances:
+		if not floor_data.grid.is_miniboss_door_sealed(door):
+			continue
+		if _is_door_locked_by_other_miniboss(door, enc):
+			continue
+		if floor_data.grid.unseal_door(door):
+			_floor_view.update_cell(door, GridMapData.Cell.DOOR_OPEN)
+			unsealed_any = true
+	_refresh_lock_skulls()
+	if unsealed_any:
+		_floor_view.refresh_cover()
+
+
+func _is_door_locked_by_other_miniboss(door: Vector2i, excluding: MinibossEncounter) -> bool:
+	for other: MinibossEncounter in miniboss_encounters:
+		if other == excluding:
+			continue
+		if other.state in [MinibossEncounter.State.TELEGRAPHING, MinibossEncounter.State.LOCKED]:
+			if other.entrances.has(door):
+				return true
+	return false
 
 
 func _can_light_beacon() -> bool:
@@ -1556,6 +1889,7 @@ func _on_player_acted(action: TurnAction) -> void:
 		return
 	if action.type == TurnAction.Type.MOVE or action.type == TurnAction.Type.UTILITY:
 		_try_pickup_potion()
+	_check_miniboss_triggers(turns.action_points == 0)
 	# After the knight acts and before enemies do: spotters alert allies that see them.
 	_player_cell_before_enemies = player.cell
 	if turns.action_points == 0:
@@ -1626,6 +1960,11 @@ func _on_turn_ended(_turn: int) -> void:
 	hazard_field.advance(player, enemies, apply_hit_to_player)
 	if health.is_alive() and (player.cell != before_hazards or player.cell != _player_cell_before_enemies):
 		_try_pickup_potion()
+	if _telegraphing_encounter != null and _telegraph_waiting_for_turn_end:
+		_telegraph_waiting_for_turn_end = false
+		_start_miniboss_telegraph()
+	elif health.is_alive():
+		_check_miniboss_triggers(false)
 	_wake_sound_played_this_turn = false
 	_refresh()
 
@@ -1656,6 +1995,7 @@ func _on_enemy_attacked_player(
 
 
 func _on_player_died() -> void:
+	_cancel_miniboss_telegraph()
 	_offer_popup.hide()
 	_offering_boss = null
 	# The knight usually dies mid-turn. Leaving the turn order also stops the enemies
@@ -1975,6 +2315,7 @@ func _remove_dead_enemies() -> void:
 
 func _on_miniboss_died() -> void:
 	is_miniboss_defeated = true
+	_complete_miniboss_encounter(MinibossEncounter.Kind.WARDEN)
 	if upgrade_table != null:
 		upgrade_table.unlock()
 		_upgrade_table_view.show_table(_upgrade_table_cell(), upgrade_table.state)
@@ -2018,6 +2359,8 @@ func _remove_enemy(enemy: DamageableEntity) -> void:
 func _refresh_music() -> void:
 	var combat := false
 	var choir := false
+	if not is_miniboss_defeated and floor_data != null and floor_data.upgrade_table_room.has_point(player.cell):
+		choir = true
 	for enemy in enemies:
 		if not enemy.is_alive():
 			continue
@@ -2166,6 +2509,7 @@ func _refresh_movement_ranges() -> void:
 		and not is_run_won
 		and not _elevator_popup.visible
 		and not _offer_popup.visible
+		and _telegraphing_encounter == null
 	)
 	if can_show and attacks != null and attacks.has_pending_charged_shot():
 		_movement_range_view.show_charge_line(attacks.get_pending_charged_line_cells())

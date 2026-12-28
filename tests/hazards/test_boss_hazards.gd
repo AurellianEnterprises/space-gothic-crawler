@@ -142,6 +142,9 @@ func test_boss_lane_leaves_hazard_that_damages_knight_and_allies_but_spares_boss
 
 func test_warden_vent_damages_knight_and_allies_and_currency_guard_never_vents() -> void:
 	var main := _scene(42, 1)
+	var w_enc: MinibossEncounter = main.get_miniboss_encounter(MinibossEncounter.Kind.WARDEN)
+	if w_enc != null and w_enc.state == MinibossEncounter.State.PENDING:
+		main._begin_miniboss_encounter(w_enc, false)
 	var warden: Miniboss = null
 	for enemy in main.enemies:
 		if enemy is Miniboss and not enemy.guards_currency:
@@ -412,6 +415,9 @@ func test_save_and_restore_preserves_boss_hazards_and_warden_vent_state() -> voi
 
 	# 2. Warden vent warning + active vent round-trip cleanly on floor 1.
 	var warden_main := _scene(42, 1)
+	var w_enc: MinibossEncounter = warden_main.get_miniboss_encounter(MinibossEncounter.Kind.WARDEN)
+	if w_enc != null and w_enc.state == MinibossEncounter.State.PENDING:
+		warden_main._begin_miniboss_encounter(w_enc, false)
 	var warden: Miniboss = null
 	for enemy in warden_main.enemies:
 		if enemy is Miniboss and not enemy.guards_currency:

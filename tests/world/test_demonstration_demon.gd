@@ -108,9 +108,10 @@ func test_blood_pile_tracks_fearful_state_dusting_and_reload() -> void:
 	assert_eq(main.demonstration.state, DemonstrationDemon.State.MENACING)
 	assert_false(pile.visible, "no blood pile while an elite is still alive")
 
-	# Defeat the elite while the miniboss remains alive -> fearful and blood pile appears.
+	# Defeat the elite while the miniboss remains pending -> fearful and blood pile appears.
 	elite.take_damage(elite.hp)
-	assert_true(main.enemies.any(func(e: DamageableEntity) -> bool: return e is Miniboss))
+	assert_false(main.is_miniboss_defeated)
+	assert_not_null(main.get_miniboss_encounter(MinibossEncounter.Kind.WARDEN))
 	assert_eq(main.demonstration.state, DemonstrationDemon.State.FEARFUL)
 	assert_true(view.visible)
 	assert_true(pile.visible, "blood pile is visible under the cage when fearful")

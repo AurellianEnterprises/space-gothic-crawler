@@ -40,8 +40,13 @@ func _first_demon(scene: Node2D) -> BasicDemon:
 
 func _warden(scene: Node2D) -> Miniboss:
 	for enemy in scene.enemies:
-		if enemy is Miniboss:
+		if enemy is Miniboss and not enemy.is_optional():
 			return enemy as Miniboss
+	var enc: MinibossEncounter = scene.get_miniboss_encounter(MinibossEncounter.Kind.WARDEN)
+	if enc != null and enc.state == MinibossEncounter.State.PENDING:
+		scene._begin_miniboss_encounter(enc, false)
+		scene.sound.clear_history()
+		return enc.enemy
 	return null
 
 

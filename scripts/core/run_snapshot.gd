@@ -187,6 +187,12 @@ static func capture(main: Node) -> Dictionary:
 	var sealed_doors := _capture_sealed_doors(main.floor_data.grid)
 	if not sealed_doors.is_empty():
 		snapshot.sealed_doors = sealed_doors
+	var pending_minibosses := _capture_pending_minibosses(main)
+	if not pending_minibosses.is_empty():
+		snapshot.pending_minibosses = pending_minibosses
+	var locked_minibosses := _capture_locked_minibosses(main)
+	if not locked_minibosses.is_empty():
+		snapshot.locked_minibosses = locked_minibosses
 	return snapshot
 
 
@@ -545,7 +551,7 @@ static func _parse_with_defaults(data: Variant) -> Dictionary:
 		if dict.has("acid_pools") or dict.has("boss_hazards"):
 			return _fail()
 		# Preserve the floor-start contract without accepting a mislabelled mid-floor save.
-		for field in floor_fields + ["doors", "sealed_doors", "electric_phases", "fire_vent_phases", "breach_phases", "spike_cells", "chests", "potions", "crate_hp", "broken_crates"]:
+		for field in floor_fields + ["doors", "sealed_doors", "pending_minibosses", "locked_minibosses", "electric_phases", "fire_vent_phases", "breach_phases", "spike_cells", "chests", "potions", "crate_hp", "broken_crates"]:
 			if dict.has(field):
 				return _fail()
 		state.run_won = false
@@ -607,8 +613,6 @@ static func _parse_with_defaults(data: Variant) -> Dictionary:
 	else:
 		# Legacy pre-door v2 autosaves expect every generated doorway to be open.
 		_open_all_doors(terrain.grid)
-	if not _apply_sealed_doors(dict, floor_index, state, terrain):
-		return _fail()
 	var initial := EnemySpawner.initial_roster(terrain, seed_value, floor_index,
 			PlayerState.new(terrain.start_cell), TelegraphBoard.new(), difficulty)
 	var demo := DemonstrationDemon.place(terrain, seed_value, floor_index, initial)
@@ -649,11 +653,16 @@ static func _parse_with_defaults(data: Variant) -> Dictionary:
 	# Legacy v2 saves from before placement keep the floor-start phases.
 	if not _apply_crates(dict, terrain.grid):
 		return _fail()
+	var encounters := _parse_miniboss_encounters(dict, terrain, floor_index, paid)
+	if not encounters.ok:
+		return _fail()
+	if not _apply_sealed_doors(dict, floor_index, state, terrain, encounters.miniboss_doors):
+		return _fail()
 	var sanctified := seen_floors.has(floor_index)
 	if demo != null and sanctified:
 		demo.sanctify(terrain.grid)
 	var cell := Vector2i(dict.cell[0], dict.cell[1])
-	if not terrain.grid.is_walkable(cell) or not _valid_roster(dict, terrain, cell, sanctified, difficulty):
+	if not terrain.grid.is_walkable(cell) or not _valid_roster(dict, terrain, cell, sanctified, difficulty, encounters):
 		return _fail()
 
 	var pools: Variant = dict.get("acid_pools", [])
@@ -687,7 +696,10 @@ static func _parse_with_defaults(data: Variant) -> Dictionary:
 		return _fail()
 	# The reward chest persists after opening, so exactly one of chest and guard must exist.
 	if terrain.secret_room.has_area():
-		var guarded := false
+		var guarded: bool = (
+			encounters.pending_kinds.has("secret")
+			or encounters.spawning_kinds.has("secret")
+		)
 		for actor: Dictionary in dict.enemies:
 			if actor.kind == "secret_miniboss":
 				guarded = true
@@ -773,6 +785,8 @@ static func _parse_with_defaults(data: Variant) -> Dictionary:
 		"respec_used": respec_used,
 		"miniboss_defeated": dict.miniboss_defeated,
 		"currency_reward_granted": paid,
+		"pending_minibosses": encounters.pending,
+		"locked_minibosses": encounters.locked,
 		"enemies": dict.enemies.duplicate(true),
 	})
 	return {"error": OK, "state": state}
@@ -808,7 +822,12 @@ static func _pose_valid(row: Dictionary) -> bool:
 
 
 static func _valid_roster(
-	data: Dictionary, terrain: FloorData, player: Vector2i, sanctified: bool, difficulty: int = 0
+	data: Dictionary,
+	terrain: FloorData,
+	player: Vector2i,
+	sanctified: bool,
+	difficulty: int = 0,
+	encounters: Dictionary = {}
 ) -> bool:
 	var grid := terrain.grid
 	var occupied := {player: true}
@@ -931,8 +950,26 @@ static func _valid_roster(
 				return false
 		if row.tier != tier or not _valid_warning(row, grid, int(data.turn)):
 			return false
+	var pending_kinds: Dictionary = encounters.get("pending_kinds", {})
+	var spawning_kinds: Dictionary = encounters.get("spawning_kinds", {})
+	var locked_kinds: Dictionary = encounters.get("locked_kinds", {})
+	# Pending or mid-telegraph encounters cannot simultaneously have a living copy in `enemies`.
+	if (pending_kinds.has("warden") or spawning_kinds.has("warden")) and wardens > 0:
+		return false
+	if (pending_kinds.has("currency") or spawning_kinds.has("currency")) and currency_guards > 0:
+		return false
+	if (pending_kinds.has("secret") or spawning_kinds.has("secret")) and secret_guards > 0:
+		return false
+	# Locked encounters that finished telegraphing must have their living miniboss in `enemies`.
+	if locked_kinds.has("warden") and not spawning_kinds.has("warden") and wardens == 0:
+		return false
+	if locked_kinds.has("currency") and not spawning_kinds.has("currency") and currency_guards == 0:
+		return false
+	if locked_kinds.has("secret") and not spawning_kinds.has("secret") and secret_guards == 0:
+		return false
+	var total_wardens := wardens + int(pending_kinds.has("warden") or spawning_kinds.has("warden"))
 	var boss_alive: bool = data.floor_index == CombatConfig.BOSS_FLOOR and not data.boss_defeated
-	return wardens == int(not data.miniboss_defeated) and bosses == int(boss_alive)
+	return total_wardens == int(not data.miniboss_defeated) and bosses == int(boss_alive)
 
 
 static func _valid_boss_hazards(raw: Variant, grid: GridMapData, floor_index: int) -> bool:
@@ -1227,6 +1264,136 @@ static func _apply_doors(raw_doors: Variant, grid: GridMapData) -> bool:
 	return true
 
 
+static func _capture_pending_minibosses(main: Node) -> Array:
+	var result: Array = []
+	for enc: MinibossEncounter in main.miniboss_encounters:
+		if enc.state == MinibossEncounter.State.PENDING:
+			result.append({
+				"kind": MinibossEncounter.kind_name(enc.kind),
+				"cell": [enc.planned_cell.x, enc.planned_cell.y],
+			})
+	result.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return String(a.kind) < String(b.kind))
+	return result
+
+
+static func _capture_locked_minibosses(main: Node) -> Array:
+	var result: Array = []
+	for enc: MinibossEncounter in main.miniboss_encounters:
+		if enc.state in [MinibossEncounter.State.LOCKED, MinibossEncounter.State.TELEGRAPHING]:
+			var doors := enc.entrances.duplicate()
+			doors.sort()
+			var serialized_doors: Array = []
+			for door: Vector2i in doors:
+				serialized_doors.append([door.x, door.y])
+			var entry := {
+				"kind": MinibossEncounter.kind_name(enc.kind),
+				"entrances": serialized_doors,
+			}
+			if enc.state == MinibossEncounter.State.TELEGRAPHING:
+				var active_cell: Vector2i = main.telegraphing_miniboss_cell()
+				var cell: Vector2i = (
+					active_cell
+					if main.is_miniboss_telegraph_active() and enc.room.has_point(active_cell)
+					else enc.planned_cell
+				)
+				entry["cell"] = [cell.x, cell.y]
+			result.append(entry)
+	result.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return String(a.kind) < String(b.kind))
+	return result
+
+
+static func _parse_miniboss_encounters(
+	dict: Dictionary, terrain: FloorData, floor_index: int, paid: bool
+) -> Dictionary:
+	var invalid := {"ok": false}
+	var raw_pending: Variant = dict.get("pending_minibosses", [])
+	var raw_locked: Variant = dict.get("locked_minibosses", [])
+	if not raw_pending is Array or not raw_locked is Array:
+		return invalid
+	var seen_kinds: Dictionary[String, bool] = {}
+	var pending_kinds: Dictionary[String, bool] = {}
+	var spawning_kinds: Dictionary[String, bool] = {}
+	var locked_kinds: Dictionary[String, bool] = {}
+	var miniboss_doors: Dictionary[Vector2i, bool] = {}
+	var pending: Array = []
+	var locked: Array = []
+
+	for entry: Variant in raw_pending:
+		if not entry is Dictionary or not entry.get("kind") is String or not _pair(entry.get("cell")):
+			return invalid
+		var kind_str: String = entry.kind
+		var kind_int := MinibossEncounter.kind_from_name(kind_str)
+		if kind_int < 0 or seen_kinds.has(kind_str):
+			return invalid
+		var kind := kind_int as MinibossEncounter.Kind
+		if kind == MinibossEncounter.Kind.WARDEN and (dict.miniboss_defeated or floor_index < CombatConfig.MINIBOSS_FIRST_FLOOR):
+			return invalid
+		if kind == MinibossEncounter.Kind.CURRENCY and paid:
+			return invalid
+		var room := MinibossEncounter.room_for(kind, terrain)
+		var cell := Vector2i(int(entry.cell[0]), int(entry.cell[1]))
+		if not room.has_area() or not room.has_point(cell) or terrain.grid.get_cell(cell) == GridMapData.Cell.WALL:
+			return invalid
+		seen_kinds[kind_str] = true
+		pending_kinds[kind_str] = true
+		pending.append({"kind": kind_str, "cell": [cell.x, cell.y]})
+
+	for entry: Variant in raw_locked:
+		if not entry is Dictionary or not entry.get("kind") is String:
+			return invalid
+		var kind_str: String = entry.kind
+		var kind_int := MinibossEncounter.kind_from_name(kind_str)
+		if kind_int < 0 or seen_kinds.has(kind_str):
+			return invalid
+		var kind := kind_int as MinibossEncounter.Kind
+		if kind == MinibossEncounter.Kind.WARDEN and (dict.miniboss_defeated or floor_index < CombatConfig.MINIBOSS_FIRST_FLOOR):
+			return invalid
+		if kind == MinibossEncounter.Kind.CURRENCY and paid:
+			return invalid
+		var room := MinibossEncounter.room_for(kind, terrain)
+		if not room.has_area():
+			return invalid
+		var raw_entrances: Variant = entry.get("entrances")
+		if not raw_entrances is Array:
+			return invalid
+		var allowed := MinibossEncounter.room_doors(terrain.grid, room)
+		var entry_seen: Dictionary[Vector2i, bool] = {}
+		var entrances: Array = []
+		for pair: Variant in raw_entrances:
+			if not _pair(pair):
+				return invalid
+			var door := Vector2i(int(pair[0]), int(pair[1]))
+			if entry_seen.has(door) or not allowed.has(door):
+				return invalid
+			if terrain.grid.get_cell(door) != GridMapData.Cell.DOOR_CLOSED:
+				return invalid
+			entry_seen[door] = true
+			miniboss_doors[door] = true
+			entrances.append([door.x, door.y])
+		var parsed := {"kind": kind_str, "entrances": entrances}
+		if entry.has("cell"):
+			if not _pair(entry.get("cell")):
+				return invalid
+			var cell := Vector2i(int(entry.cell[0]), int(entry.cell[1]))
+			if not room.has_point(cell) or terrain.grid.get_cell(cell) == GridMapData.Cell.WALL:
+				return invalid
+			parsed["cell"] = [cell.x, cell.y]
+			spawning_kinds[kind_str] = true
+		seen_kinds[kind_str] = true
+		locked_kinds[kind_str] = true
+		locked.append(parsed)
+
+	return {
+		"ok": true,
+		"pending": pending,
+		"locked": locked,
+		"pending_kinds": pending_kinds,
+		"spawning_kinds": spawning_kinds,
+		"locked_kinds": locked_kinds,
+		"miniboss_doors": miniboss_doors,
+	}
+
+
 static func _capture_sealed_doors(grid: GridMapData) -> Array:
 	var cells: Array[Vector2i] = []
 	for cell: Vector2i in grid.sealed_doors:
@@ -1239,33 +1406,44 @@ static func _capture_sealed_doors(grid: GridMapData) -> Array:
 
 
 static func _apply_sealed_doors(
-	dict: Dictionary, floor_index: int, state: Dictionary, terrain: FloorData
+	dict: Dictionary,
+	floor_index: int,
+	state: Dictionary,
+	terrain: FloorData,
+	miniboss_doors: Dictionary = {}
 ) -> bool:
 	var raw: Variant = dict.get("sealed_doors", [])
 	if not raw is Array:
 		return false
 	if raw.is_empty():
-		return true
-	if (
-		floor_index != CombatConfig.BOSS_FLOOR
-		or state.boss_defeated
-		or not state.offer_resolved
-		or state.offer_accepted
-	):
-		return false
-	var allowed := BossSpawner.beacon_room_doors(terrain)
-	var seen: Dictionary[Vector2i, bool] = {}
+		return miniboss_doors.is_empty()
+	var boss_allowed := BossSpawner.beacon_room_doors(terrain)
+	var boss_can_seal: bool = (
+		floor_index == CombatConfig.BOSS_FLOOR
+		and not state.boss_defeated
+		and state.offer_resolved
+		and not state.offer_accepted
+	)
+	var seen: Dictionary[Vector2i, GridMapData.SealKind] = {}
 	for entry: Variant in raw:
 		if not _pair(entry):
 			return false
-		var door_cell := Vector2i(entry[0], entry[1])
-		if seen.has(door_cell) or not allowed.has(door_cell):
+		var door_cell := Vector2i(int(entry[0]), int(entry[1]))
+		if seen.has(door_cell):
 			return false
 		if terrain.grid.get_cell(door_cell) != GridMapData.Cell.DOOR_CLOSED:
 			return false
-		seen[door_cell] = true
+		if miniboss_doors.has(door_cell):
+			seen[door_cell] = GridMapData.SealKind.MINIBOSS
+		elif boss_can_seal and boss_allowed.has(door_cell):
+			seen[door_cell] = GridMapData.SealKind.BOSS
+		else:
+			return false
+	for door_cell: Vector2i in miniboss_doors:
+		if not seen.has(door_cell):
+			return false
 	for door_cell: Vector2i in seen:
-		terrain.grid.seal_door(door_cell)
+		terrain.grid.seal_door(door_cell, seen[door_cell])
 	return true
 
 

@@ -13,13 +13,17 @@ signal crate_broken(cell: Vector2i)
 
 ## Visual variants of solid wall cells inside rooms.
 enum Cover { PILLAR, CRATE }
+## Which encounter rule sealed a doorway (final boss vs miniboss lock-in).
+enum SealKind { BOSS, MINIBOSS }
 var cover: Dictionary[Vector2i, Cover] = {}
 ## Remaining half-points of damaged crates (absent = full max HP).
 var crate_hp: Dictionary[Vector2i, int] = {}
 ## Cells whose crates were broken on this floor (tracked for mid-floor saves).
 var broken_crates: Dictionary[Vector2i, bool] = {}
-## Door cells sealed by boss encounter rules (cannot be opened or broken until unsealed).
+## Door cells sealed by boss or miniboss encounter rules (cannot be opened or broken until unsealed).
 var sealed_doors: Dictionary[Vector2i, bool] = {}
+## Lock kind per sealed doorway cell (defaults to SealKind.BOSS if absent).
+var sealed_door_kinds: Dictionary[Vector2i, SealKind] = {}
 
 enum Cell {
 	WALL,
@@ -146,13 +150,24 @@ func is_door_sealed(cell: Vector2i) -> bool:
 	return sealed_doors.has(cell)
 
 
+## True when `cell` is sealed by a miniboss room lock-in (caution-tape overlay).
+func is_miniboss_door_sealed(cell: Vector2i) -> bool:
+	return sealed_doors.has(cell) and sealed_door_kinds.get(cell, SealKind.BOSS) == SealKind.MINIBOSS
+
+
+## True when `cell` is sealed by the floor 10 final-boss encounter.
+func is_boss_door_sealed(cell: Vector2i) -> bool:
+	return sealed_doors.has(cell) and sealed_door_kinds.get(cell, SealKind.BOSS) == SealKind.BOSS
+
+
 ## Closes and seals a doorway cell so neither the knight nor enemies can open or break it.
-func seal_door(cell: Vector2i) -> bool:
+func seal_door(cell: Vector2i, kind: SealKind = SealKind.BOSS) -> bool:
 	var type := get_cell(cell)
 	if type != Cell.DOOR_OPEN and type != Cell.DOOR_CLOSED and type != Cell.DOOR_BROKEN:
 		return false
 	set_cell(cell, Cell.DOOR_CLOSED)
 	sealed_doors[cell] = true
+	sealed_door_kinds[cell] = kind
 	return true
 
 
@@ -160,6 +175,7 @@ func seal_door(cell: Vector2i) -> bool:
 func unseal_door(cell: Vector2i) -> bool:
 	if not sealed_doors.erase(cell):
 		return false
+	sealed_door_kinds.erase(cell)
 	set_cell(cell, Cell.DOOR_OPEN)
 	return true
 

@@ -104,6 +104,9 @@ func test_hit_shake_returns_camera_to_rest() -> void:
 
 func test_warden_death_shakes_strongly_once() -> void:
 	_load_main(1)
+	var warden_enc: MinibossEncounter = main.get_miniboss_encounter(MinibossEncounter.Kind.WARDEN)
+	if warden_enc != null and warden_enc.state == MinibossEncounter.State.PENDING:
+		main._begin_miniboss_encounter(warden_enc, false)
 	var wardens: Array = main.enemies.filter(func(e: Object) -> bool: return e is Miniboss and not e.guards_currency)
 	assert_eq(wardens.size(), 1)
 	wardens[0].take_damage(999)

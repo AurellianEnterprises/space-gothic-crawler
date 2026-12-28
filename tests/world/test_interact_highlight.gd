@@ -37,6 +37,10 @@ func _clear_normal_enemies(main: Node2D) -> void:
 
 
 func _kill_kind(main: Node2D, script_type: Variant) -> void:
+	if script_type == Miniboss:
+		for enc: MinibossEncounter in main.miniboss_encounters:
+			if enc.state == MinibossEncounter.State.PENDING:
+				main._begin_miniboss_encounter(enc, false)
 	for enemy: DamageableEntity in main.enemies.duplicate():
 		if is_instance_of(enemy, script_type):
 			enemy.take_damage(enemy.hp)

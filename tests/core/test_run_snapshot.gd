@@ -295,7 +295,7 @@ func test_captures_boss_defeated_and_run_won_flags_without_respawning_the_boss()
 	# Version 1 only knew how to rebuild a fresh floor, even after victory.
 	var legacy := after_win.duplicate(true)
 	legacy.format_version = 1
-	for field in ["cell", "facing", "table_state", "miniboss_defeated", "enemies", "doors", "chests", "potions", "electric_phases", "fire_vent_phases", "breach_phases", "spike_cells"]:
+	for field in ["cell", "facing", "table_state", "miniboss_defeated", "enemies", "doors", "sealed_doors", "pending_minibosses", "locked_minibosses", "chests", "potions", "electric_phases", "fire_vent_phases", "breach_phases", "spike_cells"]:
 		legacy.erase(field)
 	assert_eq(target.resume_from(legacy), OK)
 	assert_false(target.is_run_won)
@@ -507,6 +507,9 @@ func test_midfloor_replay_with_pending_lane_and_all_enemy_kinds() -> void:
 		if move.try_move(dir):
 			break
 	assert_ne(source.player.cell, source.floor_data.start_cell)
+	for enc: MinibossEncounter in source.miniboss_encounters:
+		if enc.state == MinibossEncounter.State.PENDING:
+			source._begin_miniboss_encounter(enc, false)
 	var kinds := {}
 	var shooter: RangedUnit
 	for enemy in source.enemies:
@@ -564,6 +567,9 @@ func test_swarm_peers_relinked_after_a_death() -> void:
 
 func test_open_basket_used_table_and_sanctified_empty_floor() -> void:
 	var source := _spawn_main(42, 5)
+	for enc: MinibossEncounter in source.miniboss_encounters:
+		if enc.state == MinibossEncounter.State.PENDING:
+			source._begin_miniboss_encounter(enc, false)
 	for enemy in source.enemies.duplicate():
 		if enemy is Miniboss:
 			enemy.take_damage(enemy.hp)
@@ -588,6 +594,9 @@ func test_open_basket_used_table_and_sanctified_empty_floor() -> void:
 
 func test_respec_survives_reload_and_resets_next_floor() -> void:
 	var source := _spawn_main(42, 5)
+	for enc: MinibossEncounter in source.miniboss_encounters:
+		if enc.state == MinibossEncounter.State.PENDING:
+			source._begin_miniboss_encounter(enc, false)
 	for enemy in source.enemies.duplicate():
 		if enemy is Miniboss:
 			enemy.take_damage(enemy.hp)
@@ -776,6 +785,10 @@ func test_carrier_kill_leaves_acid_but_dusting_does_not() -> void:
 	legacy.enemies = legacy.enemies.filter(func(row: Dictionary) -> bool:
 		return row.kind != "carrier" and row.kind != "currency_miniboss"
 	)
+	if legacy.has("pending_minibosses"):
+		legacy.pending_minibosses = legacy.pending_minibosses.filter(func(row: Dictionary) -> bool:
+			return row.kind != "currency"
+		)
 	legacy.erase("currency_reward_granted")
 	assert_eq(main.resume_from(legacy), OK)
 	assert_false(main.currency_reward_granted)

@@ -246,6 +246,9 @@ func test_confirming_upgrades_autosaves_the_purchase() -> void:
 	main._unregister_enemies()
 	main.currency.total = 50
 	# Killing the Warden unlocks the table the normal way, so the snapshot stays valid.
+	var warden_enc: MinibossEncounter = main.get_miniboss_encounter(MinibossEncounter.Kind.WARDEN)
+	if warden_enc != null and warden_enc.state == MinibossEncounter.State.PENDING:
+		main._begin_miniboss_encounter(warden_enc, false)
 	for enemy: DamageableEntity in main.enemies.duplicate():
 		if enemy is Miniboss and not enemy.guards_currency:
 			enemy.take_damage(enemy.hp)

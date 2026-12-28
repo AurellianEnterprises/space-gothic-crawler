@@ -92,6 +92,9 @@ func test_scene_shot_wakes_in_range_swarm_group_only_and_ignores_other_types() -
 	var demons: Array[BasicDemon] = []
 	var swarms: Array[SwarmUnit] = []
 	var ranged_units: Array[RangedUnit] = []
+	var warden_enc: MinibossEncounter = main.get_miniboss_encounter(MinibossEncounter.Kind.WARDEN)
+	if warden_enc != null and warden_enc.state == MinibossEncounter.State.PENDING:
+		main._begin_miniboss_encounter(warden_enc, false)
 	var wardens: Array[Miniboss] = []
 	for enemy in main.enemies:
 		enemy.awake = false

@@ -66,6 +66,21 @@ func test_options_have_defaults_and_reject_mistakes() -> void:
 		assert_true(BalanceSim.parse_options([bad]).is_empty(), bad)
 
 
+func _described_with_pending(main: Node2D) -> Array:
+	var described: Array = main.enemies.map(_describe)
+	var pending: Array[MinibossEncounter] = []
+	for enc: MinibossEncounter in main.miniboss_encounters:
+		if enc.state == MinibossEncounter.State.PENDING and enc.roster_index >= 0:
+			pending.append(enc)
+	pending.sort_custom(
+		func(a: MinibossEncounter, b: MinibossEncounter) -> bool:
+			return a.roster_index < b.roster_index
+	)
+	for enc: MinibossEncounter in pending:
+		described.insert(mini(enc.roster_index, described.size()), "Miniboss at %s" % enc.planned_cell)
+	return described
+
+
 func test_floors_spawn_the_same_enemies_as_the_game() -> void:
 	var main: Node2D = load("res://scenes/main.tscn").instantiate()
 	main.floor_index = 6
@@ -74,7 +89,7 @@ func test_floors_spawn_the_same_enemies_as_the_game() -> void:
 	var sim := SimulatedFloor.new(
 		main.run_seed, 6, health, RunUpgrades.new(health), RunCurrency.new()
 	)
-	var expected: Array = main.enemies.map(_describe)
+	var expected := _described_with_pending(main)
 	assert_eq(sim.enemies.map(_describe), expected)
 	assert_eq(sim.enemies.filter(
 		func(e: DamageableEntity) -> bool: return e is RangedUnit and not e is DiagonalShooter
@@ -103,7 +118,7 @@ func test_difficulty_matches_real_game_enemy_composition() -> void:
 	var h7 := PlayerHealth.new()
 	var sim7 := SimulatedFloor.new(diff_seed, 1, h7, RunUpgrades.new(h7), RunCurrency.new(), DashAbility.new(), 7)
 
-	assert_eq(sim7.enemies.map(_describe), main.enemies.map(_describe))
+	assert_eq(sim7.enemies.map(_describe), _described_with_pending(main))
 	assert_ne(sim7.enemies.map(_describe), sim0.enemies.map(_describe))
 
 

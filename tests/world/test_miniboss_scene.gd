@@ -13,13 +13,22 @@ func before_each() -> void:
 	_load_main(1)
 
 
-func _load_main(floor_index: int) -> void:
+func _load_main(floor_index: int, spawn_warden: bool = true) -> void:
 	if main != null and is_instance_valid(main):
 		main.free()
 	main = load("res://scenes/main.tscn").instantiate()
 	main.floor_index = floor_index
 	viewport.add_child(main)
-	warden = _wardens()[0]
+	warden = _spawn_miniboss(MinibossEncounter.Kind.WARDEN) if spawn_warden else null
+
+
+func _spawn_miniboss(kind: MinibossEncounter.Kind) -> Miniboss:
+	var enc: MinibossEncounter = main.get_miniboss_encounter(kind)
+	if enc == null:
+		return null
+	if enc.state == MinibossEncounter.State.PENDING:
+		main._begin_miniboss_encounter(enc, false)
+	return enc.enemy
 
 
 func _wardens() -> Array:
@@ -122,6 +131,7 @@ func test_the_next_floor_has_a_new_undefeated_warden() -> void:
 	main.get_node("Hud/ElevatorPopup").find_child("ConfirmElevator", true, false).pressed.emit()
 	assert_eq(main.floor_index, 2)
 	assert_false(main.is_miniboss_defeated)
+	assert_not_null(_spawn_miniboss(MinibossEncounter.Kind.WARDEN))
 	assert_eq(_wardens().size(), 1)
 	_wardens()[0].take_damage(99)
 	main.restart()
@@ -155,10 +165,8 @@ func _currency_guard() -> Miniboss:
 func test_currency_room_is_optional_repeatable_and_marked() -> void:
 	_load_main(10)
 	var data: FloorData = main.floor_data
-	var guard := _currency_guard()
-	assert_not_null(guard)
 	var room := data.currency_room
-	assert_true(room.has_point(guard.cell))
+	assert_true(room.has_area())
 	assert_false(room.has_point(data.start_cell))
 	assert_false(room.has_point(data.elevator_cell))
 	assert_ne(room, data.altar_room)
@@ -171,11 +179,14 @@ func test_currency_room_is_optional_repeatable_and_marked() -> void:
 	data.grid.set_cell(data.currency_door, GridMapData.Cell.DOOR_CLOSED)
 	assert_true(DoorBreaking.try_break(data.grid, data.currency_door))
 	assert_true(marker.visible)
+	var guard := _spawn_miniboss(MinibossEncounter.Kind.CURRENCY)
+	assert_not_null(guard)
+	assert_true(room.has_point(guard.cell))
 	var tile := guard.cell
 	_load_main(10)
 	assert_eq(main.floor_data.currency_room, room)
 	assert_eq(main.floor_data.currency_door, data.currency_door)
-	assert_eq(_currency_guard().cell, tile)
+	assert_eq(_spawn_miniboss(MinibossEncounter.Kind.CURRENCY).cell, tile)
 	var absent_seed := -1
 	for s in range(1, 50):
 		if not FloorGenerator.generate(s, 1).currency_room.has_area():
@@ -187,14 +198,14 @@ func test_currency_room_is_optional_repeatable_and_marked() -> void:
 	main.run_seed = absent_seed
 	main.floor_index = 1
 	viewport.add_child(main)
-	warden = _wardens()[0]
+	warden = _spawn_miniboss(MinibossEncounter.Kind.WARDEN)
 	assert_null(_currency_guard())
 	assert_false(main.get_node("World/FloorView/CurrencyDoor").visible)
 
 
 func test_currency_guard_save_reward_and_warden_are_independent() -> void:
 	_load_main(10)
-	_currency_guard().take_damage(1)
+	_spawn_miniboss(MinibossEncounter.Kind.CURRENCY).take_damage(1)
 	var live := RunSnapshot.capture(main)
 	_load_main(1)
 	assert_eq(RunSnapshot.restore(main, JSON.parse_string(JSON.stringify(live))), OK)
